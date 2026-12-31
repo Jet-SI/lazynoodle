@@ -37,6 +37,12 @@ jobs:
           go-version-file: go.mod
       - run: test "$(cat VERSION)" = "$GITHUB_REF_NAME"
       - run: ./scripts/package.sh
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes
+      - name: Publish new tags only
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "An existing release will be preserved."
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes
+          fi
         env:
           GH_TOKEN: ${{ github.token }}

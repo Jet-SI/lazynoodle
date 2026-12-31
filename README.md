@@ -14,6 +14,8 @@ A Lazygit-inspired terminal dashboard for [Noodle](https://github.com/poteto/noo
 brew install Jet-SI/tap/lazynoodle
 ```
 
+If Homebrew requires trust, inspect the [formula](https://github.com/Jet-SI/homebrew-tap/blob/main/Formula/lazynoodle.rb) first. If you trust it, run `brew trust --formula jet-si/tap/lazynoodle` and retry the installation.
+
 Alternatively, download the macOS or Linux archive for your architecture from [Releases](https://github.com/Jet-SI/lazynoodle/releases). Check the archive against `checksums.txt` using `shasum -a 256`. Or build from a checkout with Go 1.25 or later.
 
 ```sh

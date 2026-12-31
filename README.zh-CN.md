@@ -14,6 +14,8 @@
 brew install Jet-SI/tap/lazynoodle
 ```
 
+如果 Homebrew 提示需要信任，请先检查 [配方](https://github.com/Jet-SI/homebrew-tap/blob/main/Formula/lazynoodle.rb)。确认后运行 `brew trust --formula jet-si/tap/lazynoodle`，再重试安装。
+
 也可以在 [Releases](https://github.com/Jet-SI/lazynoodle/releases) 下载 macOS 或 Linux 对应架构的压缩包，用 `shasum -a 256` 对照 checksums.txt 检查。源码构建需要 Go 1.25 或更高版本。
 
 ```sh
