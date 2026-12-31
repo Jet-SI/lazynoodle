@@ -14,6 +14,8 @@ import (
 
 type incident struct{ id, session, agent, title, reason, prompt string }
 type monitor struct {
+	history     bool
+	detail      *record
 	pos, offset int
 	confirm     *incident
 	target      string
@@ -108,6 +110,10 @@ func (w Workspace) replacements(r incident) []string {
 
 func (w *Workspace) monitorKey(key string) tea.Cmd {
 	m := w.monitor
+	if m.history {
+		w.issueKey(key)
+		return nil
+	}
 	if m.confirm != nil {
 		r := *m.confirm
 		switch key {
@@ -136,6 +142,10 @@ func (w *Workspace) monitorKey(key string) tea.Cmd {
 			w.attemptedTakeovers[r.id] = true
 			return takeover(w.client, r, m.target)
 		}
+		return nil
+	}
+	if key == "h" {
+		*m = monitor{history: true}
 		return nil
 	}
 	rows := w.incidents()
@@ -187,13 +197,16 @@ func takeover(c *Client, r incident, target string) tea.Cmd {
 
 func (w Workspace) monitorScreen() string {
 	m := w.monitor
+	if m.history {
+		return w.issueScreen()
+	}
 	width := min(w.width-2, 94)
 	inner := width - 2
 	var lines []string
 	add := func(s string) { lines = append(lines, strings.Split(ansi.Hardwrap(s, inner, true), "\n")...) }
 	title := tr(" F8 监控与接管 ", " F8 Monitor ")
-	hint := tr("j/k 选择  Enter 查看接管  Esc 返回", "j/k Select  Enter Inspect  Esc Back")
-	h := min(w.height-5, 18)
+	hint := tr("h 历史问题  j/k 选择  Enter 接管  Esc 返回", "h History  j/k Select  Enter Inspect  Esc Back")
+	h := max(1, min(w.height-5, 18))
 	if m.confirm != nil {
 		r := m.confirm
 		title = tr(" 接管确认 ", " Confirm takeover ") + one(r.agent) + " → " + m.target + " "

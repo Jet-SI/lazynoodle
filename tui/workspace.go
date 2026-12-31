@@ -622,6 +622,7 @@ func (w Workspace) text(width int) []string {
 		lines = append(lines, usageLines(w.snapshot, width)...)
 		add("")
 		add(titleStyle.Render(tr("执行者健康 · 各取最近 20 次", "Agent health · last 20 each")))
+		add(muted.Render(tr("F8 → h 查看历史问题", "F8 → h for past issues")))
 		for _, line := range healthLines(w.snapshot.History) {
 			add(line)
 		}

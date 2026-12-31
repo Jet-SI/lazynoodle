@@ -152,3 +152,9 @@ Usage counts each session ID once. Coverage shows how many sessions reported pos
 按 `1` 查看每位执行者最近最多 20 次不同会话。成功率为成功数除以成功、失败和疑似写入受阻的总数。拒绝合并和未知结论不计入分母。写入受阻根据报告中的明确拒绝提示判断，可能误判。已知结果至少 5 次且成功率低于 50% 时会提示写入任务风险。推荐替代执行者时优先考虑负载，不自动换人。
 
 用量按会话 ID 去重，覆盖率表示上报正数金额或 Token 的会话占比，不推算价格。每份原始报告只读末尾 256 KiB，截断时不累加残缺的逐轮数据。
+
+## Past issues · 历史问题
+
+In **F8**, press **h** to inspect up to 20 recent failures or likely write blocks separately from live alerts. Reports can mention a denial without actually being blocked. Use **Enter** to read the report, **j/k** to scroll, **g/G** for the top or bottom, and **Esc** to go back. When another eligible provider is shown, **n** opens an empty task with that provider selected. Review prior changes and enter fresh instructions. No report, prompt or worktree is transferred. Submitting a new task may incur costs.
+
+在 **F8** 中按 **h** 查看最近最多 20 条失败或疑似写入受阻记录。它们不计入实时告警。报告提到权限被拒也可能误判。按 **Enter** 阅读报告，**j/k** 滚动，**g/G** 跳到首尾，**Esc** 返回。底部显示替代执行者时，按 **n** 可打开预选该执行者的空白任务。先检查旧工作树，再输入新指令。不会复制旧报告、原提示词或工作树，提交新任务可能产生费用。
