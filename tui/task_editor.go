@@ -205,9 +205,9 @@ func (e *TaskEditor) Render(width int) string {
 	}
 	innerWidth := width - 4
 
-	mode := "新建任务"
+	mode := tr("新建任务", "New task")
 	if e.edit {
-		mode = "编辑任务"
+		mode = tr("编辑任务", "Edit task")
 	}
 
 	header := lipgloss.NewStyle().
@@ -246,7 +246,11 @@ func (e *TaskEditor) Render(width int) string {
 	}
 
 	body := strings.Join(rows, "\n")
-	footer := dimStyle.Render("tab: next field · ←→: cycle · enter: submit · esc: cancel")
+	hint := "Tab next  ←→ select  Enter submit  Esc cancel"
+	if innerWidth-2 < lipgloss.Width(hint) {
+		hint = "Tab next  ←→ select\nEnter submit  Esc cancel"
+	}
+	footer := dimStyle.Render(tr("tab: next field · ←→: cycle · enter: submit · esc: cancel", hint))
 
 	card := &components.Card{
 		Title:       header,
@@ -255,7 +259,6 @@ func (e *TaskEditor) Render(width int) string {
 		BorderColor: t.Brand,
 	}
 
-	_ = innerWidth
 	return card.Render(width)
 }
 
