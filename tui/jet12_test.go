@@ -91,10 +91,10 @@ func TestArchiveDecisions(t *testing.T) {
 func TestPreferences(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
-	if err := os.Mkdir(filepath.Join(dir, "noodle"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "lazynoodle"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(dir, "noodle", "tui.toml")
+	file := filepath.Join(dir, "lazynoodle", "tui.toml")
 	saved, width, oldTheme, oldBlue, oldSelect := bindings, sidebarPercent, theme, blue, selectedRow
 	defer func() {
 		bindings, sidebarPercent, theme, blue, selectedRow = saved, width, oldTheme, oldBlue, oldSelect

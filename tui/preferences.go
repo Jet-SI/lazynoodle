@@ -44,7 +44,7 @@ func LoadPreferences() error {
 		Theme map[string]string
 		Keys  map[string]string
 	}
-	meta, err := toml.DecodeFile(filepath.Join(dir, "noodle", "tui.toml"), &c)
+	meta, err := toml.DecodeFile(filepath.Join(dir, "lazynoodle", "tui.toml"), &c)
 	if os.IsNotExist(err) {
 		return nil
 	}

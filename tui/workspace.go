@@ -369,29 +369,29 @@ func stateBadge(s string) string {
 	case "tree":
 		return blue.Render("⑂ Git")
 	case "merged":
-		return successStyle.Render("✓ 合并")
+		return successStyle.Render(tr("✓ 合并", "✓ Merged"))
 	case "rejected":
-		return errorStyle.Render("× 拒绝")
+		return errorStyle.Render(tr("× 拒绝", "× Rejected"))
 	case "completed", "done":
-		return successStyle.Render("✓ 完成")
+		return successStyle.Render(tr("✓ 完成", "✓ Done"))
 	case "failed", "error":
-		return errorStyle.Render("× 失败")
+		return errorStyle.Render(tr("× 失败", "× Failed"))
 	case "review", "pending_review":
-		return warnStyle.Render("◆ 待审")
+		return warnStyle.Render(tr("◆ 待审", "◆ Review"))
 	case "running", "active", "merging", "spawning":
-		return blue.Render("● 运行")
+		return blue.Render(tr("● 运行", "● Active"))
 	case "cancelled", "killed":
-		return muted.Render("× 取消")
+		return muted.Render(tr("× 取消", "× Canceled"))
 	case "idle":
-		return muted.Render("○ 空闲")
+		return muted.Render(tr("○ 空闲", "○ Idle"))
 	case "paused":
-		return warnStyle.Render("Ⅱ 暂停")
+		return warnStyle.Render(tr("Ⅱ 暂停", "Ⅱ Paused"))
 	case "pending", "queued", "ready":
-		return muted.Render("○ 排队")
+		return muted.Render(tr("○ 排队", "○ Queued"))
 	case "exited":
-		return muted.Render("· 退出")
+		return muted.Render(tr("· 退出", "· Exited"))
 	default:
-		return muted.Render("· " + nonEmpty(s, "未知"))
+		return muted.Render("· " + nonEmpty(s, tr("未知", "Unknown")))
 	}
 }
 func (w Workspace) text(width int) []string {
@@ -416,13 +416,13 @@ func (w Workspace) text(width int) []string {
 	add(titleStyle.Render(one(r.Title)))
 	status := stateBadge(r.State)
 	if r.State == "completed" || r.State == "done" {
-		status = successStyle.Render("✓ 执行结束")
+		status = successStyle.Render(tr("✓ 执行结束", "✓ Finished"))
 	}
 	meta := []string{status}
 	if r.Agent != "" {
 		model := one(r.Model)
 		if model == "default" || model == "" {
-			model = "默认模型"
+			model = tr("默认模型", "Default")
 		}
 		meta = append(meta, one(r.Agent)+" / "+model)
 	}
@@ -434,15 +434,15 @@ func (w Workspace) text(width int) []string {
 	}
 	add(strings.Join(meta, "  "))
 	if w.logs {
-		add(blue.Render("会话日志"))
+		add(blue.Render(tr("会话日志", "Session log")))
 	} else if r.review >= 0 {
-		add(warnStyle.Render("等待审批   d 查看差异"))
+		add(warnStyle.Render(tr("等待审批   d 查看差异", "Awaiting review · d Diff")))
 	}
 	add("")
 	if w.logs {
 		events := w.snapshot.EventsBySession[r.ID]
 		if len(events) == 0 {
-			add(muted.Render("正在读取日志，暂无事件"))
+			add(muted.Render(tr("正在读取日志，暂无事件", "Loading log · No events yet")))
 		}
 		for _, ev := range events {
 			add(muted.Render(ev.At.Local().Format("15:04:05")) + " " + blue.Render(one(ev.Label)) + " " + plain(ev.Body))
@@ -451,28 +451,28 @@ func (w Workspace) text(width int) []string {
 	}
 	if r.audit.Base != "" {
 		if r.audit.Owner == "" {
-			add(warnStyle.Render("遗留候选 · 当前无运行或待审核工单关联"))
+			add(warnStyle.Render(tr("遗留候选 · 当前无运行或待审核工单关联", "Potential leftover · No active order or review")))
 		}
 		add(r.badge() + "  " + r.audit.detail())
 		add("")
 	} else if r.Decision == "merged" {
-		add(successStyle.Render("调度器已记录合并 · 当前无工作树可复核"))
+		add(successStyle.Render(tr("调度器已记录合并 · 当前无工作树可复核", "Merge recorded · No worktree available for verification")))
 	} else if r.Decision == "rejected" {
-		add(errorStyle.Render("审核结果 · 已拒绝"))
+		add(errorStyle.Render(tr("审核结果 · 已拒绝", "Review · Rejected")))
 	} else if r.ID != "" && r.ID != "root" && (r.State == "done" || r.State == "completed") {
-		add(muted.Render("执行结束 · 未找到可核验的 Git 交付记录"))
+		add(muted.Render(tr("执行结束 · 未找到可核验的 Git 交付记录", "Finished · No verifiable Git delivery record")))
 	}
 	if r.path != "" && r.State != "tree" {
-		add(blue.Render("工作树 · " + one(filepath.Base(r.path)) + "   d 差异"))
+		add(blue.Render(tr("工作树 · ", "Worktree · ") + one(filepath.Base(r.path)) + tr("   d 差异", "   d Diff")))
 	}
 	for _, v := range w.snapshot.Active {
 		if v.ID == r.ID {
 			info := []string{one(v.TaskKey), one(v.Health)}
 			if v.ContextWindowUsagePct > 0 {
-				info = append(info, fmt.Sprintf("上下文估算 %.0f%%", 100*v.ContextWindowUsagePct))
+				info = append(info, fmt.Sprintf(tr("上下文估算 %.0f%%", "Est. context %.0f%%"), 100*v.ContextWindowUsagePct))
 			}
 			if v.RetryCount > 0 {
-				info = append(info, fmt.Sprintf("重试 %d", v.RetryCount))
+				info = append(info, fmt.Sprintf(tr("重试 %d", "Retries %d"), v.RetryCount))
 			}
 			add(strings.Join(info, "  "))
 			if v.DispatchWarning != "" {
@@ -480,7 +480,7 @@ func (w Workspace) text(width int) []string {
 			}
 			events := w.snapshot.EventsBySession[v.ID]
 			if len(events) > 0 {
-				add(blue.Render("最近活动"))
+				add(blue.Render(tr("最近活动", "Recent activity")))
 				for _, ev := range events[max(0, len(events)-5):] {
 					add(muted.Render(ev.At.Local().Format("15:04:05")) + " " + one(ev.Label) + " " + ansi.Truncate(one(ev.Body), width*2, "…"))
 				}
@@ -488,7 +488,7 @@ func (w Workspace) text(width int) []string {
 		}
 	}
 	if r.Action != "" {
-		add(blue.Render("当前操作"))
+		add(blue.Render(tr("当前操作", "Current action")))
 		add(r.Action)
 		add("")
 	}
@@ -504,9 +504,9 @@ func (w Workspace) text(width int) []string {
 		lines = append(lines, w.cache.lines...)
 	} else if r.Action == "" {
 		if r.ID != "" {
-			add(muted.Render("暂无报告，按 l 查看会话日志"))
+			add(muted.Render(tr("暂无报告，按 l 查看会话日志", "No report yet · l Session log")))
 		} else {
-			add(muted.Render("暂无报告"))
+			add(muted.Render(tr("暂无报告", "No report yet")))
 		}
 	}
 	return lines

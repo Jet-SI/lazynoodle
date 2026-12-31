@@ -226,7 +226,7 @@ func (w Workspace) dialog() string {
 		} else {
 			lines = append(lines, muted.Render(tr(" 目标  @", " Targets  @")+strings.Join(w.steerTargets(), "  @")))
 		}
-		if strings.HasPrefix(w.statusLine, "steer failed") {
+		if w.steerFailed {
 			lines = append(lines, errorStyle.Render(one(w.statusLine)))
 		}
 	} else {
