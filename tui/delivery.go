@@ -37,22 +37,22 @@ func (d delivery) detail() string {
 	if d.Base == "" {
 		return ""
 	}
-	lines := []string{fmt.Sprintf("Git · %s · 已跟踪修改 %d · 未跟踪 %d", one(d.Base), d.Tracked, d.Untracked)}
+	lines := []string{fmt.Sprintf(tr("Git · %s · 已跟踪修改 %d · 未跟踪 %d", "Git · %s · Tracked changes %d · Untracked %d"), one(d.Base), d.Tracked, d.Untracked)}
 	if d.Problem != "" {
 		if !d.dirty() {
 			lines = nil
 		}
-		lines = append(lines, "核验不完整 · "+d.Problem)
+		lines = append(lines, tr("核验不完整 · ", "Incomplete check · ")+d.Problem)
 	} else if d.Ahead > 0 {
-		lines = append(lines, fmt.Sprintf("%d 个提交尚未进入 %s 的提交历史", d.Ahead, one(d.Base)))
+		lines = append(lines, fmt.Sprintf(tr("%d 个提交尚未进入 %s 的提交历史", "Commits ahead of %[2]s: %[1]d"), d.Ahead, one(d.Base)))
 	} else {
-		lines = append(lines, "无独有提交")
+		lines = append(lines, tr("无独有提交", "No unique commits"))
 	}
 	if d.Conflict {
-		lines = append(lines, "存在未解决的冲突")
+		lines = append(lines, tr("存在未解决的冲突", "Unresolved conflicts"))
 	}
 	if d.dirty() {
-		lines = append(lines, "未提交内容不包含在分支合并中")
+		lines = append(lines, tr("未提交内容不包含在分支合并中", "Merging the branch excludes uncommitted changes"))
 	}
 	if d.Owner != "" {
 		lines = append(lines, d.Owner)
@@ -65,11 +65,11 @@ func integration(ctx context.Context, root string) (string, string) {
 	if err == nil {
 		name = strings.TrimSpace(string(b))
 		if name == "" || strings.ContainsAny(name, "~^:?*[\\ \n\r\t") || strings.Contains(name, "..") || strings.Contains(name, "@{") {
-			return "集成分支", ""
+			return tr("集成分支", "Integration branch"), ""
 		}
 		ref = "refs/heads/" + name
 	} else if !os.IsNotExist(err) {
-		return "集成分支", ""
+		return tr("集成分支", "Integration branch"), ""
 	}
 	hash, err := readGit(ctx, root, "rev-parse", "--verify", ref+"^{commit}")
 	if err != nil {
@@ -80,16 +80,16 @@ func integration(ctx context.Context, root string) (string, string) {
 func inspectTree(ctx context.Context, t gitTree, base, hash string) delivery {
 	d := delivery{Base: base}
 	if info, err := os.Lstat(t.Path); err != nil || !info.IsDir() {
-		d.Problem = "工作树目录缺失或不可用"
+		d.Problem = tr("工作树目录缺失或不可用", "Worktree directory missing or unavailable")
 		return d
 	}
 	if info, err := os.Lstat(filepath.Join(t.Path, ".git")); err != nil || !info.Mode().IsRegular() {
-		d.Problem = "工作树元数据不可用"
+		d.Problem = tr("工作树元数据不可用", "Worktree metadata unavailable")
 		return d
 	}
 	raw, err := readGit(ctx, t.Path, "status", "--porcelain=v1", "--no-renames", "--untracked-files=all", "-z")
 	if err != nil || raw != "" && !strings.HasSuffix(raw, "\x00") {
-		d.Problem = "文件状态读取失败或输出过大"
+		d.Problem = tr("文件状态读取失败或输出过大", "Could not read file status or output was too large")
 		return d
 	}
 	for _, line := range strings.Split(raw, "\x00") {
@@ -107,13 +107,13 @@ func inspectTree(ctx context.Context, t gitTree, base, hash string) delivery {
 		}
 	}
 	if hash == "" {
-		d.Problem = "集成分支不可用"
+		d.Problem = tr("集成分支不可用", "Integration branch unavailable")
 		return d
 	}
 	value, e := readGit(ctx, t.Path, "rev-list", "--count", hash+"..HEAD", "--")
 	n, parse := strconv.Atoi(strings.TrimSpace(value))
 	if e != nil || parse != nil {
-		d.Problem = "无法核对提交历史"
+		d.Problem = tr("无法核对提交历史", "Could not verify commit history")
 		return d
 	}
 	d.Ahead = n
@@ -126,7 +126,7 @@ func auditTrees(dir string, s *Snapshot) {
 	root := filepath.Dir(dir)
 	s.Branch, s.Trees = worktrees(root)
 	if s.Branch == "" {
-		s.AuditError = "Git 工作树列表不可用"
+		s.AuditError = tr("Git 工作树列表不可用", "Git worktree list unavailable")
 		return
 	}
 	// Leftover directories can survive git worktree prune. Never run Git inside unregistered entries.
@@ -138,7 +138,7 @@ func auditTrees(dir string, s *Snapshot) {
 	if info, e := os.Lstat(parent); e == nil && info.IsDir() {
 		entries, err := os.ReadDir(parent)
 		if err != nil {
-			s.AuditError = "工作树目录不可读"
+			s.AuditError = tr("工作树目录不可读", "Cannot read worktree directory")
 		}
 		for _, entry := range entries {
 			if entry.IsDir() && !registered[entry.Name()] {
@@ -154,11 +154,11 @@ func auditTrees(dir string, s *Snapshot) {
 	base, hash := integration(ctx, root)
 	owners := map[string]string{}
 	for _, a := range s.Active {
-		owners[a.WorktreeName] = "运行中"
+		owners[a.WorktreeName] = tr("运行中", "Running")
 	}
 	for _, p := range s.PendingReviews {
-		owners[p.WorktreeName] = "待审核"
-		owners[filepath.Base(p.WorktreePath)] = "待审核"
+		owners[p.WorktreeName] = tr("待审核", "Pending review")
+		owners[filepath.Base(p.WorktreePath)] = tr("待审核", "Pending review")
 	}
 	for _, order := range s.Orders {
 		for i, stage := range order.Stages {
@@ -167,7 +167,7 @@ func auditTrees(dir string, s *Snapshot) {
 			}
 			key := fmt.Sprintf("%s-%d-%s", order.ID, i, nonEmpty(stage.TaskKey, stage.Skill))
 			if owners[key] == "" {
-				owners[key] = "工单占用"
+				owners[key] = tr("工单占用", "In use by an order")
 			}
 		}
 	}
@@ -181,7 +181,7 @@ func auditTrees(dir string, s *Snapshot) {
 				if registered[t.Name] {
 					t.audit = inspectTree(ctx, *t, base, hash)
 				} else {
-					t.audit = delivery{Base: base, Problem: "目录未在 Git 注册，未读取其中内容"}
+					t.audit = delivery{Base: base, Problem: tr("目录未在 Git 注册，未读取其中内容", "Directory not registered with Git. Contents skipped.")}
 				}
 				t.audit.Owner = owners[t.Name]
 			}
@@ -201,9 +201,9 @@ func (s Snapshot) auditLabel() string {
 	if s.AuditError != "" {
 		return s.AuditError
 	}
-	note := fmt.Sprintf("工作树 %d · 遗留候选 %d", len(s.Trees), s.Leftovers)
+	note := fmt.Sprintf(tr("工作树 %d · 遗留候选 %d", "Worktrees %d · Possible leftovers %d"), len(s.Trees), s.Leftovers)
 	if s.Unchecked > 0 {
-		note += fmt.Sprintf(" · 未核验 %d", s.Unchecked)
+		note += fmt.Sprintf(tr(" · 未核验 %d", " · Unchecked %d"), s.Unchecked)
 	}
 	return note
 }
@@ -211,19 +211,19 @@ func (r row) badge() string {
 	if r.audit.Base != "" && (r.State == "tree" || r.State == "completed" || r.State == "done" || r.State == "merged") {
 		switch r.audit.state() {
 		case "conflict":
-			return errorStyle.Render("! 冲突")
+			return errorStyle.Render(tr("! 冲突", "! Conflict"))
 		case "dirty":
-			return warnStyle.Render("! 未提交")
+			return warnStyle.Render(tr("! 未提交", "! Uncommitted"))
 		case "unchecked":
-			return muted.Render("? 待核")
+			return muted.Render(tr("? 待核", "? Unchecked"))
 		case "ahead":
-			return warnStyle.Render("↑ 未合")
+			return warnStyle.Render(tr("↑ 未合", "↑ Unmerged"))
 		case "clean":
 			if r.State == "tree" {
-				return muted.Render("· 干净")
+				return muted.Render(tr("· 干净", "· Clean"))
 			}
 			if r.Decision == "" {
-				return muted.Render("· 无差异")
+				return muted.Render(tr("· 无差异", "· No changes"))
 			}
 		}
 	}
@@ -234,7 +234,7 @@ func (r row) badge() string {
 		return stateBadge("rejected")
 	}
 	if r.State == "done" || r.State == "completed" {
-		return muted.Render("· 结束")
+		return muted.Render(tr("· 结束", "· Done"))
 	}
 	return stateBadge(r.State)
 }

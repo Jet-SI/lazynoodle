@@ -105,7 +105,7 @@ func annotate(dir string, s *Snapshot, detail string) {
 			if at.IsZero() {
 				at = time.Now()
 			}
-			s.EventsBySession[a.ID] = append(s.EventsBySession[a.ID], EventLine{At: at, Label: "失败", Body: a.CurrentAction})
+			s.EventsBySession[a.ID] = append(s.EventsBySession[a.ID], EventLine{At: at, Label: tr("失败", "Failed"), Body: a.CurrentAction})
 		}
 	}
 }
