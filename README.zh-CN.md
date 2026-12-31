@@ -1,24 +1,52 @@
+<p align="center"><img alt="LazyNoodle" width="76" src="docs/logo.svg"></p>
+
 # LazyNoodle
 
-[English](README.md)
+[English](README.md) · [下载](https://github.com/Jet-SI/lazynoodle/releases) · [参与贡献](CONTRIBUTING.md) · [截图](docs/workflow.png)
 
-[Noodle](https://github.com/poteto/noodle) 的终端看板。可以在工作流拓扑图中跟踪任务，查看日志、报告和 Git 差异，并处理审核。
+受 Lazygit 启发的 [Noodle](https://github.com/poteto/noodle) 终端看板。在一个终端里跟踪多个 Agent，查看工作树差异，决定哪些改动可以合并。
 
-## 本地运行
+![示例任务的工作流、浮窗和代码差异](docs/demo.gif)
 
-需要 Go 1.25 或更高版本、Git 和 lsof。先在可信项目中启动兼容的 Noodle 调度器，项目根目录应有 .noodle.toml。
+## 安装
+
+```sh
+brew install Jet-SI/tap/lazynoodle
+```
+
+也可以在 [Releases](https://github.com/Jet-SI/lazynoodle/releases) 下载 macOS 或 Linux 对应架构的压缩包，用 `shasum -a 256` 对照 checksums.txt 检查。源码构建需要 Go 1.25 或更高版本。
 
 ```sh
 go build -o bin/lazynoodle ./cmd/lazynoodle
-bin/lazynoodle --project-dir /path/to/project --lang zh
+bin/lazynoodle --version
 ```
 
-按 **3** 看工作流，**[** 和 **]** 切换标签，**n** 新建任务，**?** 打开帮助，**Esc** 返回。**q** 只退出看板。提交任务和批准审核可能改动项目。
+## 连接项目
 
-语言优先级依次为 --lang、环境变量 LAZYNOODLE_LANG、系统语言。可选 en、zh 或 auto。任务标题、报告和日志保留原文。
+需要 Git、lsof 和项目根目录的 `.noodle.toml`。在已初始化且可信的项目中启动 `noodle start`，这可能调度真实任务。然后在另一个终端进入同一目录。
 
-## 兼容性
+```sh
+lazynoodle --lang zh
+```
 
-客户端只连接已运行的本机服务，不安装 Agent，也不启动调度器。已在 macOS 的本地 Noodle Jet 版本验证，尚未验证上游原版兼容性。
+看板连接已运行的本机服务，不会安装 Agent 或启动第二个调度器。可用 `LAZYNOODLE_LANG=zh` 指定语言，或用 `--lang auto` 跟随环境。任务正文与日志保留原文。
 
-贡献前请运行 `go test ./...` 和 `go vet ./...`。基于 Lauren Tan 的 Noodle 开发，保留 [MIT 许可](LICENSE)。
+| 按键 | 操作 |
+|---|---|
+| 1 / 2 / 3 / 4 / 5 | 项目和用量 / 任务 / 工作流 / 审核 / 历史 |
+| Tab、Shift+Tab、[ 和 ] | 切换面板或标签 |
+| 方向键、鼠标、滚轮 | 移动、选择、滚动 |
+| 空格、z、+、t | 折叠节点、紧凑布局、全屏、切换历史 |
+| n、F2 | 新建任务、在编辑时切换模板 |
+| R、V | 复用任务、对待审分支起草交叉审核任务 |
+| l、f、d | 日志、跟随输出、查看差异 |
+| m、c、x | 合并、要求返工、拒绝并移除工作树，操作前需确认 |
+| ?、Esc、q | 帮助、返回、退出看板 |
+
+使用 `lazynoodle --project-dir ~/src/a --project-dir ~/src/b` 连接多个项目，按 Ctrl+O 轮换。图中连线表示任务归属，阶段分组来自调度器。交叉审核草稿需按 Enter 才会提交，审核者需要能读取指定分支。建议开启监督模式，合并前检查实际差异。拒绝任务可能丢弃未提交的修改。
+
+[配置与操作指南](docs/guide.md) 介绍自动分配、重试、权限和清理。
+
+已在 macOS 使用上游 Noodle v0.1.5 隔离验证连接、快照、暂停和恢复。多 Agent 执行与审核使用本地 Jet 版本验证。AGY 等执行者是否可用取决于调度器。Linux 提供交叉编译产物，暂不支持 Windows。
+
+独立项目，基于 Lauren Tan 的 Noodle，保留 [MIT 许可](LICENSE)。

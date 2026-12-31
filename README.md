@@ -1,24 +1,56 @@
+<p align="center"><img alt="LazyNoodle" width="76" src="docs/logo.svg"></p>
+
 # LazyNoodle
 
-[简体中文](README.zh-CN.md)
+[简体中文](README.zh-CN.md) · [Releases](https://github.com/Jet-SI/lazynoodle/releases) · [Contributing](CONTRIBUTING.md) · [Screenshot](docs/workflow.png)
 
-A keyboard-driven terminal dashboard for [Noodle](https://github.com/poteto/noodle). Follow a task through the workflow graph, inspect its logs and Git diff, and review the result without leaving the terminal.
+A Lazygit-inspired terminal dashboard for [Noodle](https://github.com/poteto/noodle). Follow multiple coding agents, inspect a worktree diff and approve a change from one keyboard-driven view.
 
-## Try it locally
+![Workflow graph, task editor and diff with sample sessions](docs/demo.gif)
 
-Build with Go 1.25 or later. Use Git and lsof on PATH. Start your compatible Noodle scheduler separately in a trusted project with a .noodle.toml file.
+## Install
+
+```sh
+brew install Jet-SI/tap/lazynoodle
+```
+
+Alternatively, download the macOS or Linux archive for your architecture from [Releases](https://github.com/Jet-SI/lazynoodle/releases). Check the archive against `checksums.txt` using `shasum -a 256`. Or build from a checkout with Go 1.25 or later.
 
 ```sh
 go build -o bin/lazynoodle ./cmd/lazynoodle
-bin/lazynoodle --project-dir /path/to/project --lang en
+bin/lazynoodle --version
 ```
 
-Press **3** for the workflow, **[** or **]** to switch tabs, **n** for a new task, **?** for help and **Esc** to go back. **q** detaches the dashboard. Submitting tasks and approving reviews can change the project.
+## Connect
 
-Language selection follows --lang, LAZYNOODLE_LANG, then the system locale. Use en, zh or auto. Task titles, reports and logs retain their original text.
+Use a trusted Noodle project with Git, lsof, a root `.noodle.toml` and a running loopback server. In an initialized project, start the scheduler in one terminal with `noodle start`. This may dispatch real work. Open another terminal in the same project and run
+
+```sh
+lazynoodle --lang en
+```
+
+LazyNoodle attaches to that process. It does not install agents, initialize a project, or start a second scheduler. Use `--lang zh` or `LAZYNOODLE_LANG=zh` for Chinese. Auto mode checks LC_ALL, LC_MESSAGES and LANG. Task content stays in its original language.
+
+| Key | Action |
+|---|---|
+| 1 / 2 / 3 / 4 / 5 | Project and usage / tasks / workflow / reviews / history |
+| Tab, Shift+Tab, [ and ] | Change panel or tab |
+| Arrows, mouse, wheel | Navigate nodes, select and scroll |
+| Space, z, +, t | Collapse a node, compact, fullscreen, toggle graph history |
+| n, F2 | New task, cycle templates while editing |
+| R, V | Reuse a task or draft a peer review of a pending branch |
+| l, f, d | Toggle logs, follow output, inspect a diff |
+| m, c, x | Merge, request changes, reject and remove the worktree after confirmation |
+| ?, Esc, q | Help, back, detach |
+
+## Workflow
+
+Open multiple running projects with `lazynoodle --project-dir ~/src/a --project-dir ~/src/b` and cycle with Ctrl+O. Graph links show task ownership. Stage groups come from Noodle. Review assignments are editable drafts and need Enter to submit. A peer reviewer needs access to the named local branch. Always check the actual diff before merging.
+
+[Preferences and operational details](docs/guide.md) cover task routing, retry limits, provider permissions and cleanup. Use supervised mode for human approval. Rejection can discard local edits.
 
 ## Compatibility
 
-This client attaches to a running loopback server. It does not install agents or start the scheduler. Tested on macOS with a local Noodle Jet build. Compatibility with stock upstream releases is unverified.
+Tested on macOS with stock Noodle v0.1.5 for attach, snapshots and pause/resume using an isolated project. Multi-agent execution and review were exercised with a local Noodle Jet build. Agent availability, including AGY, depends on your scheduler. Linux binaries are cross-built. Windows is not supported.
 
-Run `go test ./...` and `go vet ./...` before contributing. Derived from Lauren Tan’s Noodle under the [MIT license](LICENSE).
+Derived from Lauren Tan’s Noodle under the [MIT license](LICENSE). Independent project.

@@ -1,0 +1,46 @@
+# Operator guide · 操作指南
+
+## Preferences · 个性化
+
+Create `~/.config/lazynoodle/tui.toml` or use `$XDG_CONFIG_HOME/lazynoodle/tui.toml`. These settings apply to this client across projects. Enable only providers supported and authorized by your scheduler.
+
+全局配置文件只影响本客户端。按需选用下面的字段，先确认调度器支持对应执行者，且你愿意把任务内容发送给它。
+
+```toml
+sidebar_percent = 35
+
+[theme]
+focus = "#61E4B7"
+accent = "#85C8FF"
+selection = "#30374A"
+
+[keys]
+new = "N"
+
+[routing]
+build = "codex"
+ui = "claude"
+test = "agy"
+review = "claude"
+```
+
+Without routing rules, tasks start with your project's default provider. With rules, the new-task dialog recognizes review, test and UI keywords in that order and otherwise uses build. Templates select their own category. F2 cycles through implementation, UI, testing, review and the original text. Check the provider in the title. Tab to Agent and use arrow keys to override the selection before Enter. Esc discards the draft.
+
+默认使用项目配置的执行者。启用分配后，按审核、测试、界面、开发的优先级匹配中英文关键词。F2 依次切换实现、交互、测试、审核及原文。按 Tab 到 Agent 字段，用方向键手动选择，Enter 提交，Esc 取消。
+
+## Review and recovery · 审核与恢复
+
+- Use **R** to draft a new task from the selected prompt or title. Check the entire draft before sending it. **V** on a pending review drafts a read-only cross-check with another provider. The instruction is a prompt, not an access control. Enforce read-only access in the agent runtime when required.
+- A supervised scheduler may only queue work with branch commits. Check **d** before **m**. An exit code alone does not establish that work was delivered. Never grant blanket permissions to a headless CLI. Scope any permission to the intended worktree, files and commands.
+- `--retry-once` watches newly acknowledged, single-stage submissions while attached for up to an hour. It requests one requeue if a matching failed order is still visible, inactive, and outside review. A scheduler that drops failed orders immediately may never expose that state. Adding `--fallback agy` sends a fresh copy to AGY with its default model if the original provider differed. This can repeat side effects and incur charges. Use only for idempotent work. Retry is off by default.
+- The usage panel summarizes snapshot and event data. Coverage varies across agents and sessions. Check provider billing separately.
+
+按 **R** 从任务描述或标题起草新任务，按 **V** 从待审分支起草交叉审核。发送前检查全文。只读提示不能替代运行时权限隔离。监督模式下应提交到任务分支，按 **d** 核对，再按 **m** 合并。非交互授权限定到目标工作树、文件和命令。
+
+默认不重试。加 `--retry-once` 后，本次连接会在一小时内跟踪新提交且已经确认接收的单阶段任务。只有快照仍可见、已失败、未运行且不在审核中的匹配工单才会尝试重排一次。另加 `--fallback agy` 会把其他执行者的失败任务发给 AGY，使用默认模型。仅用于可安全重复的任务，注意再次计费和跨服务发送的内容。用量页仅汇总已上报数据。
+
+## Cleanup · 工作树清理
+
+Stop the scheduler first. Run `lazynoodle --clean-merged` for a preview. Add `--apply` to remove eligible worktree directories. Local branches are retained. Only recognized task names under .worktrees on main or master with empty queues, no unique commits, and no local or ignored changes qualify. Git may refuse a locked tree. A rebased branch may still have unique commits.
+
+先停止调度器，运行 `lazynoodle --clean-merged` 预览，再加 `--apply` 才移除工作树目录，分支保留。仅处理 main 或 master 下符合命名规则、队列为空、没有独有提交及本地或忽略文件的任务工作树。变基后的分支可能仍有独有提交。

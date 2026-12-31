@@ -25,19 +25,19 @@ func TestDemo(t *testing.T) {
 	SetEnglish(true)
 	defer SetEnglish(old)
 	w := NewWorkspace(Options{RuntimeDir: "relay/.noodle"})
-	w.width, w.height = 118, 34
+	w.width, w.height = 146, 36
 	w.snapshot.Branch = "main"
 	w.snapshot.LoopState = "running"
 	for i, id := range []string{"parser", "layout", "suite"} {
 		provider := []string{"codex", "claude", "agy"}[i]
-		title := []string{"Stream events", "Task dialog", "Regression tests"}[i]
+		title := []string{"Stream parser", "Task dialog", "Regression"}[i]
 		step := []string{"execute", "execute", "verify"}[i]
 		w.snapshot.Active = append(w.snapshot.Active, Session{ID: id, Provider: provider, Title: title, Status: "running", DurationSeconds: []int64{82, 53, 29}[i], TaskKey: step, CurrentAction: []string{"Parsing session events", "Rendering narrow layouts", "Testing order transitions"}[i]})
 		w.snapshot.Orders = append(w.snapshot.Orders, snapshot.Order{ID: id, Title: title, Status: "active", Stages: []snapshot.Stage{{SessionID: id, Provider: provider, TaskKey: step, Status: "active"}}})
 		w.snapshot.ActiveOrderIDs = append(w.snapshot.ActiveOrderIDs, id)
 	}
 	w.snapshot.PendingReviews = []loop.PendingReviewItem{{OrderID: "docs", Title: "Install guide", Provider: "codex", Reason: "Ready for review", SessionID: "readme"}}
-	w.snapshot.History.Records = []record{{ID: "last", Order: "docs", Title: "Install guide", State: "done", Agent: "codex", Decision: "merged"}}
+	w.snapshot.History.Records = []record{{ID: "last", Order: "search", Title: "Search filters", State: "done", Agent: "codex", Decision: "merged"}}
 	press12(&w, "3t")
 	if err := enc.Encode(map[string]int{"version": 2, "width": w.width, "height": w.height}); err != nil {
 		t.Fatal(err)
