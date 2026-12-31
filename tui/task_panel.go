@@ -66,12 +66,22 @@ func (w Workspace) taskScreen() string {
 		}
 		lines = append(lines, row)
 	}
-	if len(lines)+2 <= h {
+	if len(routes) > 0 && !e.edit && len(lines)+2 <= h {
+		mode := tr("自动分配", "Auto")
+		if e.manual {
+			mode = tr("手动 · F3 自动分配", "Manual · F3 Auto")
+		}
+		lines = append(lines, blue.Render(" "+mode+" · "+one(providers[e.provider])))
+	}
+	if len(lines)+1 <= h {
 		hint := tr("Tab 切换字段 · ← → 切换选项", "Tab next field · ← → select")
 		if e.field == fieldPrompt && strings.TrimSpace(e.prompt) == "" {
 			hint = tr("填写任务描述后按 Enter 提交", "Describe task, Enter to send")
 		}
-		lines = append(lines, "", muted.Render(" "+hint))
+		if len(lines)+2 <= h {
+			lines = append(lines, "")
+		}
+		lines = append(lines, muted.Render(" "+hint))
 	}
 	if !e.edit {
 		hintTag := tr(" F2 模板 ", " F2 Templates ")

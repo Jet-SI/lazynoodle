@@ -14,6 +14,9 @@ var Fallback string
 type attempts map[string]loop.ControlCommand
 
 func (a attempts) next(s Snapshot, now time.Time) (loop.ControlCommand, bool) {
+	for _, r := range s.PendingReviews {
+		delete(a, r.OrderID)
+	}
 	if s.LoopState != "running" && s.LoopState != "idle" {
 		return loop.ControlCommand{}, false
 	}
@@ -31,7 +34,7 @@ func (a attempts) next(s Snapshot, now time.Time) (loop.ControlCommand, bool) {
 				continue
 			}
 			st := o.Stages[0]
-			if st.Provider != c.Provider || st.Prompt != c.Prompt || st.TaskKey != c.TaskKey {
+			if st.Provider != c.Provider || st.Prompt != c.Prompt || st.TaskKey != c.TaskKey || st.Model != c.Model || st.Skill != c.Skill {
 				delete(a, id)
 				continue
 			}
@@ -39,11 +42,6 @@ func (a attempts) next(s Snapshot, now time.Time) (loop.ControlCommand, bool) {
 				continue
 			}
 			delete(a, id)
-			for _, r := range s.PendingReviews {
-				if r.OrderID == id {
-					return loop.ControlCommand{}, false
-				}
-			}
 			for _, v := range s.ActiveOrderIDs {
 				if v == id {
 					return loop.ControlCommand{}, false

@@ -42,3 +42,22 @@ func TestSingleRetry(t *testing.T) {
 		t.Fatal(cmd)
 	}
 }
+
+func TestNoRetryAfterReviewOrEdit(t *testing.T) {
+	now := time.Now()
+	for _, kind := range []string{"review", "edit"} {
+		a := attempts{"a": {OrderID: "a", Provider: "codex", Prompt: "fix", TaskKey: "execute", Model: "default", At: now}}
+		var s Snapshot
+		s.LoopState = "running"
+		s.Orders = []snapshot.Order{{ID: "a", Status: "active", Stages: []snapshot.Stage{{TaskKey: "execute", Prompt: "fix", Provider: "codex", Model: "default"}}}}
+		if kind == "review" {
+			s.PendingReviews = []loop.PendingReviewItem{{OrderID: "a"}}
+		} else {
+			s.Orders[0].Stages[0].Skill = "changed"
+		}
+		a.next(s, now)
+		if len(a) != 0 {
+			t.Fatal("still eligible after " + kind)
+		}
+	}
+}

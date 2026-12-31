@@ -2,6 +2,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -83,14 +84,36 @@ func run() error {
 	if err = tui.LoadPreferences(); err != nil {
 		return err
 	}
+	drafts := tui.Drafts{}
+	return cycleProjects(projects, func(root string, skipped int) (bool, error) { return attach(root, en, skipped, drafts) })
+}
+
+// Always start on the requested project. Only an explicit switch may skip
+// offline schedulers. Stop after a full pass if all have disconnected.
+func cycleProjects(projects []string, open func(string, int) (bool, error)) error {
+	switching := false
+	var failures []error
 	for i := 0; ; i = (i + 1) % len(projects) {
-		next, err := attach(projects[i], en)
-		if err != nil || !next {
-			return err
+		next, err := open(projects[i], len(failures))
+		if err != nil {
+			if !switching {
+				return err
+			}
+			failures = append(failures, fmt.Errorf("%s: %w", projects[i], err))
+			if len(failures) == len(projects) {
+				return errors.Join(failures...)
+			}
+			continue
 		}
+		if !next {
+			return nil
+		}
+		switching = true
+		failures = nil
 	}
 }
-func attach(root string, en bool) (bool, error) {
+
+func attach(root string, en bool, skipped int, drafts tui.Drafts) (bool, error) {
 	var err error
 	var cfg struct {
 		Server  struct{ Port int }
@@ -115,10 +138,16 @@ func attach(root string, en bool) (bool, error) {
 		return false, err
 	}
 	tui.Configure(cfg.Routing.Defaults.Provider, cfg.Routing.Defaults.Model)
-	result, err := tea.NewProgram(tui.NewWorkspace(tui.Options{RuntimeDir: dir, Client: client})).Run()
+	board := tui.NewWorkspace(tui.Options{RuntimeDir: dir, Client: client})
+	board.SkippedProjects = skipped
+	board.LoadDraft(drafts)
+	result, err := tea.NewProgram(board).Run()
 	if err != nil {
 		return false, err
 	}
 	w, ok := result.(tui.Workspace)
+	if ok && w.NextProject {
+		w.SaveDraft(drafts)
+	}
 	return ok && w.NextProject, nil
 }

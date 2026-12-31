@@ -24,9 +24,9 @@ test = "agy"
 review = "claude"
 ```
 
-Without routing rules, tasks start with your project's default provider. With rules, the new-task dialog recognizes review, test and UI keywords in that order and otherwise uses build. Templates select their own category. F2 cycles through implementation, UI, testing, review and the original text. Check the provider in the title. Tab to Agent and use arrow keys to override the selection before Enter. Esc discards the draft.
+Without routing rules, tasks start with your project's default provider. With rules, the new-task dialog recognizes review, test and UI keywords in that order and otherwise uses build. Templates select their own category. F2 cycles through implementation, UI, testing, review and the original text. Check the provider in the title. Tab to Agent and use arrow keys to override the selection before Enter. Manual selection survives template and text changes. F3 returns to automatic routing. Esc keeps one non-empty new-task draft per project in memory. F4 from the board restores it without submitting. Quitting clears all drafts. If submission was not acknowledged, check the queue before sending again. Ctrl+O skips unavailable projects after the first connection.
 
-默认使用项目配置的执行者。启用分配后，按审核、测试、界面、开发的优先级匹配中英文关键词。F2 依次切换实现、交互、测试、审核及原文。按 Tab 到 Agent 字段，用方向键手动选择，Enter 提交，Esc 取消。
+默认使用项目配置的执行者。启用分配后，按审核、测试、界面、开发的优先级匹配中英文关键词。F2 依次切换实现、交互、测试、审核及原文。按 Tab 到 Agent 字段，用方向键手动选择，Enter 提交，手动选择后，更换模板和编辑正文都不会改变执行者。F3 恢复自动分配。Esc 收起新任务，每个项目在内存中保留一份非空草稿。在看板按 F4 恢复，不会自动提交。退出程序后草稿清除。若提交未确认，重发前先检查队列。首次连接成功后，Ctrl+O 会跳过离线项目。
 
 ## Review and recovery · 审核与恢复
 

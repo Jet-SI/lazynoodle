@@ -43,6 +43,7 @@ type Options struct {
 }
 
 type Model struct {
+	draft           *TaskEditor
 	attempts        attempts
 	client          *Client
 	confirm         string
@@ -176,6 +177,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.statusPending = msg.err == nil
 		m.steerFailed = msg.action == "steer" && msg.err != nil
 		if msg.err != nil {
+			if msg.command.Action == "enqueue" && msg.command.Prompt != "" && m.draft == nil {
+				c := msg.command
+				var e TaskEditor
+				e.OpenNew()
+				e.prompt, e.skill = c.Prompt, c.Skill
+				e.taskType = indexOfOrZero(taskTypes, c.TaskKey)
+				e.provider = indexOfOrZero(providers, c.Provider)
+				e.model = indexOfOrZero(models, c.Model)
+				e.manual = true
+				m.draft = &e
+				m.statusLine = tr("提交未确认，请先核对队列 · F4 恢复草稿 · ", "Unconfirmed. Check queue before F4 · ") + msg.err.Error()
+				return m, nil
+			}
 			m.statusLine = fmt.Sprintf(tr("%s 失败：%v", "%s failed: %v"), msg.action, msg.err)
 			return m, nil
 		}
@@ -205,8 +219,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.feedback += text
 		} else if m.taskEditor.open && m.taskEditor.field == fieldPrompt {
 			m.taskEditor.prompt += text
-			m.taskEditor.templating = false
-			m.taskEditor.preset = 0
 			m.taskEditor.route()
 		} else if m.steerOpen {
 			m.steerInput += text
@@ -250,6 +262,10 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	if msg.Code == tea.KeyEsc {
 		if m.taskEditor.open {
+			if !m.taskEditor.edit && strings.TrimSpace(m.taskEditor.prompt) != "" {
+				copy := m.taskEditor
+				m.draft = &copy
+			}
 			m.taskEditor.Close()
 			return m, nil
 		}

@@ -13,12 +13,11 @@ import (
 
 // TaskEditor is the inline task creator/editor overlay.
 type TaskEditor struct {
-	manual, templating bool
-	preset             int
-	original           string
-	open               bool
-	edit               bool   // true when editing an existing item
-	itemID             string // queue item ID when editing
+	manual bool
+	preset int
+	open   bool
+	edit   bool   // true when editing an existing item
+	itemID string // queue item ID when editing
 
 	prompt   string
 	taskType int
@@ -49,8 +48,6 @@ func (e *TaskEditor) OpenNew() {
 	e.edit = false
 	e.itemID = ""
 	e.manual = false
-	e.templating = false
-	e.original = ""
 	e.preset = 0
 	e.prompt = ""
 	e.taskType = 0
@@ -64,6 +61,8 @@ func (e *TaskEditor) OpenNew() {
 // OpenEdit opens the task editor prefilled from an existing queue item.
 func (e *TaskEditor) OpenEdit(item QueueItem) {
 	e.open = true
+	e.manual = false
+	e.preset = 0
 	e.edit = true
 	e.itemID = item.ID
 	e.prompt = item.Prompt
@@ -89,23 +88,22 @@ func (e *TaskEditor) Close() {
 
 // HandleKey processes key events when the editor is open.
 func (e *TaskEditor) HandleKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
-	defer e.route()
-	if msg.Code == tea.KeyF2 && !e.edit {
-		if !e.templating {
-			e.original = e.prompt
-			e.templating = true
+	defer func() {
+		if e.preset != 0 && !strings.HasPrefix(e.prompt, templatePrefix(e.preset)) {
+			e.preset = 0
 		}
+		e.route()
+	}()
+	if msg.Code == tea.KeyF2 && !e.edit {
 		e.template()
 		return nil, true
 	}
-	if msg.Code == tea.KeyLeft || msg.Code == tea.KeyRight {
-		if e.field == fieldProvider {
-			e.manual = true
-		}
+	if msg.Code == tea.KeyF3 && !e.edit {
+		e.manual = false
+		return nil, true
 	}
-	if msg.Text != "" || msg.Code == tea.KeyBackspace || msg.Code == tea.KeySpace {
-		e.templating = false
-		e.preset = 0
+	if (msg.Code == tea.KeyLeft || msg.Code == tea.KeyRight) && e.field == fieldProvider {
+		e.manual = true
 	}
 	switch {
 	case msg.Code == tea.KeyEsc:

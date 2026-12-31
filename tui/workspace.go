@@ -11,6 +11,7 @@ import (
 )
 
 type Workspace struct {
+	SkippedProjects   int
 	leftovers         bool
 	graph             graphState
 	tabs              [5]int
@@ -191,6 +192,13 @@ func (w Workspace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return w.delegate(msg)
 	}
 	key := k.String()
+	w.SkippedProjects = 0
+	if k.Code == tea.KeyF4 && w.patch == "" && w.draft != nil {
+		w.taskEditor = *w.draft
+		w.draft = nil
+		w.statusLine = ""
+		return w, nil
+	}
 	if w.patch == "" {
 		key = shortcut(key)
 	}

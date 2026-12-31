@@ -5,29 +5,29 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
 var routes map[string]string
 var templates = []string{"", "build", "ui", "test", "review"}
 
+var routeRules = []struct {
+	role  string
+	match *regexp.Regexp
+}{
+	{"review", regexp.MustCompile(`(?i)审查|审核|\b(reviews?|reviewing|audits?|auditing)\b`)},
+	{"test", regexp.MustCompile(`(?i)测试|回归|\b(tests?|testing|regressions?|pytest)\b`)},
+	{"ui", regexp.MustCompile(`(?i)界面|交互|浮窗|布局|\b(frontend|layouts?|dialogs?|ui|swiftui)\b`)},
+}
+
 func routeKind(prompt, task string) string {
 	if task == "review" {
 		return "review"
 	}
-	p := strings.ToLower(prompt)
-	for _, rule := range []struct {
-		role  string
-		words []string
-	}{
-		{"review", []string{"审查", "审核", "review", "audit"}},
-		{"test", []string{"测试", "回归", "test", "regression"}},
-		{"ui", []string{"界面", "交互", "浮窗", "frontend", "layout", "dialog", " ui "}},
-	} {
-		for _, s := range rule.words {
-			if strings.Contains(" "+p+" ", s) {
-				return rule.role
-			}
+	for _, rule := range routeRules {
+		if rule.match.MatchString(prompt) {
+			return rule.role
 		}
 	}
 	return "build"
@@ -36,9 +36,11 @@ func (e *TaskEditor) route() {
 	if e.manual || e.edit || len(routes) == 0 {
 		return
 	}
-	kind := routeKind(e.prompt, taskTypes[e.taskType])
+	var kind string
 	if e.preset > 0 {
 		kind = templates[e.preset]
+	} else {
+		kind = routeKind(e.prompt, taskTypes[e.taskType])
 	}
 	i := indexOfOrZero(providers, routes[kind])
 	if i != e.provider {
@@ -46,14 +48,13 @@ func (e *TaskEditor) route() {
 		e.resetModel()
 	}
 }
+func templatePrefix(i int) string {
+	return []string{"", tr("实现并验证：", "Implement and verify: "), tr("改进界面交互并测试：", "Improve UI and verify: "), tr("补充回归测试：", "Add regression tests for: "), tr("只读审查，列出证据和风险：", "Read-only review with evidence and risks: ")}[i]
+}
 func (e *TaskEditor) template() {
-	if e.edit {
-		return
-	}
+	e.prompt = strings.TrimPrefix(e.prompt, templatePrefix(e.preset))
 	e.preset = (e.preset + 1) % len(templates)
-	e.manual = false
-	e.prompt = []string{"", tr("实现并验证：", "Implement and verify: "), tr("改进界面交互并测试：", "Improve UI and verify: "), tr("补充回归测试：", "Add regression tests for: "), tr("只读审查，列出证据和风险：", "Read-only review with evidence and risks: ")}[e.preset] + e.original
-	e.route()
+	e.prompt = templatePrefix(e.preset) + e.prompt
 }
 func (w *Workspace) handoff(review bool) {
 	if len(w.rows) == 0 {
@@ -108,3 +109,31 @@ func (w *Workspace) handoff(review bool) {
 }
 
 var MultipleProjects bool
+
+// Drafts belong to this client process. Save names rather than indices since
+// each project can list providers and models in a different order.
+type Drafts map[string]savedDraft
+type savedDraft struct {
+	editor          TaskEditor
+	provider, model string
+}
+
+func (w Workspace) SaveDraft(d Drafts) {
+	if w.draft == nil {
+		delete(d, w.runtimeDir)
+		return
+	}
+	e := *w.draft
+	d[w.runtimeDir] = savedDraft{e, providers[e.provider], models[e.model]}
+}
+func (w *Workspace) LoadDraft(d Drafts) {
+	if x, ok := d[w.runtimeDir]; ok {
+		e := x.editor
+		e.provider = indexOfOrZero(providers, x.provider)
+		e.model = indexOfOrZero(models, x.model)
+		if providers[e.provider] != x.provider || models[e.model] != x.model {
+			w.statusLine = tr("草稿使用的执行者或模型已变化，请确认", "Check the draft's provider and model before sending")
+		}
+		w.draft = &e
+	}
+}

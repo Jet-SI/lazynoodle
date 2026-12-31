@@ -347,6 +347,12 @@ func (w Workspace) screen() string {
 	if w.height < 16 {
 		help = tr("1–5 面板  ", "1–5 Panels  ") + help
 	}
+	if w.draft != nil && w.patch == "" {
+		help = tr("F4 恢复草稿  ", "F4 Resume draft  ") + help
+	}
+	if w.SkippedProjects > 0 {
+		help = fmt.Sprintf(tr("跳过 %d 个无法连接的项目  ", "Skipped %d unavailable project(s)  "), w.SkippedProjects) + help
+	}
 	if w.statusLine != "" && w.patch == "" {
 		help = one(w.statusLine) + "  " + help
 	}
