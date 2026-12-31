@@ -43,6 +43,11 @@ func (w Workspace) helpContent() ([]string, int) {
 		{tr("面板", "Panels"), []string{
 			tr("1–5   项目、任务、工作流、审核、历史", "1–5   Projects, tasks, workflows, reviews, history"),
 			tr("0   聚焦详情", "0   Focus details"),
+			tr("Ctrl+O   轮换已指定的项目", "Ctrl+O   Cycle configured projects"),
+			tr("F2   新建时切换模板", "F2   Cycle templates in a new task"),
+			tr("R / V   复用任务 / 交叉审核草稿", "R / V   Reuse task / draft peer review"),
+			tr("f   跟随最新日志", "f   Follow live log"),
+			tr("Space   折叠或展开节点", "Space   Collapse or expand node"),
 			tr("Tab / Shift+Tab   切换面板", "Tab / Shift+Tab   Switch panels"),
 			tr("[ ]   切换标签", "[ ]   Switch tabs"),
 			tr("/   搜索当前列表，Esc 清除", "/   Search list, Esc to clear"),

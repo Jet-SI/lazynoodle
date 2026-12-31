@@ -101,6 +101,11 @@ func rowsFor(s Snapshot, page int) []row {
 			}
 			continue
 		}
+		for _, pr := range pending {
+			if pr.Order == o.ID {
+				x.State = "review"
+			}
+		}
 		add(x, "root")
 		for j, st := range o.Stages {
 			r := s.History.Index[st.SessionID]
@@ -109,6 +114,9 @@ func rowsFor(s Snapshot, page int) []row {
 			}
 			r.ID = st.SessionID
 			r.Step = nonEmpty(st.TaskKey, st.Skill)
+			if j > 0 && st.Group > o.Stages[j-1].Group {
+				r.Step = fmt.Sprintf("G%d → G%d · %s", o.Stages[j-1].Group, st.Group, r.Step)
+			}
 			r.Title = fmt.Sprintf("%d · %s", j+1, r.Step)
 			r.State = st.Status
 			r.Agent = nonEmpty(r.Agent, st.Provider)

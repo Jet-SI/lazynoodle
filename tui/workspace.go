@@ -24,6 +24,8 @@ type Workspace struct {
 	page                    int
 	rows                    []row
 	pos, scroll, helpScroll int
+	follow                  bool
+	NextProject             bool
 	focus, logs, zoom, help bool
 	cursors                 [5]int
 	cache                   *reportCache
@@ -192,6 +194,12 @@ func (w Workspace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if w.patch == "" {
 		key = shortcut(key)
 	}
+	if w.logs && (key == "up" || key == "k" || key == "pgup" || key == "g") {
+		if w.follow {
+			w.scroll = w.maxOffset()
+		}
+		w.follow = false
+	}
 	if key == "w" {
 		show := !w.leftovers
 		w.tabs[1] = 2
@@ -246,6 +254,19 @@ func (w Workspace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return w, tea.Quit
 	}
 	switch key {
+	case "ctrl+o":
+		if MultipleProjects {
+			w.NextProject = true
+			return w, tea.Quit
+		}
+	case "R", "V":
+		w.handoff(key == "V")
+		return w, nil
+	case "f":
+		if w.logs {
+			w.follow = !w.follow
+		}
+		return w, nil
 	case "?":
 		w.helpScroll = 0
 		w.help = true
@@ -314,6 +335,7 @@ func (w Workspace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case "l":
 		if len(w.rows) > 0 && w.rows[w.pos].ID != "" && w.rows[w.pos].ID != "root" {
 			w.logs = !w.logs
+			w.follow = w.logs
 			w.focus = true
 			w.choose(w.pos)
 			if w.logs {
@@ -397,7 +419,7 @@ func stateBadge(s string) string {
 func (w Workspace) text(width int) []string {
 	if w.patch != "" {
 		if w.cache == nil || w.cache.body != "\x00"+w.patch || w.cache.width != width {
-			c := reportCache{"\x00" + w.patch, width, patchLines(w.patch, width)}
+			c := reportCache{"\x00" + w.patch, width, renderPatch(w.patch, width)}
 			if w.cache == nil {
 				w.cache = &c
 			} else {
@@ -433,6 +455,10 @@ func (w Workspace) text(width int) []string {
 		meta = append(meta, durationLabel(r.Seconds))
 	}
 	add(strings.Join(meta, "  "))
+	if w.page == 4 && !w.logs {
+		lines = append(lines, usageLines(w.snapshot, width)...)
+		add("")
+	}
 	if w.logs {
 		add(blue.Render(tr("会话日志", "Session log")))
 	} else if r.review >= 0 {

@@ -157,6 +157,10 @@ func (w *Workspace) point(m tea.Mouse, delta int) {
 		}
 		w.focus = true
 		if delta != 0 {
+			if w.logs && w.follow {
+				w.follow = false
+				w.scroll = w.maxOffset()
+			}
 			end := w.maxOffset()
 			w.scroll = max(0, min(end, min(end, w.scroll)+3*delta))
 		}
@@ -265,6 +269,9 @@ func (w Workspace) screen() string {
 			body = w.text(r)
 		}
 		off := min(w.scroll, max(0, len(body)-h))
+		if w.logs && w.follow && w.patch == "" {
+			off = max(0, len(body)-h)
+		}
 		title := tr("─[0] 任务详情 · 报告 ", "─[0] Task details · Report ")
 		if w.page == 4 {
 			title = tr("─[0] 项目详情 ", "─[0] Project details ")

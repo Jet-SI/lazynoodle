@@ -43,6 +43,7 @@ type Options struct {
 }
 
 type Model struct {
+	attempts        attempts
 	client          *Client
 	confirm         string
 	review          loop.PendingReviewItem
@@ -96,8 +97,9 @@ type snapshotMsg struct {
 }
 
 type controlResultMsg struct {
-	action string
-	err    error
+	command loop.ControlCommand
+	action  string
+	err     error
 }
 
 type diffExitMsg struct {
@@ -161,8 +163,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.detailSession != "" {
 			m.detailTotalLines = m.countDetailLines()
 		}
+		if len(m.attempts) > 0 {
+			if c, ok := m.attempts.next(m.snapshot, m.now()); ok {
+				return m, tea.Batch(tickCmd(m.refreshInterval), sendControlCmd(m.runtimeDir, m.now, m.client, c))
+			}
+		}
 		return m, tickCmd(m.refreshInterval)
 	case controlResultMsg:
+		if msg.err == nil {
+			m.track(msg.command)
+		}
 		m.statusPending = msg.err == nil
 		m.steerFailed = msg.action == "steer" && msg.err != nil
 		if msg.err != nil {
@@ -195,6 +205,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.feedback += text
 		} else if m.taskEditor.open && m.taskEditor.field == fieldPrompt {
 			m.taskEditor.prompt += text
+			m.taskEditor.templating = false
+			m.taskEditor.preset = 0
+			m.taskEditor.route()
 		} else if m.steerOpen {
 			m.steerInput += text
 		}
@@ -697,7 +710,7 @@ func sendControlCmd(runtimeDir string, now func() time.Time, client *Client, cmd
 		cmd.At = now().UTC()
 		cmd.ID = fmt.Sprintf("tui-%d", cmd.At.UnixNano())
 		if client != nil {
-			return controlResultMsg{action: action, err: client.send(cmd)}
+			return controlResultMsg{command: cmd, action: action, err: client.send(cmd)}
 		}
 		path := filepath.Join(runtimeDir, "control.ndjson")
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

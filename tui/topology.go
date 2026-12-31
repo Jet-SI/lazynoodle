@@ -7,6 +7,7 @@ import (
 )
 
 type graphState struct {
+	folded            map[string]bool
 	compact, liveOnly bool
 	dx, dy            int
 }
@@ -335,6 +336,15 @@ func (w *Workspace) graphKey(key string) bool {
 	switch key {
 	case "up", "down", "left", "right":
 		w.graphMove(key)
+	case "space", " ":
+		if len(w.rows) > 0 {
+			k := w.rows[w.pos].key
+			if w.graph.folded == nil {
+				w.graph.folded = map[string]bool{}
+			}
+			w.graph.folded[k] = !w.graph.folded[k]
+			w.rebuild()
+		}
 	case "t":
 		w.graph.liveOnly = !w.graph.liveOnly
 		w.rebuild()

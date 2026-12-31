@@ -40,9 +40,10 @@ func LoadPreferences() error {
 		dir = filepath.Join(home, ".config")
 	}
 	var c struct {
-		Width int `toml:"sidebar_percent"`
-		Theme map[string]string
-		Keys  map[string]string
+		Routing map[string]string
+		Width   int `toml:"sidebar_percent"`
+		Theme   map[string]string
+		Keys    map[string]string
 	}
 	meta, err := toml.DecodeFile(filepath.Join(dir, "lazynoodle", "tui.toml"), &c)
 	if os.IsNotExist(err) {
@@ -57,10 +58,16 @@ func LoadPreferences() error {
 	if c.Width != 0 && (c.Width < 28 || c.Width > 45) {
 		return errors.New(tr("sidebar_percent 应为 28 到 45", "sidebar_percent must be between 28 and 45"))
 	}
+	for k, v := range c.Routing {
+		if (k != "build" && k != "ui" && k != "test" && k != "review") || (v != "codex" && v != "claude" && v != "agy") {
+			return fmt.Errorf("invalid route %s = %s", k, v)
+		}
+	}
+	routes = c.Routing
 	keys := map[string]string{}
 	for name, k := range c.Keys {
 		base, ok := defaults[name]
-		if !ok || len(k) != 1 || k[0] < 33 || k[0] > 126 || keys[k] != "" || k != base && strings.Contains("0123456789wqpnljkhgGmcxed[]/+?=`", k) {
+		if !ok || len(k) != 1 || k[0] < 33 || k[0] > 126 || keys[k] != "" || k != base && strings.Contains("0123456789RVfztwqpnljkhgGmcxed[]/+?=`", k) {
 			return fmt.Errorf(tr("快捷键无效或冲突 %s", "Invalid or conflicting shortcut: %s"), name)
 		}
 		keys[k] = base

@@ -100,6 +100,21 @@ func (w Workspace) items(p int) []row {
 			filtered = append(filtered, x)
 		}
 	}
+	if p == 1 && tab == 0 && q == "" && len(w.graph.folded) > 0 {
+		hidden := map[string]bool{}
+		out := filtered[:0]
+		for _, x := range filtered {
+			if hidden[x.parent] || w.graph.folded[x.parent] {
+				hidden[x.key] = true
+				continue
+			}
+			if w.graph.folded[x.key] {
+				x.Title = "▸ " + x.Title
+			}
+			out = append(out, x)
+		}
+		return out
+	}
 	return filtered
 }
 func viewsState(tab int) string {

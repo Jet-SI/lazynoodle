@@ -4,3 +4,5 @@
 /bin/
 /lazynoodle
 .DS_Store
+/dist/
+/demo.cast

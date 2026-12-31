@@ -40,9 +40,17 @@ func main() {
 }
 func run() error {
 	lang := flag.String("lang", os.Getenv("LAZYNOODLE_LANG"), "UI language / 界面语言 (auto, en, zh)")
-	project := flag.String("project-dir", ".", "Noodle project root / Noodle 项目根目录")
+	var projects []string
+	flag.Func("project-dir", "Noodle root, repeat for Ctrl+O / 可重复指定项目", func(v string) error { d, e := filepath.Abs(v); projects = append(projects, d); return e })
+	cleanup := flag.Bool("clean-merged", false, "Preview clean merged worktrees / 预览可清理工作树")
+	apply := flag.Bool("apply", false, "Remove eligible worktrees with --clean-merged / 执行清理")
 	ver := flag.Bool("version", false, "Show version / 查看版本")
+	flag.BoolVar(&tui.RetryOnce, "retry-once", false, "Retry newly submitted failed orders once while attached")
+	flag.StringVar(&tui.Fallback, "fallback", "", "With --retry-once, send a failed prompt to codex, claude or agy")
 	flag.Parse()
+	if tui.Fallback != "" && (!tui.RetryOnce || (tui.Fallback != "codex" && tui.Fallback != "agy" && tui.Fallback != "claude")) {
+		return fmt.Errorf("--fallback requires --retry-once and codex, claude or agy")
+	}
 	if *ver {
 		fmt.Println("LazyNoodle", noodle.Version())
 		return nil
@@ -55,13 +63,35 @@ func run() error {
 	if flag.NArg() != 0 {
 		return fmt.Errorf("usage: lazynoodle [--lang en|zh] [--project-dir DIR]")
 	}
-	if err = os.Chdir(*project); err != nil {
+	if len(projects) == 0 {
+		d, e := os.Getwd()
+		if e != nil {
+			return e
+		}
+		projects = []string{d}
+	}
+	if *apply && !*cleanup {
+		return fmt.Errorf("--apply requires --clean-merged")
+	}
+	if *cleanup {
+		if len(projects) != 1 {
+			return fmt.Errorf("specify exactly one project")
+		}
+		return cleanMerged(projects[0], *apply)
+	}
+	tui.MultipleProjects = len(projects) > 1
+	if err = tui.LoadPreferences(); err != nil {
 		return err
 	}
-	root, err := os.Getwd()
-	if err != nil {
-		return err
+	for i := 0; ; i = (i + 1) % len(projects) {
+		next, err := attach(projects[i], en)
+		if err != nil || !next {
+			return err
+		}
 	}
+}
+func attach(root string, en bool) (bool, error) {
+	var err error
 	var cfg struct {
 		Server  struct{ Port int }
 		Routing struct {
@@ -70,24 +100,25 @@ func run() error {
 	}
 	cfg.Routing.Defaults.Provider = "codex"
 	cfg.Routing.Defaults.Model = "default"
-	if _, err = toml.DecodeFile(".noodle.toml", &cfg); err != nil {
-		return err
+	if _, err = toml.DecodeFile(filepath.Join(root, ".noodle.toml"), &cfg); err != nil {
+		return false, err
 	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
 		if en {
-			return fmt.Errorf("an interactive terminal is required")
+			return false, fmt.Errorf("an interactive terminal is required")
 		}
-		return fmt.Errorf("请在交互终端内运行")
-	}
-	if err = tui.LoadPreferences(); err != nil {
-		return err
+		return false, fmt.Errorf("请在交互终端内运行")
 	}
 	dir := filepath.Join(root, ".noodle")
 	client, err := tui.Attach(dir, cfg.Server.Port)
 	if err != nil {
-		return err
+		return false, err
 	}
 	tui.Configure(cfg.Routing.Defaults.Provider, cfg.Routing.Defaults.Model)
-	_, err = tea.NewProgram(tui.NewWorkspace(tui.Options{RuntimeDir: dir, Client: client})).Run()
-	return err
+	result, err := tea.NewProgram(tui.NewWorkspace(tui.Options{RuntimeDir: dir, Client: client})).Run()
+	if err != nil {
+		return false, err
+	}
+	w, ok := result.(tui.Workspace)
+	return ok && w.NextProject, nil
 }

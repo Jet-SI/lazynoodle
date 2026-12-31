@@ -73,6 +73,12 @@ func (w Workspace) taskScreen() string {
 		}
 		lines = append(lines, "", muted.Render(" "+hint))
 	}
+	if !e.edit {
+		hintTag := tr(" F2 模板 ", " F2 Templates ")
+		if width > 53 {
+			title += hintTag
+		}
+	}
 	box := panelFrame("─ "+title+" ", "", lines, width, h+2, true)
 	hint := tr("Tab 切换字段  ← → 选择  Enter 提交  Esc 取消", "Tab next  ← → select  Enter submit  Esc cancel")
 	if w.width < 50 {

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version=$(cat VERSION)
+[[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+out=${1:-dist}
+mkdir -p "$out"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cp LICENSE README.md README.zh-CN.md "$tmp/"
+for os in darwin linux; do
+  for arch in arm64 amd64; do
+    name=lazynoodle_${version}_${os}_${arch}.tar.gz
+    echo "Building $name"
+    CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -mod=readonly -buildvcs=false -trimpath -ldflags='-s -w' -o "$tmp/lazynoodle" ./cmd/lazynoodle
+    COPYFILE_DISABLE=1 tar -czf "$out/$name" -C "$tmp" lazynoodle LICENSE README.md README.zh-CN.md
+  done
+done
+(cd "$out" && shasum -a 256 lazynoodle_"$version"_{darwin,linux}_{arm64,amd64}.tar.gz > checksums.txt && shasum -a 256 -c checksums.txt)
