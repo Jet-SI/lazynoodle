@@ -4,38 +4,31 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
 func TestTaskDialogShowsActiveProvider(t *testing.T) {
-	oldProviders, oldEnglish := providers, english
-	defer func() {
-		providers = oldProviders
-		english = oldEnglish
-	}()
-
-	cases := []struct {
-		provider string
-		english  bool
-		width    int
-		want     string
-	}{
-		{"claude", false, 80, "新建任务 · 执行者 claude"},
-		{"codex", true, 80, "New task · codex"},
-		{"agy", false, 34, "新建任务 · 执行者 agy"},
-	}
-	for _, tc := range cases {
-		providers = []string{tc.provider, "other"}
-		english = tc.english
-		w := NewWorkspace(Options{RuntimeDir: t.TempDir()})
-		w.width, w.height = tc.width, 24
-		w.taskEditor.OpenNew()
-		plain := ansi.Strip(w.taskScreen())
-		if !strings.Contains(plain, tc.want) {
-			t.Fatalf("provider %s english %v width %d: missing %q in %q", tc.provider, tc.english, tc.width, tc.want, plain)
-		}
-		if !strings.Contains(plain, tc.provider) {
-			t.Fatalf("provider field missing %s", tc.provider)
+	old, en := providers, english
+	defer func() { providers, english = old, en }()
+	providers = []string{"codex", "claude", "agy"}
+	for _, lang := range []bool{true, false} {
+		SetEnglish(lang)
+		for _, width := range []int{34, 80, 110} {
+			w := NewWorkspace(Options{RuntimeDir: t.TempDir()})
+			w.width, w.height = width, 24
+			w.taskEditor.OpenNew()
+			press := func(k rune) { w.taskEditor.HandleKey(tea.KeyPressMsg{Code: k}) }
+			for i := 0; i < fieldProvider; i++ {
+				press(tea.KeyTab)
+			}
+			for _, name := range []string{"codex", "claude", "agy", "codex"} {
+				view := ansi.Strip(w.taskScreen())
+				if !strings.Contains(view, tr("新建任务 · 执行者 ", "New task · ")+name) {
+					t.Errorf("en=%v width=%d expected provider %s in title", lang, width, name)
+				}
+				press(tea.KeyRight)
+			}
 		}
 	}
 }

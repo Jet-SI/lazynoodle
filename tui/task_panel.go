@@ -20,7 +20,7 @@ func (w Workspace) taskScreen() string {
 		title = tr("编辑任务", "Edit task")
 	}
 	if len(providers) > 0 {
-		name := providers[0]
+		name := providers[e.provider]
 		title += tr(" · 执行者 "+name, " · "+name)
 	}
 	cursor := successStyle.Render("▏")
