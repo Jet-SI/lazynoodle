@@ -39,6 +39,12 @@ Without routing rules, tasks start with your project's default provider. With ru
 
 默认不重试。加 `--retry-once` 后，本次连接会在一小时内跟踪新提交且已经确认接收的单阶段任务。只有快照仍可见、已失败、未运行且不在审核中的匹配工单才会尝试重排一次。另加 `--fallback agy` 会把其他执行者的失败任务发给 AGY，使用默认模型。仅用于可安全重复的任务，注意再次计费和跨服务发送的内容。用量页仅汇总已上报数据。
 
+## Live logs and reviews · 实时日志与审核
+
+Press **f** in live logs to freeze the visible log buffer. Press **f** again to jump to the latest output. When a local commit is shown in the review dialog, LazyNoodle checks the branch and commit again before sending your decision. If either changed, reopen the diff. The scheduler still controls the final merge.
+
+在实时日志中按 **f** 暂停，日志轮换时仍可阅读原有内容。再按 **f** 跳到最新输出。审核弹窗显示本地提交号时，发送决定前会再次核对分支和提交。如有变化，请重新查看差异。最终合并由调度器执行。
+
 ## Cleanup · 工作树清理
 
 Stop the scheduler first. Run `lazynoodle --clean-merged` for a preview. Add `--apply` to remove eligible worktree directories. Local branches are retained. Only recognized task names under .worktrees on main or master with empty queues, no unique commits, and no local or ignored changes qualify. Git may refuse a locked tree. A rebased branch may still have unique commits.

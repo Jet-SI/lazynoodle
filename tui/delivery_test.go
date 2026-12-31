@@ -51,7 +51,13 @@ func TestDeliveryAgainstIntegrationBranch(t *testing.T) {
 	if s.Leftovers != 1 || s.Trees[0].audit.state() != "clean" {
 		t.Fatal(s)
 	}
+	if err := checkReviewTree(dir, s.Trees[0]); err != nil {
+		t.Fatal(err)
+	}
 	put(filepath.Join(tree, "file with space"), "new")
+	if err := checkReviewTree(dir, s.Trees[0]); err == nil {
+		t.Fatal("missed new untracked file")
+	}
 	put(filepath.Join(tree, "new\nfile"), "two")
 	put(filepath.Join(tree, "tracked"), "changed")
 	git(tree, "add", "tracked")
@@ -88,6 +94,9 @@ func TestDeliveryAgainstIntegrationBranch(t *testing.T) {
 	}
 	git(tree, "add", "-A")
 	git(tree, "commit", "-qm", "deliver")
+	if err := checkReviewTree(dir, s.Trees[0]); err == nil {
+		t.Fatal("missed new commit")
+	}
 	git(root, "switch", "-qc", "other")
 	git(root, "merge", "--ff-only", name)
 	d = scan(Snapshot{}).Trees[0].audit

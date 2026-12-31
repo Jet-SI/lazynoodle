@@ -254,8 +254,15 @@ func (w Workspace) dialog() string {
 			lines = append(lines, text[max(0, len(text)-h+5):]...)
 		}
 		if w.confirm == "merge" || w.confirm == "reject" {
+			if w.reviewTree.Head != "" {
+				lines[2] += fmt.Sprintf("  @ %.9s", w.reviewTree.Head)
+			}
 			for _, t := range w.snapshot.Trees {
 				if t.Name == w.review.WorktreeName {
+					if w.reviewTree.Head != "" && (t.Head != w.reviewTree.Head || t.Branch != w.reviewTree.Branch) {
+						lines[3] = errorStyle.Render(tr(" 提交已变化，请返回重新审核", " Commit changed. Reopen review."))
+						break
+					}
 					if t.audit.dirty() {
 						lines[3] = warnStyle.Render(tr(" 有未提交修改，合并不包含这些文件", " Uncommitted changes will be excluded from the merge"))
 					} else if t.audit.Problem != "" {

@@ -11,6 +11,9 @@ import (
 )
 
 type Workspace struct {
+	pausedID          string
+	pausedLog         []EventLine
+	animationPending  bool
 	SkippedProjects   int
 	leftovers         bool
 	graph             graphState
@@ -53,6 +56,11 @@ func (w *Workspace) choose(i int) {
 	}
 	if r.queue >= 0 {
 		w.queueTab.table.SetCursor(r.queue)
+	}
+	if w.logs && w.pausedID != "" && w.pausedID != r.ID {
+		w.follow = true
+		w.pausedLog = nil
+		w.pausedID = ""
 	}
 	if w.logs && r.ID != "root" {
 		w.detailSession = r.ID
@@ -98,7 +106,27 @@ func (w Workspace) delegate(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	return w, cmd
 }
+
+// Only the visible workflow graph needs animation. Other views repaint on
+// input and snapshots, without a permanent five-Hz idle timer.
+func (w Workspace) Init() tea.Cmd { return w.refresh() }
 func (w Workspace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if _, ok := msg.(shimmerMsg); ok {
+		w.animationPending = false
+		w.shimmerIndex = (w.shimmerIndex + 1) % 14
+		return w.scheduleAnimation(nil)
+	}
+	next, cmd := w.update(msg)
+	return next.(Workspace).scheduleAnimation(cmd)
+}
+func (w Workspace) scheduleAnimation(cmd tea.Cmd) (tea.Model, tea.Cmd) {
+	if !w.animationPending && len(w.snapshot.Active) > 0 && w.graphOpen() && !w.help && !w.taskEditor.open && !w.steerOpen && w.confirm == "" {
+		w.animationPending = true
+		return w, tea.Batch(cmd, shimmerCmd())
+	}
+	return w, cmd
+}
+func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m, ok := msg.(patchMsg); ok {
 		if m.seq == w.patchSeq {
 			w.patch = m.body
@@ -203,10 +231,7 @@ func (w Workspace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		key = shortcut(key)
 	}
 	if w.logs && (key == "up" || key == "k" || key == "pgup" || key == "g") {
-		if w.follow {
-			w.scroll = w.maxOffset()
-		}
-		w.follow = false
+		w.pauseLog()
 	}
 	if key == "w" {
 		show := !w.leftovers
@@ -272,7 +297,13 @@ func (w Workspace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return w, nil
 	case "f":
 		if w.logs {
-			w.follow = !w.follow
+			if w.follow {
+				w.pauseLog()
+			} else {
+				w.follow = true
+				w.pausedLog = nil
+				w.pausedID = ""
+			}
 		}
 		return w, nil
 	case "?":
@@ -342,12 +373,14 @@ func (w Workspace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case "l":
 		if len(w.rows) > 0 && w.rows[w.pos].ID != "" && w.rows[w.pos].ID != "root" {
+			w.pausedID = ""
+			w.pausedLog = nil
 			w.logs = !w.logs
 			w.follow = w.logs
 			w.focus = true
 			w.choose(w.pos)
 			if w.logs {
-				w.scroll = 1 << 30
+				w.scroll = w.maxOffset()
 			}
 		}
 	case "enter", "right":
@@ -424,6 +457,15 @@ func stateBadge(s string) string {
 		return muted.Render("· " + nonEmpty(s, tr("未知", "Unknown")))
 	}
 }
+func (w *Workspace) pauseLog() {
+	if !w.logs || !w.follow || len(w.rows) == 0 {
+		return
+	}
+	w.scroll = w.maxOffset()
+	w.pausedID = w.rows[w.pos].ID
+	w.pausedLog = append([]EventLine(nil), w.snapshot.EventsBySession[w.pausedID]...)
+	w.follow = false
+}
 func (w Workspace) text(width int) []string {
 	if w.patch != "" {
 		if w.cache == nil || w.cache.body != "\x00"+w.patch || w.cache.width != width {
@@ -475,6 +517,9 @@ func (w Workspace) text(width int) []string {
 	add("")
 	if w.logs {
 		events := w.snapshot.EventsBySession[r.ID]
+		if !w.follow && w.pausedID == r.ID {
+			events = w.pausedLog
+		}
 		if len(events) == 0 {
 			add(muted.Render(tr("正在读取日志，暂无事件", "Loading log · No events yet")))
 		}

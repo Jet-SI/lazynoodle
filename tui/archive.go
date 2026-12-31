@@ -22,7 +22,17 @@ type record struct {
 	Seconds                                                   int64
 	stamp                                                     [3]int64
 }
+
+// Event indexes are immutable after publication. A refresh can run while
+// the previous snapshot is still being drawn.
+type eventIndex struct {
+	file      os.FileInfo
+	stages    map[string]stageRef
+	decisions map[string]string
+}
 type archive struct {
+	events  eventIndex
+	source  map[string]record
 	Records []record
 	Index   map[string]record
 }
@@ -54,14 +64,22 @@ type stageRef struct {
 	Task    string `json:"task_key"`
 }
 
-func refs(dir string, decisions map[string]string) map[string]stageRef {
-	out := map[string]stageRef{}
-	pendingMerge := map[string]string{}
-	f, e := os.Open(filepath.Join(dir, "loop-events.ndjson"))
-	if e != nil {
-		return out
+func readIndex(dir string, prev eventIndex) eventIndex {
+	f, err := os.Open(filepath.Join(dir, "loop-events.ndjson"))
+	if err != nil {
+		return eventIndex{}
 	}
 	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return eventIndex{}
+	}
+	if prev.file != nil && os.SameFile(prev.file, info) && prev.file.ModTime().Equal(info.ModTime()) && prev.file.Size() == info.Size() {
+		return prev
+	}
+	out := make(map[string]stageRef)
+	decisions := make(map[string]string)
+	pendingMerge := make(map[string]string)
 	scan := bufio.NewScanner(f)
 	scan.Buffer(nil, 2<<20)
 	for scan.Scan() {
@@ -91,7 +109,12 @@ func refs(dir string, decisions map[string]string) map[string]stageRef {
 			out[v.Payload.Session] = v.Payload
 		}
 	}
-	return out
+	// Never cache an interrupted read, or data that changed during the scan.
+	end, err := f.Stat()
+	if scan.Err() != nil || err != nil || end.Size() != info.Size() || !end.ModTime().Equal(info.ModTime()) {
+		info = nil
+	}
+	return eventIndex{file: info, stages: out, decisions: decisions}
 }
 func past(dir string, id string, old record) record {
 	base := filepath.Join(dir, "sessions", id)
@@ -128,7 +151,7 @@ func past(dir string, id string, old record) record {
 	return r
 }
 func loadArchive(dir string, old archive, s Snapshot) archive {
-	a := archive{Index: map[string]record{}}
+	a := archive{Index: map[string]record{}, source: map[string]record{}, events: readIndex(dir, old.events)}
 	live := map[string]bool{}
 	for _, v := range s.Active {
 		live[v.ID] = true
@@ -138,16 +161,16 @@ func loadArchive(dir string, old archive, s Snapshot) archive {
 		recent[v.ID] = v
 	}
 	paths, _ := os.ReadDir(filepath.Join(dir, "sessions"))
-	decisions := map[string]string{}
-	lookup := refs(dir, decisions)
+	decisions, lookup := a.events.decisions, a.events.stages
 	for _, p := range paths {
 		if !p.IsDir() || live[p.Name()] {
 			continue
 		}
-		r := past(dir, p.Name(), old.Index[p.Name()])
+		r := past(dir, p.Name(), old.source[p.Name()])
 		if r.ID == "" {
 			continue
 		}
+		a.source[r.ID] = r
 		if ref, ok := lookup[r.ID]; ok {
 			r.Order = ref.Order
 			r.Index = ref.Index
@@ -170,7 +193,7 @@ func loadArchive(dir string, old archive, s Snapshot) archive {
 	for i, r := range a.Records {
 		if r.Decision == "" && counts[r.Tree] == 1 && decisions["tree:"+r.Tree] != "" {
 			r.Decision = "merged"
-			delete(decisions, "tree:"+r.Tree)
+
 			a.Records[i] = r
 			a.Index[r.ID] = r
 		}

@@ -157,10 +157,7 @@ func (w *Workspace) point(m tea.Mouse, delta int) {
 		}
 		w.focus = true
 		if delta != 0 {
-			if w.logs && w.follow {
-				w.follow = false
-				w.scroll = w.maxOffset()
-			}
+			w.pauseLog()
 			end := w.maxOffset()
 			w.scroll = max(0, min(end, min(end, w.scroll)+3*delta))
 		}
@@ -278,6 +275,11 @@ func (w Workspace) screen() string {
 		}
 		if w.logs {
 			title = tr("─[0] 会话日志 ", "─[0] Session logs ")
+			if w.follow {
+				title += tr("· 跟随 ", "· Following ")
+			} else {
+				title += tr("· 暂停滚动 ", "· Scroll paused ")
+			}
 		}
 		if w.patch != "" {
 			title = "─[0] Diff · " + w.patchTitle + " "
@@ -330,6 +332,9 @@ func (w Workspace) screen() string {
 	}
 	if w.focus {
 		help = tr("Esc 返回  j/k 滚动  l 日志/报告", "Esc Back  j/k Scroll  l Logs/report")
+	}
+	if w.logs {
+		help = tr("f 跟随/暂停滚动  l 报告  j/k 滚动  Esc 返回", "f Follow/pause  l Report  j/k Scroll  Esc Back")
 	}
 	help += tr("  [ ] 标签  / 搜索  ? 帮助  q 退出", "  [ ] Tabs  / Search  ? Help  q Quit")
 	if w.patch != "" {

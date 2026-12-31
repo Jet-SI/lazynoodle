@@ -238,3 +238,28 @@ func (r row) badge() string {
 	}
 	return stateBadge(r.State)
 }
+
+// Recheck the registered tree immediately before sending a review decision.
+// The scheduler owns the final merge; its API has no expected-HEAD field.
+func checkReviewTree(dir string, expected gitTree) error {
+	if expected.Head == "" {
+		return nil
+	} // remote review without a local Git tree
+	_, trees := worktrees(filepath.Dir(dir))
+	for _, tree := range trees {
+		if tree.Name != expected.Name || tree.Path != expected.Path {
+			continue
+		}
+		if tree.Head != expected.Head || tree.Branch != expected.Branch {
+			break
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2500*time.Millisecond)
+		defer cancel()
+		raw, err := readGit(ctx, tree.Path, "status", "--porcelain=v1", "--no-renames", "--untracked-files=all", "-z")
+		if err != nil || (raw != "" && !expected.audit.dirty()) {
+			break
+		}
+		return nil
+	}
+	return fmt.Errorf("%s", tr("工作树已变化或不可用，请重新检查差异", "Worktree changed or unavailable. Check the diff again."))
+}

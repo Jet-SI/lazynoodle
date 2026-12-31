@@ -43,6 +43,7 @@ type Options struct {
 }
 
 type Model struct {
+	reviewTree      gitTree
 	draft           *TaskEditor
 	attempts        attempts
 	client          *Client
@@ -432,6 +433,13 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if item, ok := m.reviewsTab.SelectedItem(); ok {
 				m.confirm = map[string]string{"m": "merge", "x": "reject", "c": "request-changes"}[key]
 				m.review = item
+				m.reviewTree = gitTree{}
+				for _, tree := range m.snapshot.Trees {
+					if tree.Name == item.WorktreeName {
+						m.reviewTree = tree
+						break
+					}
+				}
 				m.feedback = ""
 			}
 		}
@@ -772,7 +780,12 @@ func (m Model) confirmReview(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return controlResultMsg{action: action, err: err}
 			}
 			for _, cur := range items {
-				if cur.OrderID == r.OrderID && cur.SessionID == r.SessionID && cur.StageIndex == r.StageIndex && cur.WorktreeName == r.WorktreeName {
+				if cur.OrderID == r.OrderID && cur.SessionID == r.SessionID && cur.StageIndex == r.StageIndex && cur.WorktreeName == r.WorktreeName && cur.WorktreePath == r.WorktreePath {
+					if action == "merge" || action == "reject" {
+						if err := checkReviewTree(m.runtimeDir, m.reviewTree); err != nil {
+							return controlResultMsg{action: action, err: err}
+						}
+					}
 					return sendControlCmd(m.runtimeDir, m.now, m.client, loop.ControlCommand{Action: action, OrderID: r.OrderID, Prompt: m.feedback})()
 				}
 			}
