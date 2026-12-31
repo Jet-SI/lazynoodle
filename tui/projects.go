@@ -1,0 +1,137 @@
+package tui
+
+import (
+	"fmt"
+	"path/filepath"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/BurntSushi/toml"
+)
+
+type projectPicker struct {
+	open                    bool
+	pos, seq, next, pending int
+	items                   []projectSummary
+}
+
+type projectResult struct {
+	seq, index int
+	item       projectSummary
+}
+type projectRefresh int
+
+func projectCounts(root string, s Snapshot) projectSummary {
+	return projectSummary{Root: root, State: one(s.LoopState), Running: len(s.Active), Orders: len(s.Orders), Reviews: len(s.PendingReviews)}
+}
+
+func probeProject(root string) projectSummary {
+	offline := projectSummary{Root: root, Offline: true}
+	var cfg struct{ Server struct{ Port int } }
+	if _, err := toml.DecodeFile(filepath.Join(root, ".noodle.toml"), &cfg); err != nil {
+		return offline
+	}
+	c, err := localClient(filepath.Join(root, ".noodle"), cfg.Server.Port)
+	if err != nil {
+		return offline
+	}
+	s, err := c.snapshotOnly()
+	if err != nil {
+		return offline
+	}
+	return projectCounts(root, s)
+}
+
+// Avoid scanning worktrees or reading archives for inactive boards. Only
+// schedule the next refresh once the preceding batch has drained.
+func (w *Workspace) refreshProjects() tea.Cmd {
+	p := &w.picker
+	p.seq++
+	p.pending, p.next = 0, 0
+	if len(p.items) != len(w.ProjectRoots) {
+		p.items = make([]projectSummary, len(w.ProjectRoots))
+		for i, root := range w.ProjectRoots {
+			p.items[i] = projectSummary{Root: root, Loading: true}
+		}
+	}
+	for i, root := range w.ProjectRoots {
+		if root == filepath.Dir(w.runtimeDir) {
+			p.items[i] = projectCounts(root, w.snapshot)
+			p.items[i].Current = true
+			p.items[i].Offline = w.err != nil
+		}
+	}
+	return p.probes()
+}
+
+func (p *projectPicker) probes() tea.Cmd {
+	seq := p.seq
+	var cmds []tea.Cmd
+	for p.pending < 4 && p.next < len(p.items) {
+		i := p.next
+		p.next++
+		if p.items[i].Current {
+			continue
+		}
+		root := p.items[i].Root
+		p.pending++
+		cmds = append(cmds, func() tea.Msg { return projectResult{seq, i, probeProject(root)} })
+	}
+	if p.pending == 0 {
+		return tea.Tick(5*time.Second, func(time.Time) tea.Msg { return projectRefresh(seq) })
+	}
+	return tea.Batch(cmds...)
+}
+
+func (w *Workspace) applyProject(v projectResult) tea.Cmd {
+	p := &w.picker
+	if !p.open || p.seq != v.seq {
+		return nil
+	}
+	p.items[v.index] = v.item
+	p.pending--
+	return p.probes()
+}
+
+func (w *Workspace) projectKey(key string) tea.Cmd {
+	p := &w.picker
+	switch key {
+	case "q", "esc", "f6", "ctrl+c":
+		p.open = false
+	case "j", "down":
+		p.pos = min(p.pos+1, len(p.items)-1)
+	case "k", "up":
+		p.pos = max(p.pos-1, 0)
+	case "g", "home":
+		p.pos = 0
+	case "G", "end":
+		p.pos = len(p.items) - 1
+	case "r":
+		if p.pending == 0 {
+			return w.refreshProjects()
+		}
+	case "enter":
+		item := p.items[p.pos]
+		if item.Current {
+			p.open = false
+			return nil
+		}
+		if !item.Offline && !item.Loading {
+			w.NextProject = true
+			w.TargetProject = item.Root
+			return tea.Quit
+		}
+	}
+	return nil
+}
+
+func (w Workspace) projectScreen() string {
+	p := w.picker
+	width := min(96, w.width-2)
+	h := min(w.height-5, max(5, len(p.items)+3))
+	lines := projectPickerLines(p.items, p.pos, width-2, h)
+	title := tr(" F6 项目总览 ", " F6 Projects ")
+	box := panelFrame(title, fmt.Sprintf("%d/%d", p.pos+1, len(p.items)), lines, width, h+2, true)
+	w.picker.open = false
+	return w.overlay(box, width, tr("j/k 选择  Enter 切换  Esc 返回  r 刷新", "j/k Select  Enter Switch  Esc Back  r Refresh"))
+}

@@ -34,6 +34,17 @@ type Client struct {
 }
 
 func Attach(dir string, port int) (*Client, error) {
+	c, err := localClient(dir, port)
+	if err != nil {
+		return nil, err
+	}
+	_, err = c.load("")
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+func localClient(dir string, port int) (*Client, error) {
 	if _, e := exec.LookPath("lsof"); e != nil {
 		return nil, fmt.Errorf("%s", tr("请安装 lsof", "Install lsof to locate the scheduler"))
 	}
@@ -66,15 +77,11 @@ func Attach(dir string, port int) (*Client, error) {
 			continue
 		}
 		c := &Client{dir, pid, "http://" + l[1:], &http.Client{Timeout: 4 * time.Second, Transport: &http.Transport{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
-		if _, e = c.load(""); e == nil {
-			return c, nil
-		} else {
-			return nil, e
-		}
+		return c, nil
 	}
 	return nil, missing
 }
-func (c *Client) load(detail string) (Snapshot, error) {
+func (c *Client) snapshotOnly() (Snapshot, error) {
 	var s Snapshot
 	b, err := os.ReadFile(filepath.Join(c.dir, "noodle.lock"))
 	if err != nil || strings.TrimSpace(string(b)) != c.pid {
@@ -93,6 +100,13 @@ func (c *Client) load(detail string) (Snapshot, error) {
 	}
 	if s.UpdatedAt.IsZero() {
 		return s, fmt.Errorf("%s", tr("无效的 Noodle 快照", "Invalid Noodle snapshot"))
+	}
+	return s, nil
+}
+func (c *Client) load(detail string) (Snapshot, error) {
+	s, err := c.snapshotOnly()
+	if err != nil {
+		return s, err
 	}
 	for _, list := range [][]Session{s.Active, s.Sessions, s.Recent} {
 		for i := range list {

@@ -24,9 +24,8 @@ func (w Workspace) currentTeam() *teamRun {
 		// A superseded worktree can remain in both the review and order lists.
 		if len(w.snapshot.PendingReviews) > 0 {
 			old := make(map[string]bool)
-			for _, id := range t.Superseded {
-				old[id] = true
-			}
+			// Superseded also contains prior teams. Only this team's
+			// rounds have nodes in the displayed graph.
 			for _, step := range t.Steps {
 				for _, round := range step.Rounds {
 					old[round.Work.ID] = true

@@ -7,11 +7,15 @@ import (
 
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
 
 type Workspace struct {
+	ProjectRoots      []string
+	TargetProject     string
+	picker            projectPicker
 	expanded          map[string]bool
 	lastTeam          *teamRun
 	dismissed         string
@@ -129,7 +133,7 @@ func (w Workspace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return next.(Workspace).scheduleAnimation(cmd)
 }
 func (w Workspace) scheduleAnimation(cmd tea.Cmd) (tea.Model, tea.Cmd) {
-	if !w.animationPending && len(w.snapshot.Active) > 0 && w.graphOpen() && !w.teamOpen && !w.help && !w.taskEditor.open && !w.steerOpen && w.confirm == "" {
+	if !w.animationPending && len(w.snapshot.Active) > 0 && w.graphOpen() && !w.picker.open && !w.teamOpen && !w.help && !w.taskEditor.open && !w.steerOpen && w.confirm == "" {
 		w.animationPending = true
 		return w, tea.Batch(cmd, shimmerCmd())
 	}
@@ -137,6 +141,15 @@ func (w Workspace) scheduleAnimation(cmd tea.Cmd) (tea.Model, tea.Cmd) {
 }
 func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case projectResult:
+		cmd := w.applyProject(v)
+		return w, cmd
+	case projectRefresh:
+		if w.picker.open && w.picker.seq == int(v) {
+			cmd := w.refreshProjects()
+			return w, cmd
+		}
+		return w, nil
 	case teamAck:
 		if w.team != nil && w.team.Sending == v.ID {
 			w.team.Sending = ""
@@ -163,6 +176,16 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return w, cmd
 	case tea.KeyPressMsg:
+		if w.picker.open {
+			cmd := w.projectKey(v.String())
+			return w, cmd
+		}
+		if v.Code == tea.KeyF6 && len(w.ProjectRoots) > 0 && !w.teamOpen && !w.help && !w.searching && !w.taskEditor.open && !w.steerOpen && w.confirm == "" && w.patch == "" {
+			w.picker.open = true
+			w.picker.pos = max(0, slices.Index(w.ProjectRoots, filepath.Dir(w.runtimeDir)))
+			cmd := w.refreshProjects()
+			return w, cmd
+		}
 		if w.teamOpen {
 			cmd := w.teamKey(v)
 			return w, cmd
@@ -184,7 +207,7 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return w, nil
 		}
 	case tea.PasteMsg, tea.MouseClickMsg, tea.MouseWheelMsg:
-		if w.teamOpen {
+		if w.picker.open || w.teamOpen {
 			return w, nil
 		}
 	}

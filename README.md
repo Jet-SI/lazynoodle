@@ -41,6 +41,7 @@ LazyNoodle attaches to that process. It does not install agents, initialize a pr
 | Space, z, +, t | Fold history groups or nodes, compact, fullscreen, toggle graph history |
 | n, F2 | New task, cycle templates while editing |
 | F5 | Plan a team task from the new-task form or inspect its progress. Enter requests a plan, then Enter approves dispatch. |
+| F6 | View configured projects, select with j/k and press Enter to switch. Esc returns to the current board. |
 | F3 inside F5 | Before requesting a plan, opt in to up to two revisions per scoped task. Off by default. Merge manually. |
 | F3 / F4 | Restore automatic routing in the editor / resume a saved draft from the board |
 | R, V | Reuse a task or draft a peer review of a pending branch |

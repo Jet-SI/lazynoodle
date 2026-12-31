@@ -81,6 +81,7 @@ func TestRevisionGraphChain(t *testing.T) {
 func TestRevisionGraphPendingOldDrafts(t *testing.T) {
 	w := Workspace{lastTeam: revisionGraphTeam()}
 	w.lastTeam.Phase = finished
+	w.lastTeam.Superseded = []string{"plan-other"}
 	w.snapshot.PendingReviews = []loop.PendingReviewItem{{OrderID: "a"}, {OrderID: "b"}}
 	w.snapshot.Orders = []snapshot.Order{{ID: "a"}}
 	w.rows = w.items(1)

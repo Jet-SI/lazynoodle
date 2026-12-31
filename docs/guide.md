@@ -90,3 +90,17 @@ A reviewer returns only JSON, for example `{"head":"<full commit ID>","verdict":
 在 **F5** 窗口首次按 Enter 前，用 **F3** 开启本次计划的自动返工。默认关闭，只读发版检查不可用。每项有明确写入范围的任务最多增加两轮执行和审核，可能额外计费。审查意见会发给返工执行者。旧稿保留在待审列表中供对照，LazyNoodle 会拦截旧稿合并，其他客户端仍可能合并它。
 
 审核结果须包含完整提交号、结论和摘要。通过后按 **d** 查看差异，按 **m** 人工确认合并。只有原稿仍待审且满足返工条件时，“需修改”才会另派工单。其余情况、风险、格式错误或提交变化均停止后续派发。停止后如要忽略警告，请先自行核对差异。旧版已保存的计划沿用原有行为。
+
+## Project overview and revision graph · 项目总览与返工链
+
+```sh
+lazynoodle --project-dir ~/src/a --project-dir ~/src/b
+```
+
+Start on a running project. **F6** lists only the roots passed at launch. It reads local scheduler snapshots while open, with up to four concurrent probes and a five-second pause between batches. Select with **j/k**, press **Enter** to switch or **Esc** to stay. **r** refreshes when idle. Offline projects cannot be selected for switching. **Ctrl+O** still cycles projects. The overview never starts a scheduler.
+
+In **3**, follow each team's original work, review, revision and re-review. Select a node to see its commit and review summary when available. Press Enter to read the original report. Downstream links follow the latest round.
+
+第一个项目需已启动调度器。**F6** 只列出启动时指定的项目。打开浮窗期间每批最多并发查询四个本机调度器，查询结束五秒后刷新。**j/k** 选择，**Enter** 切换，**Esc** 返回，空闲时按 **r** 刷新。离线项目无法切入，浮窗不会启动调度器。**Ctrl+O** 仍可轮换项目。
+
+按 **3** 查看团队拓扑，逐轮跟踪原稿、审核、返工与复审。选择节点查看已有的提交号和审核摘要，按 Enter 阅读原报告。下游依赖指向最新轮次。

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -43,7 +44,13 @@ func run() error {
 	lang := flag.String("lang", os.Getenv("LAZYNOODLE_LANG"), "UI language / 界面语言 (auto, en, zh)")
 	worker := flag.String("team-worker", "", "Internal team worker ID")
 	var projects []string
-	flag.Func("project-dir", "Noodle root, repeat for Ctrl+O / 可重复指定项目", func(v string) error { d, e := filepath.Abs(v); projects = append(projects, d); return e })
+	flag.Func("project-dir", "Noodle root, repeat for F6 and Ctrl+O / 可重复指定项目", func(v string) error {
+		d, e := filepath.Abs(v)
+		if !slices.Contains(projects, d) {
+			projects = append(projects, d)
+		}
+		return e
+	})
 	cleanup := flag.Bool("clean-merged", false, "Preview clean merged worktrees / 预览可清理工作树")
 	apply := flag.Bool("apply", false, "Remove eligible worktrees with --clean-merged / 执行清理")
 	ver := flag.Bool("version", false, "Show version / 查看版本")
@@ -100,13 +107,16 @@ func run() error {
 		return tui.RunTeamWorker(filepath.Join(projects[0], ".noodle"), *worker, cfg.Server.Port)
 	}
 	drafts := tui.Drafts{}
-	return cycleProjects(projects, func(root string, skipped int) (bool, error) { return attach(root, en, skipped, drafts) })
+	return cycleProjects(projects, func(root string, skipped int) (string, error) { return attach(root, en, skipped, drafts, projects) })
 }
 
 // Always start on the requested project. Only an explicit switch may skip
 // offline schedulers. Stop after a full pass if all have disconnected.
-func cycleProjects(projects []string, open func(string, int) (bool, error)) error {
+const nextProject = "next"
+
+func cycleProjects(projects []string, open func(string, int) (string, error)) error {
 	switching := false
+	fallback := -1
 	var failures []error
 	for i := 0; ; i = (i + 1) % len(projects) {
 		next, err := open(projects[i], len(failures))
@@ -115,20 +125,36 @@ func cycleProjects(projects []string, open func(string, int) (bool, error)) erro
 				return err
 			}
 			failures = append(failures, fmt.Errorf("%s: %w", projects[i], err))
+			if fallback >= 0 {
+				// A direct target might disappear after the last refresh.
+				// Return to the source board instead of silently opening another.
+				i = fallback - 1
+				fallback = -1
+				continue
+			}
 			if len(failures) == len(projects) {
 				return errors.Join(failures...)
 			}
 			continue
 		}
-		if !next {
+		if next == "" {
 			return nil
+		}
+		fallback = -1
+		if next != nextProject {
+			fallback = i
+			idx := slices.Index(projects, next)
+			if idx < 0 {
+				return fmt.Errorf("unknown project %q", next)
+			}
+			i = idx - 1
 		}
 		switching = true
 		failures = nil
 	}
 }
 
-func attach(root string, en bool, skipped int, drafts tui.Drafts) (bool, error) {
+func attach(root string, en bool, skipped int, drafts tui.Drafts, projects []string) (string, error) {
 	var err error
 	var cfg struct {
 		Server  struct{ Port int }
@@ -139,31 +165,36 @@ func attach(root string, en bool, skipped int, drafts tui.Drafts) (bool, error) 
 	cfg.Routing.Defaults.Provider = "codex"
 	cfg.Routing.Defaults.Model = "default"
 	if _, err = toml.DecodeFile(filepath.Join(root, ".noodle.toml"), &cfg); err != nil {
-		return false, err
+		return "", err
 	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
 		if en {
-			return false, fmt.Errorf("an interactive terminal is required")
+			return "", fmt.Errorf("an interactive terminal is required")
 		}
-		return false, fmt.Errorf("请在交互终端内运行")
+		return "", fmt.Errorf("请在交互终端内运行")
 	}
 	dir := filepath.Join(root, ".noodle")
 	client, err := tui.Attach(dir, cfg.Server.Port)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	tui.Configure(cfg.Routing.Defaults.Provider, cfg.Routing.Defaults.Model)
 	board := tui.NewWorkspace(tui.Options{RuntimeDir: dir, Client: client})
+	board.ProjectRoots = projects
 	board.ShowWorkflow()
 	board.SkippedProjects = skipped
 	board.LoadDraft(drafts)
 	result, err := tea.NewProgram(board).Run()
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	w, ok := result.(tui.Workspace)
 	if ok && w.NextProject {
 		w.SaveDraft(drafts)
+		if w.TargetProject != "" {
+			return w.TargetProject, nil
+		}
+		return nextProject, nil
 	}
-	return ok && w.NextProject, nil
+	return "", nil
 }

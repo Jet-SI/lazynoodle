@@ -51,38 +51,72 @@ func TestLanguage(t *testing.T) {
 
 func TestProjectCycle(t *testing.T) {
 	count := 0
-	err := cycleProjects([]string{"one", "gone", "two"}, func(root string, n int) (bool, error) {
+	err := cycleProjects([]string{"one", "gone", "two"}, func(root string, n int) (string, error) {
 		count++
 		switch count {
 		case 1:
-			return true, nil
+			return nextProject, nil
 		case 2:
-			return false, errors.New("offline")
+			return "", errors.New("offline")
 		case 3:
 			if root != "two" || n != 1 {
 				t.Fatal(root, n)
 			}
-			return false, nil
+			return "", nil
 		default:
 			t.Fatal("loop")
-			return false, nil
+			return "", nil
 		}
 	})
 	if err != nil || count != 3 {
 		t.Fatal(err, count)
 	}
 	count = 0
-	err = cycleProjects([]string{"one", "two"}, func(string, int) (bool, error) {
+	err = cycleProjects([]string{"one", "two"}, func(string, int) (string, error) {
 		count++
 		if count == 1 {
-			return true, nil
+			return nextProject, nil
 		}
 		if count > 3 {
 			t.Fatal("unbounded offline retry")
 		}
-		return false, errors.New("offline")
+		return "", errors.New("offline")
 	})
 	if err == nil || count != 3 {
 		t.Fatal(err, count)
+	}
+}
+
+func TestDirectProjectSwitch(t *testing.T) {
+	var visited []string
+	err := cycleProjects([]string{"/one", "/two", "/three"}, func(root string, skipped int) (string, error) {
+		visited = append(visited, root)
+		if len(visited) == 1 {
+			return "/three", nil
+		}
+		return "", nil
+	})
+	if err != nil || len(visited) != 2 || visited[1] != "/three" {
+		t.Fatal(err, visited)
+	}
+}
+
+func TestProjectDisappears(t *testing.T) {
+	calls := 0
+	err := cycleProjects([]string{"/one", "/two", "/three"}, func(root string, skipped int) (string, error) {
+		calls++
+		if calls == 1 {
+			return "/two", nil
+		}
+		if root == "/two" {
+			return "", errors.New("disconnected")
+		}
+		if root != "/one" || skipped != 1 {
+			t.Fatal(root, skipped)
+		}
+		return "", nil
+	})
+	if err != nil || calls != 3 {
+		t.Fatal(err, calls)
 	}
 }

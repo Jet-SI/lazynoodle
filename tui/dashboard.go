@@ -279,6 +279,9 @@ func (w Workspace) screen() string {
 	if width < 34 || w.height < 10 {
 		return tr("请放大终端窗口 · q 退出", "Enlarge the terminal · q Quit")
 	}
+	if w.picker.open {
+		return w.projectScreen()
+	}
 	if w.teamOpen {
 		return w.teamScreen()
 	}
@@ -396,6 +399,9 @@ func (w Workspace) screen() string {
 	}
 	if w.draft != nil && w.patch == "" {
 		help = tr("F4 恢复草稿  ", "F4 Resume draft  ") + help
+	}
+	if len(w.ProjectRoots) > 1 {
+		help = tr("F6 项目  ", "F6 Projects  ") + help
 	}
 	if w.SkippedProjects > 0 {
 		help = fmt.Sprintf(tr("跳过 %d 个无法连接的项目  ", "Skipped %d unavailable project(s)  "), w.SkippedProjects) + help
