@@ -94,9 +94,22 @@ func (w Workspace) dependencyRows(t *teamRun) []row {
 		if len(deps) == 0 {
 			deps = []int{0}
 		}
+		for n, old := range step.Rounds {
+			add(old.Work, fmt.Sprintf(tr("%d · 旧稿 %d", "%d · Previous %d"), i+1, n+1), deps)
+			add(old.Review, old.Verdict.label(), []int{len(out) - 1})
+			out[len(out)-1].State = "failed"
+			deps = []int{len(out) - 1}
+		}
 		add(step.Work, fmt.Sprintf("%d · %s", i+1, one(step.Prompt)), deps)
 		if step.Review.Sent {
-			add(step.Review, fmt.Sprintf(tr("审查 #%d", "Review #%d"), i+1), []int{len(out) - 1})
+			title := fmt.Sprintf(tr("审查 #%d", "Review #%d"), i+1)
+			if step.Verdict.Result != "" {
+				title = step.Verdict.label() + fmt.Sprintf(" #%d", i+1)
+			}
+			add(step.Review, title, []int{len(out) - 1})
+			if step.Verdict.Result != "" && step.Verdict.Result != "pass" {
+				out[len(out)-1].State = "failed"
+			}
 		}
 		ends = append(ends, len(out)-1)
 	}

@@ -16,9 +16,16 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 	t := w.team
 	from := t.Phase
 	switch k.String() {
+	case "f3":
+		if t.Phase == proposed && t.Template != 2 {
+			t.Rework = !t.Rework
+		}
 	case "f2":
 		if t.Phase == proposed {
 			t.Template = (t.Template + 1) % 3
+			if t.Template == 2 {
+				t.Rework = false
+			}
 		}
 	case "j", "down":
 		w.teamScroll = min(w.teamScroll+1, w.teamMaxScroll())
@@ -107,6 +114,13 @@ func (w Workspace) teamLines() []string {
 	if t.Problem != "" {
 		add(t.Problem)
 	}
+	if t.Strict {
+		if t.Rework {
+			add(warnStyle.Render(tr("自动返工开启 · 最多两轮 · 保留旧稿", "Auto revision on · two rounds max · keeps old orders")))
+		} else if t.Phase == proposed && t.Template != 2 {
+			add(tr("F3 启用自动返工 · 默认关闭", "F3 Enable auto revisions · off by default"))
+		}
+	}
 	add(plain(t.Goal))
 	fallback := t.Backup
 	if t.Phase == proposed && RetryOnce {
@@ -140,6 +154,19 @@ func (w Workspace) teamLines() []string {
 		}
 		add(blue.Render(fmt.Sprintf("%d · %s / %s · %s · %s", i+1, x.Role, x.Work.Agent, dep, state)))
 		add(x.Prompt)
+		if t.Strict {
+			if len(x.Serialized) > 0 {
+				add(warnStyle.Render(fmt.Sprintf(tr("范围重叠或未知，排在 %v 后", "Overlap or unknown scope. After %v"), x.Serialized)))
+			}
+			if len(x.Files) > 0 {
+				add(tr("修改 · ", "Writes · ") + strings.Join(x.Files, ", "))
+			} else if x.Files != nil {
+				add(tr("只读", "Read-only"))
+			}
+			for _, old := range x.Rounds {
+				add(tr("保留旧稿 · ", "Retained · ") + old.Work.ID + " · " + old.Verdict.Summary)
+			}
+		}
 		review := tr("有待审提交时交叉审核", "Peer review on pending commit")
 		if x.Work.Done && !x.Review.Sent {
 			review = tr("未触发交叉审核", "No peer review triggered")
@@ -152,6 +179,9 @@ func (w Workspace) teamLines() []string {
 		}
 		if x.Review.Done {
 			review = tr("审查结束，请阅读报告", "Review finished. Read report")
+		}
+		if x.Verdict.Result != "" {
+			review = x.Verdict.label() + " · " + x.Verdict.Summary
 		}
 		add(muted.Render(" ↳ " + x.Review.Agent + " · " + review))
 		add("")

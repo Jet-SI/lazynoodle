@@ -76,3 +76,17 @@ One team per project. The latest team, including prompts, is saved under `~/.loc
 每个项目同时支持一组团队任务。最近一次计划和任务描述仅保存在本机用户私有目录 `~/.local/state/lazynoodle/teams/`。后台进程意外退出后，重开看板可在同一调度器上恢复。若调度器更换或发送未确认，派发会停止，请先查队列。按 **F5** 再按 **X** 停止后续派发，已发出的任务会继续。
 
 **3** 显示已确认的任务依赖和派出的交叉审核。上下选择节点，左右跳到首个前置或后续节点。普通模式显示调度器的任务归属，空闲时默认显示最近一组。按 **t** 切换全部历史，在 **5** 按空格展开分组。“已收录”表示最近 4096 个集成提交中出现过相同完整文件树，不改变清理资格。
+
+## Team review policy · 团队审核策略
+
+For new supervised plans in v0.4, inspect the write paths and added dependencies in **F5**. A directory overlaps all its children, even across letter case. Missing scopes serialize with other writers. An empty list requests read-only work. These are scheduling hints. Use runtime permissions to enforce access.
+
+Before the first Enter in **F5**, **F3** enables revisions for this plan only. This is off by default and unavailable for release audits. Each scoped writer can incur up to two additional work and review pairs. Review feedback goes to the replacement worker. Previous orders remain pending for comparison. LazyNoodle blocks superseded drafts, but other clients may still merge them.
+
+A reviewer returns only JSON, for example `{"head":"<full commit ID>","verdict":"changes","summary":"The empty input test fails."}`. A matching `pass` lets you inspect **d** and confirm **m** manually. A `changes` verdict starts a fresh order only if revisions are enabled, the original is pending and a write scope and revision budget remain. Otherwise dispatch stops. A `risk` verdict, malformed response or stale commit also stops dispatch. After a stop, inspect the diff yourself before overriding a warning. Older saved plans keep their original behavior.
+
+新版监督计划会显示写入路径和自动补充的依赖。目录与子文件重叠时串行执行，比较时忽略大小写。未声明范围的任务与其他写入任务串行，空列表表示只读。调度器按声明安排顺序，实际权限由运行环境控制。
+
+在 **F5** 窗口首次按 Enter 前，用 **F3** 开启本次计划的自动返工。默认关闭，只读发版检查不可用。每项有明确写入范围的任务最多增加两轮执行和审核，可能额外计费。审查意见会发给返工执行者。旧稿保留在待审列表中供对照，LazyNoodle 会拦截旧稿合并，其他客户端仍可能合并它。
+
+审核结果须包含完整提交号、结论和摘要。通过后按 **d** 查看差异，按 **m** 人工确认合并。只有原稿仍待审且满足返工条件时，“需修改”才会另派工单。其余情况、风险、格式错误或提交变化均停止后续派发。停止后如要忽略警告，请先自行核对差异。旧版已保存的计划沿用原有行为。

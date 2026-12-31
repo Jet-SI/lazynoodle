@@ -10,7 +10,7 @@ import (
 	"lazynoodle/loop"
 )
 
-const examplePlan = `{"tasks":[{"role":"build","prompt":"Add API","after":[]},{"role":"ui","prompt":"Add button","after":[]},{"role":"test","prompt":"Test both","after":[1,2]}]}`
+const examplePlan = `{"tasks":[{"role":"build","prompt":"Add API","files":["api"],"after":[]},{"role":"ui","prompt":"Add button","files":[],"after":[]},{"role":"test","prompt":"Test both","files":[],"after":[1,2]}]}`
 
 func TestTeamSchema(t *testing.T) {
 	for _, body := range []string{
@@ -84,7 +84,8 @@ func TestTeamDispatchAndReview(t *testing.T) {
 	if a.next(s) != nil {
 		t.Fatal("review not finished")
 	}
-	s.History.events.terminal[one.Review.ID] = terminalEvent{}
+	s.History.events.terminal[one.Review.ID] = terminalEvent{session: "review"}
+	s.History.Index["review"] = record{Body: `{"head":"abc","verdict":"pass","summary":"checked"}`}
 	if a.next(s) != &three.Work {
 		t.Fatal("dependency not released")
 	}

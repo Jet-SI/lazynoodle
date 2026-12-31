@@ -108,6 +108,9 @@ func (s runStore) change(t *teamRun, from teamPhase) error {
 		return err
 	}
 	if from == proposed {
+		if prev != nil {
+			t.Superseded = append([]string(nil), prev.Superseded...)
+		}
 		if prev != nil && prev.Phase < finished {
 			return errors.New(tr("已有团队任务，请刷新", "Another team is active"))
 		}

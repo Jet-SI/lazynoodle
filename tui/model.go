@@ -781,6 +781,19 @@ func (m Model) confirmReview(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			for _, cur := range items {
 				if cur.OrderID == r.OrderID && cur.SessionID == r.SessionID && cur.StageIndex == r.StageIndex && cur.WorktreeName == r.WorktreeName && cur.WorktreePath == r.WorktreePath {
+					if action == "merge" && m.client != nil {
+						store, e := storeFor(m.runtimeDir)
+						if e != nil {
+							return controlResultMsg{action: action, err: e}
+						}
+						run, e := store.load()
+						if e != nil {
+							return controlResultMsg{action: action, err: e}
+						}
+						if note, blocked := run.mergeWarning(r.OrderID, m.reviewTree.Head); blocked {
+							return controlResultMsg{action: action, err: errors.New(note)}
+						}
+					}
 					if action == "merge" || action == "reject" {
 						if err := checkReviewTree(m.runtimeDir, m.reviewTree); err != nil {
 							return controlResultMsg{action: action, err: err}

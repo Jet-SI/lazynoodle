@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-var teamOrder = regexp.MustCompile(`^(ln-[a-z0-9]{13,16})(?:-[1-6](?:-retry)?(?:-check)?)?$`)
+var teamOrder = regexp.MustCompile(`^(ln-[a-z0-9]{13,16})(?:-[1-6](?:-retry)?(?:-r[12])?(?:-check)?)?$`)
 
 func groupKey(r row) string {
 	if m := teamOrder.FindStringSubmatch(r.Order); m != nil {

@@ -4,6 +4,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"fmt"
 	"github.com/charmbracelet/x/ansi"
+	"slices"
 	"strings"
 )
 
@@ -107,6 +108,25 @@ func (w Workspace) items(p int) []row {
 		}
 		if q == "" || strings.Contains(strings.ToLower(strings.Join([]string{x.Title, x.Agent, x.ID, x.Order, x.State, x.Tree, x.Step}, " ")), q) {
 			filtered = append(filtered, x)
+		}
+	}
+	if p == 2 && tab == 0 {
+		t := w.team
+		if t == nil || t.Phase == proposed {
+			t = w.lastTeam
+		}
+		if t != nil && t.Strict {
+			for i := range filtered {
+				r := &filtered[i]
+				if slices.Contains(t.Superseded, r.Order) {
+					r.Title = tr("旧稿 · ", "Superseded · ") + r.Title
+				}
+				for _, x := range t.Steps {
+					if r.Order == x.Work.ID {
+						r.Title = x.Verdict.label() + " · " + r.Title
+					}
+				}
+			}
 		}
 	}
 	if p == 3 && q == "" && tab == 0 {
@@ -260,7 +280,20 @@ func (w Workspace) dialog() string {
 		title = map[string]string{"merge": tr("确认合并", "Confirm merge"), "reject": tr("确认拒绝并移除工作树", "Confirm rejection and worktree removal"), "request-changes": tr("要求返工", "Request changes")}[w.confirm]
 		hint = tr("Enter 确认  Esc 取消", "Enter Confirm  Esc Cancel")
 		lines = append(lines, titleStyle.Render(" "+one(w.review.Title)), " "+one(w.review.OrderID), " "+one(w.review.WorktreeName), "")
+		if w.confirm == "merge" {
+			t := w.team
+			if t == nil || t.Phase == proposed {
+				t = w.lastTeam
+			}
+			if note, blocked := t.mergeWarning(w.review.OrderID, w.reviewTree.Head); note != "" {
+				lines = append(lines, warnStyle.Render(" "+note))
+				if blocked {
+					hint = tr("暂不可合并 · Esc 返回 · F5 查看", "Merge blocked · Esc Back · F5 Inspect")
+				}
+			}
+		}
 		if w.confirm == "request-changes" {
+			lines = append(lines, warnStyle.Render(tr(" 调度器可能删除原工作树，先备份改动", " Scheduler may remove this worktree. Back up edits first.")))
 			lines = append(lines, tr(" 输入修改要求", " Describe the requested changes"))
 			text := strings.Split(ansi.Hardwrap(plain(w.feedback)+"▏", r, false), "\n")
 			lines = append(lines, text[max(0, len(text)-h+5):]...)
