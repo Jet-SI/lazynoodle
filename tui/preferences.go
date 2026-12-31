@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -51,22 +52,22 @@ func LoadPreferences() error {
 		return err
 	}
 	if len(meta.Undecoded()) > 0 {
-		return fmt.Errorf("未知 TUI 配置 %v", meta.Undecoded())
+		return fmt.Errorf(tr("未知 TUI 配置 %v", "Unknown TUI settings: %v"), meta.Undecoded())
 	}
 	if c.Width != 0 && (c.Width < 28 || c.Width > 45) {
-		return fmt.Errorf("sidebar_percent 应为 28 到 45")
+		return errors.New(tr("sidebar_percent 应为 28 到 45", "sidebar_percent must be between 28 and 45"))
 	}
 	keys := map[string]string{}
 	for name, k := range c.Keys {
 		base, ok := defaults[name]
 		if !ok || len(k) != 1 || k[0] < 33 || k[0] > 126 || keys[k] != "" || k != base && strings.Contains("0123456789wqpnljkhgGmcxed[]/+?=`", k) {
-			return fmt.Errorf("快捷键无效或冲突 %s", name)
+			return fmt.Errorf(tr("快捷键无效或冲突 %s", "Invalid or conflicting shortcut: %s"), name)
 		}
 		keys[k] = base
 	}
 	for name, v := range c.Theme {
 		if (name != "focus" && name != "accent" && name != "selection") || !regexp.MustCompile("^#[0-9A-Fa-f]{6}$").MatchString(v) {
-			return fmt.Errorf("主题颜色无效 %s", name)
+			return fmt.Errorf(tr("主题颜色无效 %s", "Invalid theme color: %s"), name)
 		}
 	}
 	if c.Width != 0 {

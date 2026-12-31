@@ -2,6 +2,7 @@ package tui
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -72,6 +73,8 @@ type Model struct {
 	steerMentionIndex int
 	steerMentionStart int
 	statusLine        string
+	statusPending     bool
+	steerFailed       bool
 
 	taskEditor      TaskEditor
 	quitPending     bool
@@ -148,7 +151,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.err = nil
 		m.snapshot = msg.snapshot
-		if strings.HasSuffix(m.statusLine, "已提交，等待调度器处理") {
+		if m.statusPending {
+			m.statusPending = false
 			m.statusLine = ""
 		}
 		m.feedTab.SetSnapshot(m.snapshot)
@@ -159,15 +163,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tickCmd(m.refreshInterval)
 	case controlResultMsg:
+		m.statusPending = msg.err == nil
+		m.steerFailed = msg.action == "steer" && msg.err != nil
 		if msg.err != nil {
-			m.statusLine = fmt.Sprintf("%s failed: %v", msg.action, msg.err)
+			m.statusLine = fmt.Sprintf(tr("%s 失败：%v", "%s failed: %v"), msg.action, msg.err)
 			return m, nil
 		}
-		m.statusLine = fmt.Sprintf("%s 已提交，等待调度器处理", msg.action)
+		m.statusLine = fmt.Sprintf(tr("%s 已提交，等待调度器处理", "%s submitted, awaiting scheduler"), msg.action)
 		return m, nil
 	case diffExitMsg:
 		if msg.err != nil {
-			m.statusLine = "diff exited with error: " + msg.err.Error()
+			m.statusPending, m.steerFailed = false, false
+			m.statusLine = tr("diff 执行失败：", "Diff failed: ") + msg.err.Error()
 		}
 		return m, nil
 	case shimmerMsg:
@@ -374,12 +381,14 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if item, ok := m.reviewsTab.SelectedItem(); ok {
 				worktreePath := strings.TrimSpace(item.WorktreePath)
 				if worktreePath == "" {
-					m.statusLine = "selected review has no worktree path"
+					m.statusPending, m.steerFailed = false, false
+					m.statusLine = tr("所选审核任务没有工作树路径", "No worktree path for the selected review")
 					return m, nil
 				}
 				baseBranch, err := exec.Command("git", "rev-parse", "--verify", "HEAD").Output()
 				if err != nil {
-					m.statusLine = "无法确定集成分支"
+					m.statusPending, m.steerFailed = false, false
+					m.statusLine = tr("无法确定集成分支", "Cannot resolve the integration branch")
 					return m, nil
 				}
 				cmd := exec.Command("git", "-C", worktreePath, "diff", "--no-ext-diff", "--no-textconv", "--stat", "-p", strings.TrimSpace(string(baseBranch))+"...HEAD", "--")
@@ -510,6 +519,7 @@ func (m Model) paneWidth() int {
 }
 
 func (m *Model) openSteer() tea.Cmd {
+	m.steerFailed = false
 	m.steerOpen = true
 	m.steerInput = ""
 	m.steerMentionOpen = false
@@ -528,7 +538,8 @@ func (m *Model) closeSteer() {
 func (m *Model) submitSteer() (tea.Cmd, bool) {
 	targets, prompt, err := parseSteerInput(m.steerInput, m.steerTargets())
 	if err != nil {
-		m.statusLine = "steer failed: " + err.Error()
+		m.statusPending, m.steerFailed = false, true
+		m.statusLine = tr("引导失败：", "Steer failed: ") + err.Error()
 		return nil, false
 	}
 	m.closeSteer()
@@ -690,28 +701,28 @@ func sendControlCmd(runtimeDir string, now func() time.Time, client *Client, cmd
 		}
 		path := filepath.Join(runtimeDir, "control.ndjson")
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			return controlResultMsg{action: action, err: fmt.Errorf("create control directory: %w", err)}
+			return controlResultMsg{action: action, err: fmt.Errorf(tr("创建控制目录失败：%w", "Cannot create control directory: %w"), err)}
 		}
 		file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		if err != nil {
-			return controlResultMsg{action: action, err: fmt.Errorf("open control file: %w", err)}
+			return controlResultMsg{action: action, err: fmt.Errorf(tr("打开控制文件失败：%w", "Cannot open control file: %w"), err)}
 		}
 		defer file.Close()
 
 		line, err := json.Marshal(cmd)
 		if err != nil {
-			return controlResultMsg{action: action, err: fmt.Errorf("encode control command: %w", err)}
+			return controlResultMsg{action: action, err: fmt.Errorf(tr("编码控制命令失败：%w", "Cannot encode control command: %w"), err)}
 		}
 		if _, err := file.Write(append(line, '\n')); err != nil {
-			return controlResultMsg{action: action, err: fmt.Errorf("append control command: %w", err)}
+			return controlResultMsg{action: action, err: fmt.Errorf(tr("追加控制命令失败：%w", "Cannot append control command: %w"), err)}
 		}
 		return controlResultMsg{action: action}
 	}
 }
 
 func (m Model) confirmLabel() string {
-	op := map[string]string{"merge": "合并", "reject": "拒绝并移除工作树", "request-changes": "返工，输入修改要求"}[m.confirm]
-	return fmt.Sprintf("%s %s  %s  Enter 确认 · Esc 取消", op, m.review.OrderID, m.feedback)
+	op := map[string]string{"merge": tr("合并", "Merge"), "reject": tr("拒绝并移除工作树", "Reject and remove worktree"), "request-changes": tr("返工，输入修改要求", "Request changes, enter feedback")}[m.confirm]
+	return fmt.Sprintf(tr("%s %s  %s  Enter 确认 · Esc 取消", "%s %s  %s  Enter Confirm · Esc Cancel"), op, m.review.OrderID, m.feedback)
 }
 func (m Model) confirmReview(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch k.Code {
@@ -736,7 +747,7 @@ func (m Model) confirmReview(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 					return sendControlCmd(m.runtimeDir, m.now, m.client, loop.ControlCommand{Action: action, OrderID: r.OrderID, Prompt: m.feedback})()
 				}
 			}
-			return controlResultMsg{action: action, err: fmt.Errorf("待审任务已变化，请重新选择")}
+			return controlResultMsg{action: action, err: errors.New(tr("待审任务已变化，请重新选择", "Review changed. Select it again."))}
 		}
 	case tea.KeyBackspace:
 		if a := []rune(m.feedback); len(a) > 0 {

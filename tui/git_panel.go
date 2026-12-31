@@ -4,6 +4,7 @@ import (
 	"bytes"
 	tea "charm.land/bubbletea/v2"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -35,6 +36,9 @@ func (b *boundedOutput) Write(p []byte) (int, error) {
 	b.Buffer.Write(p)
 	return n, nil
 }
+
+var errGitTruncated = errors.New("git output truncated")
+
 func readGit(ctx context.Context, root string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-pager", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false", "-C", root}, args...)...)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
@@ -44,7 +48,7 @@ func readGit(ctx context.Context, root string, args ...string) (string, error) {
 		return "", err
 	}
 	if b.cut {
-		return b.String() + "\n… 输出已截断", nil
+		return b.String(), errGitTruncated
 	}
 	return b.String(), nil
 }
@@ -100,13 +104,13 @@ func readPatch(root, path string) string {
 		}
 	}
 	if !found {
-		return "工作树已移除或不属于本项目，无法查看差异。"
+		return tr("工作树已移除或不属于本项目，无法查看差异。", "Diff unavailable. The worktree was removed or belongs to another project.")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_, base := integration(ctx, root)
 	if base == "" {
-		return "无法确定集成分支 HEAD"
+		return tr("无法确定集成分支 HEAD", "Cannot resolve the integration branch HEAD")
 	}
 	head := strings.TrimSpace(base)
 	var out strings.Builder
@@ -114,19 +118,21 @@ func readPatch(root, path string) string {
 		title string
 		args  []string
 	}{
-		{"待合并提交", []string{"diff", "--no-ext-diff", "--no-textconv", "--no-color", "--stat", "-p", head + "...HEAD", "--"}},
-		{"未提交变更（含暂存）", []string{"diff", "--no-ext-diff", "--no-textconv", "--no-color", "--stat", "-p", "HEAD", "--"}},
-		{"未跟踪文件（仅文件名）", []string{"ls-files", "--others", "--exclude-standard", "--"}},
+		{tr("待合并提交", "Unmerged commits"), []string{"diff", "--no-ext-diff", "--no-textconv", "--no-color", "--stat", "-p", head + "...HEAD", "--"}},
+		{tr("未提交变更（含暂存）", "Uncommitted changes (including staged changes)"), []string{"diff", "--no-ext-diff", "--no-textconv", "--no-color", "--stat", "-p", "HEAD", "--"}},
+		{tr("未跟踪文件（仅文件名）", "Untracked files (names only)"), []string{"ls-files", "--others", "--exclude-standard", "--"}},
 	} {
 		v, err := readGit(ctx, path, part.args...)
-		if err != nil {
-			v = "读取失败，请检查工作树状态或重试"
+		if err == errGitTruncated {
+			v += tr("\n… 输出已截断", "\n… Output truncated")
+		} else if err != nil {
+			v = tr("读取失败，请检查工作树状态或重试", "Read failed. Check the worktree or try again.")
 		}
 		if v != "" {
 			fmt.Fprintf(&out, "◆ %s\n%s\n", part.title, plain(v))
 		}
 	}
-	return nonEmpty(out.String(), "未发现相对集成分支的变更")
+	return nonEmpty(out.String(), tr("未发现相对集成分支的变更", "No changes relative to the integration branch"))
 }
 func (w *Workspace) openPatch() tea.Cmd {
 	if len(w.rows) == 0 {
@@ -138,7 +144,8 @@ func (w *Workspace) openPatch() tea.Cmd {
 		path = w.snapshot.PendingReviews[r.review].WorktreePath
 	}
 	if path == "" {
-		w.statusLine = "所选任务没有可用工作树"
+		w.statusPending, w.steerFailed = false, false
+		w.statusLine = tr("所选任务没有可用工作树", "No worktree available for the selected task")
 		return nil
 	}
 	root := filepath.Dir(w.runtimeDir)
@@ -151,7 +158,7 @@ func (w *Workspace) openPatch() tea.Cmd {
 	w.patchSeq++
 	seq := w.patchSeq
 	w.patchTitle = one(filepath.Base(path))
-	w.patch = "正在读取 Git 差异…"
+	w.patch = tr("正在读取 Git 差异…", "Loading Git diff…")
 	w.scroll = 0
 	w.focus = true
 	w.logs = false
