@@ -31,6 +31,11 @@ func (w Workspace) issue(agent string, write bool) string {
 
 func (w Workspace) recommend(agent string, write bool, exclude string) recommendation {
 	r := recommendation{reason: w.issue(agent, write)}
+	if r.reason == "" && write {
+		if h := agentHealth(w.snapshot.History, agent); h.known() >= 5 && h.Score < 50 {
+			r.reason = tr("近期成功率低于 50%", "Recent success below 50%")
+		}
+	}
 	if r.reason == "" {
 		return r
 	}
@@ -42,7 +47,7 @@ func (w Workspace) recommend(agent string, write bool, exclude string) recommend
 		if other == agent || other == exclude || !w.available[other] || w.issue(other, write) != "" {
 			continue
 		}
-		if r.alternative == "" || load[other] < load[r.alternative] {
+		if r.alternative == "" || load[other] < load[r.alternative] || load[other] == load[r.alternative] && betterRecord(w.snapshot.History, other, r.alternative) {
 			r.alternative = other
 		}
 	}

@@ -41,6 +41,11 @@ func main() {
 	}
 }
 func run() error {
+	doctor := len(os.Args) > 1 && os.Args[1] == "doctor"
+	args := os.Args[1:]
+	if doctor {
+		args = args[1:]
+	}
 	lang := flag.String("lang", os.Getenv("LAZYNOODLE_LANG"), "UI language / 界面语言 (auto, en, zh)")
 	worker := flag.String("team-worker", "", "Internal team worker ID")
 	var projects []string
@@ -56,7 +61,9 @@ func run() error {
 	ver := flag.Bool("version", false, "Show version / 查看版本")
 	flag.BoolVar(&tui.RetryOnce, "retry-once", false, "Retry newly submitted failed orders once while attached")
 	flag.StringVar(&tui.Fallback, "fallback", "", "With --retry-once, send a failed prompt to codex, claude or agy")
-	flag.Parse()
+	if err := flag.CommandLine.Parse(args); err != nil {
+		return err
+	}
 	if tui.Fallback != "" && (!tui.RetryOnce || (tui.Fallback != "codex" && tui.Fallback != "agy" && tui.Fallback != "claude")) {
 		return fmt.Errorf("--fallback requires --retry-once and codex, claude or agy")
 	}
@@ -70,7 +77,7 @@ func run() error {
 	}
 	tui.SetEnglish(en)
 	if flag.NArg() != 0 {
-		return fmt.Errorf("usage: lazynoodle [--lang en|zh] [--project-dir DIR]")
+		return fmt.Errorf("usage: lazynoodle [doctor] [--lang en|zh] [--project-dir DIR]")
 	}
 	if len(projects) == 0 {
 		d, e := os.Getwd()
@@ -78,6 +85,9 @@ func run() error {
 			return e
 		}
 		projects = []string{d}
+	}
+	if doctor && (*apply || *cleanup || *worker != "" || tui.RetryOnce) {
+		return fmt.Errorf("doctor only accepts --lang and --project-dir")
 	}
 	if *apply && !*cleanup {
 		return fmt.Errorf("--apply requires --clean-merged")
@@ -98,6 +108,29 @@ func run() error {
 			return err
 		}
 		tui.SetEnglish(en)
+	}
+	if doctor {
+		failed := false
+		for _, root := range projects {
+			fmt.Printf("── %q ──\n", root)
+			lines, ok := doctorLocal(root, en)
+			for _, line := range lines {
+				fmt.Println(line)
+			}
+			if !ok {
+				failed = true
+			}
+			for _, line := range tui.DoctorStatus(root) {
+				fmt.Println(line)
+			}
+		}
+		if failed {
+			if en {
+				return fmt.Errorf("critical checks failed")
+			}
+			return fmt.Errorf("关键检查未通过")
+		}
+		return nil
 	}
 	if *worker != "" {
 		var cfg struct{ Server struct{ Port int } }

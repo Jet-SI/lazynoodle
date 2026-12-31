@@ -15,6 +15,7 @@ import (
 )
 
 type record struct {
+	ReportedTokens                                            int64
 	ReportedUSD                                               float64
 	Tree, Decision                                            string
 	ID, Order, Title, Step, Agent, Model, State, Body, Action string
@@ -98,7 +99,7 @@ func readIndex(dir string, prev eventIndex) eventIndex {
 		if json.Unmarshal(scan.Bytes(), &v) != nil {
 			continue
 		}
-		if (strings.HasPrefix(v.Payload.Order, "ln-") || strings.HasPrefix(v.Payload.Order, "execute-")) && v.Payload.Index == 0 && (v.Type == "stage.completed" || v.Type == "stage.failed") {
+		if v.Payload.Order != "" && v.Payload.Index == 0 && (v.Type == "stage.completed" || v.Type == "stage.failed") {
 			terminal[v.Payload.Order] = terminalEvent{v.Payload.Session, v.Type == "stage.failed", v.Payload.Reason == "rejected by user"}
 		}
 		if v.Type == "worktree.merged" && v.Payload.Tree != "" {
@@ -146,14 +147,19 @@ func past(dir string, id string, old record) record {
 	if b, e := os.ReadFile(filepath.Join(base, "meta.json")); e == nil {
 		json.Unmarshal(b, &meta)
 	}
-	state, body := readReport(base)
+	var totals usageSession
+	state, body := readReportUsage(base, &totals)
+	tokens, _ := totals.finalTokens()
+	if !isValidPositiveFloat(meta.TotalCostUSD) {
+		meta.TotalCostUSD, _ = totals.finalCost()
+	}
 	if state == "" || meta.Status == "failed" || meta.Status == "cancelled" {
 		state = meta.Status
 	}
 	if state == "" || isActiveStatus(state) {
 		state = "unknown"
 	}
-	r := record{ReportedUSD: meta.TotalCostUSD, Tree: filepath.Base(sp.Path), ID: id, Order: id, Title: one(sp.Title), Agent: sp.Provider, Model: sp.Model, Step: nonEmpty(sp.Skill, "execute"), Started: sp.Time, Seconds: meta.DurationSeconds, State: state, Body: plain(body), stamp: sig}
+	r := record{ReportedTokens: tokens, ReportedUSD: meta.TotalCostUSD, Tree: filepath.Base(sp.Path), ID: id, Order: id, Title: one(sp.Title), Agent: sp.Provider, Model: sp.Model, Step: nonEmpty(sp.Skill, "execute"), Started: sp.Time, Seconds: meta.DurationSeconds, State: state, Body: plain(body), stamp: sig}
 	if parts := workName.FindStringSubmatch(filepath.Base(sp.Path)); len(parts) > 0 {
 		r.Order = parts[1]
 		r.Index, _ = strconv.Atoi(parts[2])

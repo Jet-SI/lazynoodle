@@ -13,6 +13,12 @@ import (
 )
 
 func readReport(dir string) (status, text string) {
+	return readReportUsage(dir, nil)
+}
+
+// Recover structured usage in the same bounded pass as the final report.
+// No prompt text, tool output or assistant prose is used for billing.
+func readReportUsage(dir string, totals *usageSession) (status, text string) {
 	const limit = 256 << 10
 	f, err := os.Open(filepath.Join(dir, "raw.ndjson"))
 	if err != nil {
@@ -40,6 +46,22 @@ func readReport(dir string) (status, text string) {
 		}
 		if json.Unmarshal(line, &e) != nil {
 			continue
+		}
+		if totals != nil && (e.Type == "turn.completed" || e.Event == "result" || e.Type == "result") {
+			label := "result"
+			if e.Type == "turn.completed" {
+				label = e.Type
+			}
+			x := parseUsageEvent(label, string(line))
+			// A truncated prefix cannot establish the full sum of per-turn usage.
+			if info.Size() <= limit {
+				totals.eventTokensInc += x.tokensInc
+				totals.eventCostInc += x.costInc
+			}
+			totals.eventTokensCum = max(totals.eventTokensCum, x.tokensCum)
+			totals.eventCostCum = max(totals.eventCostCum, x.costCum)
+			totals.hasEventTokens = totals.eventTokensCum > 0 || totals.eventTokensInc > 0
+			totals.hasEventCost = totals.eventCostCum > 0 || totals.eventCostInc > 0
 		}
 		switch {
 		case e.Type == "turn.started":

@@ -25,6 +25,8 @@ bin/lazynoodle --version
 
 ## Connect
 
+Run `lazynoodle doctor` from the project root for read-only checks of local tools, configuration, scheduler connectivity and session usage. Press `1` for health and coverage. Missing prices stay unknown.
+
 Use a trusted Noodle project with Git, lsof, a root `.noodle.toml` and a running loopback server. In an initialized project, start the scheduler in one terminal with `noodle start`. This may dispatch real work. Open another terminal in the same project and run
 
 ```sh

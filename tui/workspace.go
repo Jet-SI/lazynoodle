@@ -621,6 +621,11 @@ func (w Workspace) text(width int) []string {
 	if w.page == 4 && !w.logs {
 		lines = append(lines, usageLines(w.snapshot, width)...)
 		add("")
+		add(titleStyle.Render(tr("执行者健康 · 各取最近 20 次", "Agent health · last 20 each")))
+		for _, line := range healthLines(w.snapshot.History) {
+			add(line)
+		}
+		add("")
 	}
 	if w.logs {
 		add(blue.Render(tr("会话日志", "Session log")))

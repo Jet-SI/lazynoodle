@@ -6,8 +6,8 @@ import (
 )
 
 type healthStats struct {
-	Score, Success, Failed, Unknown, Stalled int
-	MedianSeconds                            int64
+	Score, Success, Failed, Blocked, Unknown, Stalled int
+	MedianSeconds                                     int64
 }
 
 func agentHealth(history archive, agent string) healthStats {
@@ -35,6 +35,8 @@ func agentHealth(history archive, agent string) healthStats {
 		switch {
 		case r.Decision == "rejected" || (matched && event.rejected):
 			stats.Unknown++
+		case !isActiveStatus(r.State) && blockedWriteReport(r):
+			stats.Blocked++
 		case matched:
 			if event.failed {
 				stats.Failed++
@@ -53,7 +55,7 @@ func agentHealth(history archive, agent string) healthStats {
 		}
 	}
 
-	if known := stats.Success + stats.Failed; known > 0 {
+	if known := stats.known(); known > 0 {
 		stats.Score = 100 * stats.Success / known
 	}
 	if n := len(durations); n > 0 {
@@ -63,3 +65,5 @@ func agentHealth(history archive, agent string) healthStats {
 	}
 	return stats
 }
+
+func (s healthStats) known() int { return s.Success + s.Failed + s.Blocked }

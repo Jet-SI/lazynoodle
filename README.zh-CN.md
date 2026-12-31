@@ -25,6 +25,8 @@ bin/lazynoodle --version
 
 ## 连接项目
 
+在项目根目录运行 `lazynoodle doctor` 可只读检查本地工具、配置、调度器连接和会话用量。按 `1` 查看健康度和上报覆盖率。未上报的费用保留为未知。
+
 需要 Git、lsof 和项目根目录的 `.noodle.toml`。在已初始化且可信的项目中启动 `noodle start`，这可能调度真实任务。然后在另一个终端进入同一目录。
 
 ```sh

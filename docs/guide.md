@@ -138,3 +138,17 @@ In the plan preview, press **e**. Use **j/k** to select a step, **←/→** for 
 **F8** reports red health, stuck status or at least two minutes without reported activity. It never interrupts a running process. In supervised mode, a failed single-stage execute order with a matching failure event can be handed off manually while visible in the queue. Team orders, pending reviews, rejected deliveries, named skills and prior retries are excluded. Manual takeover is disabled with automatic retry. **Enter** opens the original prompt, **Tab** changes provider and **Enter** requests a fresh order with the default model. Check the old worktree before resending. The provider receives the prompt and may repeat side effects or charges. The original failed order is retained.
 
 **F8** 提示健康状态为红色、调度器标记卡住或至少两分钟没有活动记录的会话，不会自动结束进程。监督模式下，仍在队列且有失败事件的单阶段执行任务可以手动接管。团队工单、待审核、已拒绝、指定技能或已重试的任务除外。开启自动重试时不提供手动接管。按 **Enter** 查看原始任务，**Tab** 换执行者，再按 **Enter** 用默认模型新建工单。原始失败工单保留。提交前检查旧工作树，原始任务会发送给新执行者，可能重复修改或计费。
+
+## Diagnostics and usage · 诊断与用量
+
+Run `lazynoodle doctor --project-dir . --lang en`. Critical local failures return a nonzero exit code. Optional CLIs and an offline scheduler produce warnings. This reads local state and queries the verified local scheduler without running project scripts or checking provider credentials.
+
+Press `1` to inspect up to 20 recent distinct sessions per agent. The score is successes divided by successes, failures and likely write blocks. Rejections and unknown outcomes are excluded. Explicit denials in reports are hints and can be misclassified. With at least five known outcomes, a rate below 50% prompts a write-task advisory. Load takes priority over score for replacement suggestions. No automatic reassignment occurs.
+
+Usage counts each session ID once. Coverage shows how many sessions reported positive cost or token totals. Prices are never inferred. Only the last 256 KiB of raw events are inspected per report. Partial per-turn sums are discarded when truncated.
+
+在项目目录运行 `lazynoodle doctor --lang zh`。关键本地检查失败时退出码非零。可选执行者缺失、调度器离线只提示警告。诊断读取本地状态并查询已核实的本地调度器，不执行项目脚本，也不验证模型账号。
+
+按 `1` 查看每位执行者最近最多 20 次不同会话。成功率为成功数除以成功、失败和疑似写入受阻的总数。拒绝合并和未知结论不计入分母。写入受阻根据报告中的明确拒绝提示判断，可能误判。已知结果至少 5 次且成功率低于 50% 时会提示写入任务风险。推荐替代执行者时优先考虑负载，不自动换人。
+
+用量按会话 ID 去重，覆盖率表示上报正数金额或 Token 的会话占比，不推算价格。每份原始报告只读末尾 256 KiB，截断时不累加残缺的逐轮数据。
