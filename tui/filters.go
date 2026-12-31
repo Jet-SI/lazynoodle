@@ -7,7 +7,15 @@ import (
 	"strings"
 )
 
-var views = [5][]string{{"任务", "运行中", "排队"}, {"工作流", "Agent", "工作树"}, {"待审核", "已合并", "已拒绝"}, {"历史", "成功", "失败"}, {"项目状态"}}
+func views(p int) []string {
+	return [5][]string{
+		{tr("任务", "Tasks"), tr("运行中", "Running"), tr("排队", "Queued")},
+		{tr("工作流", "Workflow"), tr("Agent", "Agents"), tr("工作树", "Worktrees")},
+		{tr("待审核", "Pending"), tr("已合并", "Merged"), tr("已拒绝", "Rejected")},
+		{tr("历史", "History"), tr("成功", "Succeeded"), tr("失败", "Failed")},
+		{tr("项目状态", "Project status")},
+	}[p]
+}
 
 func (w Workspace) items(p int) []row {
 	s := w.snapshot
@@ -25,7 +33,7 @@ func (w Workspace) items(p int) []row {
 			if w.leftovers && t.audit.Owner != "" {
 				continue
 			}
-			x := entry(record{Title: t.Name, State: "tree", Body: fmt.Sprintf("分支   %s\n提交   %.10s\n目录   %s\n\nd 查看提交、未提交变更和未跟踪文件", one(t.Branch), t.Head, one(t.Path))})
+			x := entry(record{Title: t.Name, State: "tree", Body: fmt.Sprintf(tr("分支   %s\n提交   %.10s\n目录   %s\n\nd 查看提交、未提交变更和未跟踪文件", "Branch      %s\nCommit      %.10s\nDirectory   %s\n\nd View commits, uncommitted changes and untracked files"), one(t.Branch), t.Head, one(t.Path))})
 			x.key = "tree:" + t.Name
 			x.path = t.Path
 			x.audit = t.audit
@@ -102,7 +110,7 @@ func viewsState(tab int) string {
 }
 func (w *Workspace) cycle(delta int) {
 	p := w.page
-	n := len(views[p])
+	n := len(views(p))
 	w.tabs[p] = (w.tabs[p] + delta + n) % n
 	w.cursors[p] = 0
 	w.query[p] = ""
@@ -141,8 +149,16 @@ func (w *Workspace) filterInput(msg tea.Msg) bool {
 	w.rebuild()
 	return true
 }
-func (w Workspace) panelTitle(p int, width int) string {
-	labels := views[p]
+func (w Workspace) panelViews(a part) []string {
+	labels := views(a.page)
+	s := w.snapshot
+	if a.page == 0 && w.tabs[0] == 0 && w.query[0] == "" && len(s.Active)+len(s.Orders)+len(s.PendingReviews) == 0 && len(a.list) > 0 {
+		labels[0] = tr("最近", "Recent")
+	}
+	return labels
+}
+
+func (w Workspace) panelTitle(p int, width int, labels []string) string {
 	current := labels[w.tabs[p]]
 	if w.query[p] != "" {
 		return fmt.Sprintf("[%d] %s /%s", (p+1)%5+1, current, one(w.query[p]))
@@ -161,28 +177,41 @@ func (w Workspace) panelTitle(p int, width int) string {
 
 func (w Workspace) empty(p int) string {
 	if w.query[p] != "" {
-		return "无匹配 · Esc 清除"
+		return tr("无匹配 · Esc 清除", "No matches · Esc Clear")
 	}
 	if p == 1 && w.leftovers {
 		if w.snapshot.AuditError != "" {
 			return w.snapshot.AuditError
 		}
-		return "暂无遗留候选"
+		return tr("暂无遗留候选", "No potential leftovers")
 	}
 	if w.tabs[p] != 0 {
-		return "暂无" + views[p][w.tabs[p]] + "记录"
+		label := views(p)[w.tabs[p]]
+		messages := [4][2]string{
+			{"No running tasks", "No queued tasks"},
+			{"No agents", "No worktrees"},
+			{"No merged orders", "No rejected orders"},
+			{"No successful tasks", "No failed tasks"},
+		}
+		return tr("暂无"+label+"记录", messages[p][w.tabs[p]-1])
 	}
-	return emptyPanel[p]
+	return [5]string{
+		tr("暂无任务 · n 新建", "No tasks · n New"),
+		tr("暂无工单", "No orders"),
+		tr("暂无待审核任务", "No tasks awaiting review"),
+		tr("暂无历史记录", "No history"),
+		tr("暂无状态", "No status available"),
+	}[p]
 }
 func (w Workspace) dialog() string {
 	w.focus = true
 	w.zoom = false
 	l, r, h := w.cols()
-	title := "发送指令"
-	hint := "Enter 发送  Esc 取消"
+	title := tr("发送指令", "Send instruction")
+	hint := tr("Enter 发送  Esc 取消", "Enter Send  Esc Cancel")
 	lines := []string{}
 	if w.steerOpen {
-		lines = append(lines, blue.Render(" @ 选择目标 · ↑↓ 切换 · Enter 选中"))
+		lines = append(lines, blue.Render(tr(" @ 选择目标 · ↑↓ 切换 · Enter 选中", " @ Choose target · ↑↓ Navigate · Enter Select")))
 		input := strings.Split(ansi.Hardwrap(plain(w.steerInput)+"▏", r, false), "\n")
 		lines = append(lines, input[max(0, len(input)-h+5):]...)
 		if w.steerMentionOpen {
@@ -195,17 +224,17 @@ func (w Workspace) dialog() string {
 				lines = append(lines, s)
 			}
 		} else {
-			lines = append(lines, muted.Render(" 目标  @"+strings.Join(w.steerTargets(), "  @")))
+			lines = append(lines, muted.Render(tr(" 目标  @", " Targets  @")+strings.Join(w.steerTargets(), "  @")))
 		}
 		if strings.HasPrefix(w.statusLine, "steer failed") {
 			lines = append(lines, errorStyle.Render(one(w.statusLine)))
 		}
 	} else {
-		title = map[string]string{"merge": "确认合并", "reject": "确认拒绝并移除工作树", "request-changes": "要求返工"}[w.confirm]
-		hint = "Enter 确认  Esc 取消"
+		title = map[string]string{"merge": tr("确认合并", "Confirm merge"), "reject": tr("确认拒绝并移除工作树", "Confirm rejection and worktree removal"), "request-changes": tr("要求返工", "Request changes")}[w.confirm]
+		hint = tr("Enter 确认  Esc 取消", "Enter Confirm  Esc Cancel")
 		lines = append(lines, titleStyle.Render(" "+one(w.review.Title)), " "+one(w.review.OrderID), " "+one(w.review.WorktreeName), "")
 		if w.confirm == "request-changes" {
-			lines = append(lines, " 输入修改要求")
+			lines = append(lines, tr(" 输入修改要求", " Describe the requested changes"))
 			text := strings.Split(ansi.Hardwrap(plain(w.feedback)+"▏", r, false), "\n")
 			lines = append(lines, text[max(0, len(text)-h+5):]...)
 		}
@@ -213,15 +242,15 @@ func (w Workspace) dialog() string {
 			for _, t := range w.snapshot.Trees {
 				if t.Name == w.review.WorktreeName {
 					if t.audit.dirty() {
-						lines[3] = warnStyle.Render(" 有未提交修改，合并不包含这些文件")
+						lines[3] = warnStyle.Render(tr(" 有未提交修改，合并不包含这些文件", " Uncommitted changes will be excluded from the merge"))
 					} else if t.audit.Problem != "" {
-						lines[3] = warnStyle.Render(" Git 状态未核验")
+						lines[3] = warnStyle.Render(tr(" Git 状态未核验", " Git status unverified"))
 					}
 				}
 			}
 		}
 		if w.confirm == "reject" {
-			lines = append(lines, errorStyle.Render(" 拒绝会删除工作树及未提交内容"))
+			lines = append(lines, errorStyle.Render(tr(" 拒绝会删除工作树及未提交内容", " Rejecting deletes the worktree and all uncommitted changes")))
 		}
 	}
 	out := panelFrame("─ "+title+" ", "", lines, r+4, h+2, true)

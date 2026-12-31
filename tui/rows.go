@@ -69,7 +69,7 @@ func rowsFor(s Snapshot, page int) []row {
 		rows = append(rows, x)
 	}
 	if page == 1 {
-		add(entry(record{ID: "root", Title: "调度器", State: s.LoopState, Body: fmt.Sprintf("%d 个工单 · %d 个执行中 · %d 个待审核", len(s.Orders), len(s.Active), len(pending))}), "")
+		add(entry(record{ID: "root", Title: tr("调度器", "Scheduler"), State: s.LoopState, Body: fmt.Sprintf(tr("%d 个工单 · %d 个执行中 · %d 个待审核", "Orders: %d · Running: %d · Pending review: %d"), len(s.Orders), len(s.Active), len(pending))}), "")
 	}
 	for i, o := range s.Orders {
 		inQueue[o.ID] = true

@@ -153,12 +153,12 @@ func (w Workspace) graphCard(i int, g network) []string {
 				past++
 			}
 		}
-		detail = fmt.Sprintf("%d 当前 · %d 历史", len(v.children)-past, past)
+		detail = fmt.Sprintf(tr("%d 当前 · %d 历史", "Current: %d · Past: %d"), len(v.children)-past, past)
 	}
 	if v.depth == 1 {
-		detail = fmt.Sprintf("%d 个阶段", len(v.children))
+		detail = fmt.Sprintf(tr("%d 个阶段", "Stages: %d"), len(v.children))
 		if strings.HasPrefix(r.key, "past:") {
-			detail = "历史 · " + detail
+			detail = tr("历史 · ", "Past · ") + detail
 		}
 	}
 	if v.depth == 2 {
@@ -190,7 +190,7 @@ func (w Workspace) graphCard(i int, g network) []string {
 }
 func (w Workspace) drawGraph(width, height int) []string {
 	if len(w.rows) == 0 {
-		return []string{"正在连接调度器…"}
+		return []string{tr("正在连接调度器…", "Connecting to scheduler…")}
 	}
 	g := w.network(width, height)
 	canvas := make([][]string, height)
@@ -311,7 +311,7 @@ func (w Workspace) drawGraph(width, height int) []string {
 		canvas[start+1] = []string{titleStyle.Render(fill(info, width))}
 		body := nonEmpty(r.Action, r.Body)
 		if r.ID == "root" {
-			body = "方向键选择节点 · Enter 阅读报告 · t 切换历史"
+			body = tr("方向键选择节点 · Enter 阅读报告 · t 切换历史", "Arrows Select node · Enter Read report · t Toggle history")
 		}
 		text := strings.Split(ansi.Hardwrap(plain(body), width, false), "\n")
 		for j := 0; j < min(len(text), height-start-3, 6); j++ {

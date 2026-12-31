@@ -16,15 +16,13 @@ type reportCache struct {
 	lines []string
 }
 
-var names = [5]string{"[2] 任务", "[3] 工作流", "[4] 待审核", "[5] 历史", "[1] 项目状态"}
-var emptyPanel = [5]string{"暂无任务 · n 新建", "暂无工单", "暂无待审核任务", "暂无历史记录", "暂无状态"}
 var order = []int{4, 0, 1, 2, 3}
 
 func (w Workspace) project() string { return one(filepath.Base(filepath.Dir(w.runtimeDir))) }
 func (w Workspace) allItems(p int) []row {
 	s := w.snapshot
 	if p == 4 {
-		return []row{entry(record{ID: "root", Title: w.project(), State: s.LoopState, Body: fmt.Sprintf("## 调度器\n%d 运行中 · %d 工单 · %d 待审核\n\n项目目录\n%s\n\n%s\n按 w 查看遗留候选，按 n 新建任务，p 暂停或恢复调度。", len(s.Active), len(s.Orders), len(s.PendingReviews), one(filepath.Dir(w.runtimeDir)), s.auditLabel())})}
+		return []row{entry(record{ID: "root", Title: w.project(), State: s.LoopState, Body: fmt.Sprintf(tr("## 调度器\n%d 运行中 · %d 工单 · %d 待审核\n\n项目目录\n%s\n\n%s\n按 w 查看遗留候选，按 n 新建任务，p 暂停或恢复调度。", "## Scheduler\nRunning: %d · Orders: %d · Pending review: %d\n\nProject directory\n%s\n\n%s\nw View potential leftovers · n New task · p Pause/resume scheduling"), len(s.Active), len(s.Orders), len(s.PendingReviews), one(filepath.Dir(w.runtimeDir)), s.auditLabel())})}
 	}
 	if p == 0 && len(s.Active)+len(s.Orders)+len(s.PendingReviews) > 0 {
 		s.History.Records = nil
@@ -172,8 +170,9 @@ func (w *Workspace) point(m tea.Mouse, delta int) {
 			w.switchTo(a.page)
 		}
 		if delta == 0 && m.Y == a.y && w.query[a.page] == "" {
-			title := w.panelTitle(a.page, l)
-			for i, label := range views[a.page] {
+			labels := w.panelViews(a)
+			title := w.panelTitle(a.page, l, labels)
+			for i, label := range labels {
 				if j := strings.Index(title, label); j >= 0 {
 					start := 2 + ansi.StringWidth(title[:j])
 					if m.X >= start && m.X < start+ansi.StringWidth(label) {
@@ -197,18 +196,15 @@ func (w Workspace) sidebar(width int) []string {
 		p := a.page
 		active := w.page == p
 		var content []string
-		title := w.panelTitle(p, width)
+		title := w.panelTitle(p, width, w.panelViews(a))
 		if p == 1 && w.leftovers {
-			title = "[3] 遗留工作树 · w 返回"
+			title = tr("[3] 遗留工作树 · w 返回", "[3] Leftover worktrees · w Back")
 		}
 		counter := ""
-		if p == 0 && w.tabs[p] == 0 && len(w.snapshot.Active)+len(w.snapshot.Orders)+len(w.snapshot.PendingReviews) == 0 && len(a.list) > 0 {
-			title = strings.Replace(title, "任务•", "最近•", 1)
-		}
 		if p == 4 {
-			content = []string{" " + fill(w.project()+" → "+w.snapshot.Branch, width-12) + " " + stateBadge(w.snapshot.LoopState), blue.Render(fmt.Sprintf(" %d 运行  %d 工单  %d 待审", len(w.snapshot.Active), len(w.snapshot.Orders), len(w.snapshot.PendingReviews)))}
+			content = []string{" " + fill(w.project()+" → "+w.snapshot.Branch, width-12) + " " + stateBadge(w.snapshot.LoopState), blue.Render(fmt.Sprintf(tr(" %d 运行  %d 工单  %d 待审", " Running %d  Orders %d  Review %d"), len(w.snapshot.Active), len(w.snapshot.Orders), len(w.snapshot.PendingReviews)))}
 			if w.snapshot.Leftovers > 0 || w.snapshot.Unchecked > 0 || w.snapshot.AuditError != "" {
-				info := fmt.Sprintf(" w 遗留候选 %d · 待核 %d", w.snapshot.Leftovers, w.snapshot.Unchecked)
+				info := fmt.Sprintf(tr(" w 遗留候选 %d · 待核 %d", " w Leftovers %d · Unchecked %d"), w.snapshot.Leftovers, w.snapshot.Unchecked)
 				if w.snapshot.AuditError != "" {
 					info = " " + w.snapshot.AuditError
 				}
@@ -245,7 +241,7 @@ func (w Workspace) sidebar(width int) []string {
 func (w Workspace) screen() string {
 	width := w.width
 	if width < 34 || w.height < 10 {
-		return "请放大终端窗口 · q 退出"
+		return tr("请放大终端窗口 · q 退出", "Enlarge the terminal · q Quit")
 	}
 	if w.steerOpen || w.confirm != "" {
 		return w.dialog()
@@ -269,26 +265,26 @@ func (w Workspace) screen() string {
 			body = w.text(r)
 		}
 		off := min(w.scroll, max(0, len(body)-h))
-		title := "─[0] 任务详情 · 报告 "
+		title := tr("─[0] 任务详情 · 报告 ", "─[0] Task details · Report ")
 		if w.page == 4 {
-			title = "─[0] 项目详情 "
+			title = tr("─[0] 项目详情 ", "─[0] Project details ")
 		}
 		if w.logs {
-			title = "─[0] 会话日志 "
+			title = tr("─[0] 会话日志 ", "─[0] Session logs ")
 		}
 		if w.patch != "" {
 			title = "─[0] Diff · " + w.patchTitle + " "
 		}
 		counter := ""
 		if w.graphOpen() {
-			title = "─[0] 工作流拓扑 "
+			title = tr("─[0] 工作流拓扑 ", "─[0] Workflow graph ")
 			if w.graph.liveOnly {
-				title += "· 当前 "
+				title += tr("· 当前 ", "· Current ")
 			} else {
-				title += "· 含历史 "
+				title += tr("· 含历史 ", "· With history ")
 			}
 			if w.graph.compact {
-				title += "· 紧凑 "
+				title += tr("· 紧凑 ", "· Compact ")
 			}
 			if len(w.rows) > 0 {
 				counter = fmt.Sprintf(" %d/%d ", w.pos+1, len(w.rows))
@@ -309,40 +305,40 @@ func (w Workspace) screen() string {
 			out[i] += gap + line
 		}
 	}
-	help := "n 新建  Enter 阅读  l 日志  p 暂停/恢复"
+	help := tr("n 新建  Enter 阅读  l 日志  p 暂停/恢复", "n New  Enter Read  l Logs  p Pause/resume")
 	if w.page == 1 {
-		help = "e 编辑  ⌫ 移除  → 阅读  n 新建"
+		help = tr("e 编辑  ⌫ 移除  → 阅读  n 新建", "e Edit  ⌫ Remove  → Read  n New")
 	}
 	if w.page == 2 && w.tabs[2] == 0 {
-		help = "d 差异  m 合并  x 拒绝  c 返工  → 报告"
+		help = tr("d 差异  m 合并  x 拒绝  c 返工  → 报告", "d Diff  m Merge  x Reject  c Request changes  → Report")
 	}
 	if w.page == 3 {
-		help = "Enter 阅读  l 日志  n 新建"
+		help = tr("Enter 阅读  l 日志  n 新建", "Enter Read  l Logs  n New")
 	}
 	if w.page == 1 && w.tabs[1] != 0 {
-		help = "d 差异  → 详情  l 日志"
+		help = tr("d 差异  → 详情  l 日志", "d Diff  → Details  l Logs")
 		if w.tabs[1] == 2 {
-			help = "d 差异  w 遗留/全部  → 详情"
+			help = tr("d 差异  w 遗留/全部  → 详情", "d Diff  w Leftovers/all  → Details")
 		}
 	}
 	if w.focus {
-		help = "Esc 返回  j/k 滚动  l 日志/报告"
+		help = tr("Esc 返回  j/k 滚动  l 日志/报告", "Esc Back  j/k Scroll  l Logs/report")
 	}
-	help += "  [ ] 标签  / 搜索  ? 帮助  q 退出"
+	help += tr("  [ ] 标签  / 搜索  ? 帮助  q 退出", "  [ ] Tabs  / Search  ? Help  q Quit")
 	if w.patch != "" {
-		help = "j/k 滚动  g/G 首尾  + 放大  q / Esc 返回"
+		help = tr("j/k 滚动  g/G 首尾  + 放大  q / Esc 返回", "j/k Scroll  g/G Top/bottom  + Zoom  q / Esc Back")
 	}
 	if w.query[w.page] != "" && !w.focus {
-		help = "Esc 清除  " + help
+		help = tr("Esc 清除  ", "Esc Clear  ") + help
 	}
 	if w.graphOpen() {
-		help = "方向键 选择  Enter 报告  l 日志  + 全屏  z 紧凑  t 历史  [ ] 标签  ? 帮助"
+		help = tr("方向键 选择  Enter 报告  l 日志  + 全屏  z 紧凑  t 历史  [ ] 标签  ? 帮助", "Arrows Select  Enter Report  l Logs  + Fullscreen  z Compact  t History  [ ] Tabs  ? Help")
 		if width < 68 {
-			help = "方向键  Enter 报告  z 紧凑  ? 帮助"
+			help = tr("方向键  Enter 报告  z 紧凑  ? 帮助", "Arrows  Enter Report  z Compact  ? Help")
 		}
 	}
 	if w.height < 16 {
-		help = "1–5 面板  " + help
+		help = tr("1–5 面板  ", "1–5 Panels  ") + help
 	}
 	if w.statusLine != "" && w.patch == "" {
 		help = one(w.statusLine) + "  " + help
@@ -351,17 +347,17 @@ func (w Workspace) screen() string {
 		help = errorStyle.Render(one(w.err.Error())) + "  " + help
 	}
 	if w.deletePending {
-		help = "再次退格移除 " + one(w.deletePendingID)
+		help = tr("再次退格移除 ", "Press Backspace again to remove ") + one(w.deletePendingID)
 	}
 	if w.quitPending {
-		help = "再按 Ctrl+C 退出面板"
+		help = tr("再按 Ctrl+C 退出面板", "Press Ctrl+C again to exit the dashboard")
 	}
 	if w.confirm != "" {
 		help = one(w.confirmLabel())
 	}
 
 	if w.searching {
-		help = "/ " + w.query[w.page] + "▏  Enter 保留  Esc 取消"
+		help = "/ " + w.query[w.page] + tr("▏  Enter 保留  Esc 取消", "▏  Enter Keep  Esc Cancel")
 	}
 	out = append(out, blue.Render(fill(shortcutHints(help), width-8))+muted.Render("  "+noodle.ShortVersion()))
 	return strings.Join(out, "\n")
