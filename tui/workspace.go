@@ -1,0 +1,528 @@
+package tui
+
+import (
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"fmt"
+	"path/filepath"
+	"strings"
+)
+
+type Workspace struct {
+	leftovers         bool
+	graph             graphState
+	tabs              [5]int
+	query             [5]string
+	searching         bool
+	beforeSearch      string
+	patch, patchTitle string
+	patchSeq          int
+
+	Model
+	page                    int
+	rows                    []row
+	pos, scroll, helpScroll int
+	focus, logs, zoom, help bool
+	cursors                 [5]int
+	cache                   *reportCache
+}
+
+func NewWorkspace(opts Options) Workspace {
+	return Workspace{Model: NewModel(opts), cache: &reportCache{}}
+}
+func (w *Workspace) choose(i int) {
+	if w.pos != i {
+		w.graph.dx = 0
+		w.graph.dy = 0
+	}
+	w.pos = max(0, min(i, len(w.rows)-1))
+	w.cursors[w.page] = w.pos
+	w.scroll = 0
+	w.detailSession = ""
+	if len(w.rows) == 0 {
+		return
+	}
+	r := w.rows[w.pos]
+	if r.review >= 0 {
+		w.reviewsTab.selection = r.review
+	}
+	if r.queue >= 0 {
+		w.queueTab.table.SetCursor(r.queue)
+	}
+	if w.logs && r.ID != "root" {
+		w.detailSession = r.ID
+	}
+}
+func (w *Workspace) rebuild() {
+	key := ""
+	if w.pos < len(w.rows) {
+		key = w.rows[w.pos].key
+	}
+	w.rows = w.items(w.page)
+	pos, off := w.pos, w.scroll
+	for i, r := range w.rows {
+		if r.key == key {
+			pos = i
+			break
+		}
+	}
+	w.choose(pos)
+	if len(w.rows) > 0 && w.rows[w.pos].key == key {
+		w.scroll = off
+	}
+}
+func (w Workspace) delegate(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if _, ok := msg.(tickMsg); ok && w.detailSession == "" && len(w.rows) > 0 && w.patch == "" {
+		selected := w.rows[w.pos]
+		for _, agent := range w.snapshot.Active {
+			if agent.ID == selected.ID && agent.ID != "" {
+				copy := w.Model
+				copy.detailSession = agent.ID
+				return w, copy.refresh()
+			}
+		}
+	}
+	next, cmd := w.Model.Update(msg)
+	w.Model = next.(Model)
+	if _, ok := msg.(snapshotMsg); ok {
+		off := w.scroll
+		w.rebuild()
+		if w.patch != "" {
+			w.scroll = off
+		}
+	}
+	return w, cmd
+}
+func (w Workspace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m, ok := msg.(patchMsg); ok {
+		if m.seq == w.patchSeq {
+			w.patch = m.body
+		}
+		return w, nil
+	}
+	if w.filterInput(msg) {
+		return w, nil
+	}
+	if !w.taskEditor.open && !w.steerOpen && w.confirm == "" {
+		if w.patch != "" {
+			switch m := msg.(type) {
+			case tea.MouseClickMsg:
+				return w, nil
+			case tea.MouseWheelMsg:
+				end := w.maxOffset()
+				delta := 3
+				if m.Button == tea.MouseWheelUp {
+					delta = -3
+				}
+				w.scroll = max(0, min(end, w.scroll+delta))
+				return w, nil
+			case tea.KeyPressMsg:
+				switch m.String() {
+				case "q", "esc", "left", "h", "d":
+					w.closePatch()
+					return w, nil
+				case "+", "=", "j", "down", "k", "up", "pgup", "pgdown", "g", "G":
+				default:
+					return w, nil
+				}
+			}
+		}
+		if w.help {
+			switch m := msg.(type) {
+			case tea.MouseWheelMsg:
+				if m.Button == tea.MouseWheelDown {
+					w.helpScroll += 3
+				} else {
+					w.helpScroll -= 3
+				}
+				w.helpScroll = max(0, min(w.maxOffset(), w.helpScroll))
+				return w, nil
+			case tea.KeyPressMsg:
+				switch m.String() {
+				case "pgup", "pgdown", "g", "G":
+					_, n := w.helpContent()
+					switch m.String() {
+					case "pgup":
+						w.helpScroll = max(0, w.helpScroll-n)
+					case "pgdown":
+						w.helpScroll = min(w.maxOffset(), w.helpScroll+n)
+					case "g":
+						w.helpScroll = 0
+					case "G":
+						w.helpScroll = w.maxOffset()
+					}
+					return w, nil
+				case "j", "down":
+					w.helpScroll = min(w.maxOffset(), w.helpScroll+1)
+					return w, nil
+				case "k", "up":
+					w.helpScroll = max(0, w.helpScroll-1)
+					return w, nil
+				}
+				w.help = false
+				return w, nil
+			case tea.MouseClickMsg:
+				w.help = false
+				return w, nil
+			}
+		} else {
+			switch m := msg.(type) {
+			case tea.MouseClickMsg:
+				if m.Button == tea.MouseLeft {
+					w.point(m.Mouse(), 0)
+				}
+				return w, nil
+			case tea.MouseWheelMsg:
+				if m.Button == tea.MouseWheelUp {
+					w.point(m.Mouse(), -1)
+				} else if m.Button == tea.MouseWheelDown {
+					w.point(m.Mouse(), 1)
+				}
+				return w, nil
+			}
+		}
+	}
+	k, ok := msg.(tea.KeyPressMsg)
+	if !ok || w.taskEditor.open || w.steerOpen || w.confirm != "" {
+		return w.delegate(msg)
+	}
+	key := k.String()
+	if w.patch == "" {
+		key = shortcut(key)
+	}
+	if key == "w" {
+		show := !w.leftovers
+		w.tabs[1] = 2
+		w.query[1] = ""
+		w.switchTo(1)
+		w.leftovers = show
+		w.rows = nil
+		w.pos = 0
+		w.rebuild()
+		return w, nil
+	}
+	if key == "3" {
+		w.tabs[1] = 0
+		w.query[1] = ""
+		w.graph.dx = 0
+		w.graph.dy = 0
+		w.switchTo(1)
+		return w, nil
+	}
+	if w.graphOpen() && w.graphKey(key) {
+		return w, nil
+	}
+	if key == "[" || key == "]" {
+		if key == "[" {
+			w.cycle(-1)
+		} else {
+			w.cycle(1)
+		}
+		return w, nil
+	}
+	if key == "/" && w.page != 4 {
+		w.beforeSearch = w.query[w.page]
+		w.searching = true
+		w.focus = false
+		w.zoom = false
+		w.logs = false
+		w.detailSession = ""
+		w.deletePending = false
+		return w, nil
+	}
+	if key == "esc" && !w.focus && w.query[w.page] != "" {
+		w.query[w.page] = ""
+		w.rebuild()
+		return w, nil
+	}
+	if key == "d" && len(w.rows) > 0 {
+		w.statusLine = ""
+		cmd := w.openPatch()
+		return w, cmd
+	}
+	if key == "q" {
+		return w, tea.Quit
+	}
+	switch key {
+	case "?":
+		w.helpScroll = 0
+		w.help = true
+		return w, nil
+	case "+", "=":
+		w.zoom = !w.zoom
+		w.focus = true
+		return w, nil
+	case "0":
+		w.focus = true
+		return w, nil
+	case "tab", "shift+tab", "1", "2", "3", "4", "5":
+		i := (w.page + 1) % 5
+		if key == "shift+tab" {
+			i = (w.page + 4) % 5
+		} else if len(key) == 1 {
+			i = (int(key[0]-'1') + 4) % 5
+		}
+		w.switchTo(i)
+		return w, nil
+	}
+	if key != "backspace" {
+		w.deletePending = false
+	}
+	switch key {
+	case "esc", "left", "h":
+		w.zoom = false
+		w.focus = false
+		w.logs = false
+		w.detailSession = ""
+		w.scroll = 0
+	case "j", "down", "k", "up":
+		delta := 1
+		if key == "k" || key == "up" {
+			delta = -1
+		}
+		if w.focus {
+			end := w.maxOffset()
+			w.scroll = max(0, min(end, min(w.scroll, end)+delta))
+		} else {
+			w.choose(w.pos + delta)
+		}
+	case "pgdown", "pgup", "g", "G":
+		if w.focus {
+			end := w.maxOffset()
+			step := max(1, w.height-10)
+			switch key {
+			case "g":
+				w.scroll = 0
+			case "G":
+				w.scroll = end
+			case "pgdown":
+				w.scroll = min(end, w.scroll+step)
+			case "pgup":
+				w.scroll = max(0, min(w.scroll, end)-step)
+			}
+		} else if key == "g" {
+			w.choose(0)
+		} else if key == "G" {
+			w.choose(len(w.rows) - 1)
+		} else if key == "pgdown" {
+			w.choose(w.pos + max(1, w.height-8))
+		} else {
+			w.choose(w.pos - max(1, w.height-8))
+		}
+	case "l":
+		if len(w.rows) > 0 && w.rows[w.pos].ID != "" && w.rows[w.pos].ID != "root" {
+			w.logs = !w.logs
+			w.focus = true
+			w.choose(w.pos)
+			if w.logs {
+				w.scroll = 1 << 30
+			}
+		}
+	case "enter", "right":
+		if len(w.rows) == 0 {
+			return w, nil
+		}
+		if key == "enter" && !w.focus && (w.rows[w.pos].review >= 0 || w.page == 1 && w.tabs[1] == 2) {
+			cmd := w.openPatch()
+			return w, cmd
+		}
+		w.focus = true
+		w.scroll = 0
+	case "m", "x", "c":
+		if w.page == 2 && !w.focus && len(w.rows) > 0 && w.rows[w.pos].review >= 0 {
+			w.detailSession = ""
+			w.logs = false
+			return w.delegate(msg)
+		}
+	case "e", "backspace":
+		if w.page == 1 && !w.focus && len(w.rows) > 0 && w.rows[w.pos].queue >= 0 {
+			w.detailSession = ""
+			w.logs = false
+			return w.delegate(msg)
+		}
+	case "n":
+		w.taskEditor.OpenNew()
+		return w, nil
+	case "p", "`", "ctrl+c":
+		w.logs = false
+		w.detailSession = ""
+		return w.delegate(msg)
+	}
+	return w, nil
+}
+
+var muted = lipgloss.NewStyle().Foreground(lipgloss.Color("#9297aa"))
+var blue = lipgloss.NewStyle().Foreground(theme.Info)
+var selectedRow = lipgloss.NewStyle().Background(lipgloss.Color("#30374a")).Foreground(theme.Brand).Bold(true)
+
+func fill(s string, n int) string {
+	if n <= 0 {
+		return ""
+	}
+	s = ansi.Truncate(s, n, "…")
+	return s + strings.Repeat(" ", max(0, n-lipgloss.Width(s)))
+}
+func stateBadge(s string) string {
+	switch s {
+	case "tree":
+		return blue.Render("⑂ Git")
+	case "merged":
+		return successStyle.Render("✓ 合并")
+	case "rejected":
+		return errorStyle.Render("× 拒绝")
+	case "completed", "done":
+		return successStyle.Render("✓ 完成")
+	case "failed", "error":
+		return errorStyle.Render("× 失败")
+	case "review", "pending_review":
+		return warnStyle.Render("◆ 待审")
+	case "running", "active", "merging", "spawning":
+		return blue.Render("● 运行")
+	case "cancelled", "killed":
+		return muted.Render("× 取消")
+	case "idle":
+		return muted.Render("○ 空闲")
+	case "paused":
+		return warnStyle.Render("Ⅱ 暂停")
+	case "pending", "queued", "ready":
+		return muted.Render("○ 排队")
+	case "exited":
+		return muted.Render("· 退出")
+	default:
+		return muted.Render("· " + nonEmpty(s, "未知"))
+	}
+}
+func (w Workspace) text(width int) []string {
+	if w.patch != "" {
+		if w.cache == nil || w.cache.body != "\x00"+w.patch || w.cache.width != width {
+			c := reportCache{"\x00" + w.patch, width, patchLines(w.patch, width)}
+			if w.cache == nil {
+				w.cache = &c
+			} else {
+				*w.cache = c
+			}
+		}
+		return w.cache.lines
+	}
+
+	if len(w.rows) == 0 {
+		return []string{w.empty(w.page)}
+	}
+	r := w.rows[w.pos]
+	var lines []string
+	add := func(s string) { lines = append(lines, strings.Split(ansi.Hardwrap(s, max(8, width), false), "\n")...) }
+	add(titleStyle.Render(one(r.Title)))
+	status := stateBadge(r.State)
+	if r.State == "completed" || r.State == "done" {
+		status = successStyle.Render("✓ 执行结束")
+	}
+	meta := []string{status}
+	if r.Agent != "" {
+		model := one(r.Model)
+		if model == "default" || model == "" {
+			model = "默认模型"
+		}
+		meta = append(meta, one(r.Agent)+" / "+model)
+	}
+	if !r.Started.IsZero() {
+		meta = append(meta, r.Started.Local().Format("01-02 15:04"))
+	}
+	if r.Seconds > 0 {
+		meta = append(meta, durationLabel(r.Seconds))
+	}
+	add(strings.Join(meta, "  "))
+	if w.logs {
+		add(blue.Render("会话日志"))
+	} else if r.review >= 0 {
+		add(warnStyle.Render("等待审批   d 查看差异"))
+	}
+	add("")
+	if w.logs {
+		events := w.snapshot.EventsBySession[r.ID]
+		if len(events) == 0 {
+			add(muted.Render("正在读取日志，暂无事件"))
+		}
+		for _, ev := range events {
+			add(muted.Render(ev.At.Local().Format("15:04:05")) + " " + blue.Render(one(ev.Label)) + " " + plain(ev.Body))
+		}
+		return lines
+	}
+	if r.audit.Base != "" {
+		if r.audit.Owner == "" {
+			add(warnStyle.Render("遗留候选 · 当前无运行或待审核工单关联"))
+		}
+		add(r.badge() + "  " + r.audit.detail())
+		add("")
+	} else if r.Decision == "merged" {
+		add(successStyle.Render("调度器已记录合并 · 当前无工作树可复核"))
+	} else if r.Decision == "rejected" {
+		add(errorStyle.Render("审核结果 · 已拒绝"))
+	} else if r.ID != "" && r.ID != "root" && (r.State == "done" || r.State == "completed") {
+		add(muted.Render("执行结束 · 未找到可核验的 Git 交付记录"))
+	}
+	if r.path != "" && r.State != "tree" {
+		add(blue.Render("工作树 · " + one(filepath.Base(r.path)) + "   d 差异"))
+	}
+	for _, v := range w.snapshot.Active {
+		if v.ID == r.ID {
+			info := []string{one(v.TaskKey), one(v.Health)}
+			if v.ContextWindowUsagePct > 0 {
+				info = append(info, fmt.Sprintf("上下文估算 %.0f%%", 100*v.ContextWindowUsagePct))
+			}
+			if v.RetryCount > 0 {
+				info = append(info, fmt.Sprintf("重试 %d", v.RetryCount))
+			}
+			add(strings.Join(info, "  "))
+			if v.DispatchWarning != "" {
+				add(warnStyle.Render(one(v.DispatchWarning)))
+			}
+			events := w.snapshot.EventsBySession[v.ID]
+			if len(events) > 0 {
+				add(blue.Render("最近活动"))
+				for _, ev := range events[max(0, len(events)-5):] {
+					add(muted.Render(ev.At.Local().Format("15:04:05")) + " " + one(ev.Label) + " " + ansi.Truncate(one(ev.Body), width*2, "…"))
+				}
+			}
+		}
+	}
+	if r.Action != "" {
+		add(blue.Render("当前操作"))
+		add(r.Action)
+		add("")
+	}
+	if r.Body != "" {
+		if w.cache == nil || w.cache.body != r.Body || w.cache.width != width {
+			c := reportCache{r.Body, width, reportLines(r.Body, width)}
+			if w.cache == nil {
+				w.cache = &c
+			} else {
+				*w.cache = c
+			}
+		}
+		lines = append(lines, w.cache.lines...)
+	} else if r.Action == "" {
+		if r.ID != "" {
+			add(muted.Render("暂无报告，按 l 查看会话日志"))
+		} else {
+			add(muted.Render("暂无报告"))
+		}
+	}
+	return lines
+}
+func (w Workspace) maxOffset() int {
+	if w.help {
+		lines, n := w.helpContent()
+		return len(lines) - n
+	}
+	_, right, h := w.cols()
+	return max(0, len(w.text(right))-h)
+}
+func (w Workspace) View() tea.View {
+
+	v := tea.NewView(w.screen())
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
+	return v
+}

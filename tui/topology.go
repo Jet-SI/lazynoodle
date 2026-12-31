@@ -1,0 +1,353 @@
+package tui
+
+import (
+	"fmt"
+	"github.com/charmbracelet/x/ansi"
+	"strings"
+)
+
+type graphState struct {
+	compact, liveOnly bool
+	dx, dy            int
+}
+type vertex struct {
+	parent, depth, x, y int
+	children            []int
+}
+type network struct {
+	nodes                            []vertex
+	cardW, cardH, span, high, ox, oy int
+}
+
+func (w Workspace) workflow() bool { return w.page == 1 && w.tabs[1] == 0 }
+func (w Workspace) graphOpen() bool {
+	return w.workflow() && !w.focus && !w.logs && w.patch == "" && w.query[1] == "" && !w.searching
+}
+func (w Workspace) network(width, height int) network {
+	g := network{nodes: make([]vertex, len(w.rows)), cardH: 5}
+	if len(g.nodes) == 0 {
+		return g
+	}
+	index := map[string]int{}
+	for i, r := range w.rows {
+		v := &g.nodes[i]
+		v.parent = -1
+		if j, ok := index[r.parent]; ok {
+			v.parent = j
+			v.depth = g.nodes[j].depth + 1
+			g.nodes[j].children = append(g.nodes[j].children, i)
+		}
+		index[r.key] = i
+	}
+	compact := w.graph.compact || height < 19
+	gap := 3
+	minW, maxW := 16, 27
+	if compact {
+		g.cardH = 4
+		minW, maxW = 12, 18
+		gap = 2
+	}
+	leaves := 0
+	for _, v := range g.nodes {
+		if len(v.children) == 0 {
+			leaves++
+		}
+	}
+	g.cardW = min(maxW, max(minW, (width+gap)/max(1, leaves)-gap))
+	pitch := g.cardW + gap
+	g.span = leaves*pitch - gap
+	col := 0
+	for i := range g.nodes {
+		v := &g.nodes[i]
+		if len(v.children) == 0 {
+			v.x = col * pitch
+			col++
+		}
+		v.y = v.depth * (g.cardH + gap)
+		g.high = max(g.high, v.y+g.cardH)
+	}
+	for i := len(g.nodes) - 1; i >= 0; i-- {
+		v := &g.nodes[i]
+		kids := v.children
+		if len(kids) > 0 {
+			v.x = (g.nodes[kids[0]].x + g.nodes[kids[len(kids)-1]].x) / 2
+		}
+	}
+	selected := g.nodes[w.pos]
+	g.ox = (width - g.span) / 2
+	g.oy = min(3, (height-g.high)/2)
+	if g.span > width {
+		g.ox = -min(g.span-width, max(0, selected.x+g.cardW/2-width/2+w.graph.dx))
+	}
+	if g.high > height {
+		g.oy = -min(g.high-height, max(0, selected.y+g.cardH/2-height/2+w.graph.dy))
+	}
+	return g
+}
+func (w *Workspace) graphMove(key string) {
+	_, width, height := w.cols()
+	g := w.network(width, height)
+	if len(g.nodes) == 0 {
+		return
+	}
+	v := g.nodes[w.pos]
+	pos := w.pos
+	switch key {
+	case "up":
+		if v.parent >= 0 {
+			pos = v.parent
+		}
+	case "down":
+		if len(v.children) > 0 {
+			pos = v.children[0]
+		}
+	case "left", "right":
+		d := 1
+		if key == "left" {
+			d = -1
+		}
+		for i := pos + d; i >= 0 && i < len(g.nodes); i += d {
+			if g.nodes[i].depth == v.depth {
+				pos = i
+				break
+			}
+		}
+	}
+	w.graph.dx = 0
+	w.graph.dy = 0
+	w.choose(pos)
+}
+func (w *Workspace) graphPoint(x, y, delta int) {
+	_, width, height := w.cols()
+	g := w.network(width, height)
+	if len(g.nodes) == 0 {
+		return
+	}
+	if delta != 0 {
+		v := g.nodes[w.pos]
+		if g.span > width {
+			base := v.x + g.cardW/2 - width/2
+			w.graph.dx = max(0, min(g.span-width, -g.ox+delta*max(4, g.cardW/2))) - base
+		} else if g.high > height {
+			base := v.y + g.cardH/2 - height/2
+			w.graph.dy = max(0, min(g.high-height, -g.oy+delta*3)) - base
+		}
+		return
+	}
+	for i, v := range g.nodes {
+		a, b := x-v.x-g.ox, y-v.y-g.oy
+		if a >= 0 && a < g.cardW && b >= 0 && b < g.cardH {
+			w.choose(i)
+			return
+		}
+	}
+}
+func (w Workspace) graphCard(i int, g network) []string {
+	r := w.rows[i]
+	v := g.nodes[i]
+	title, detail := one(r.Title), one(r.Agent)
+	if v.depth == 0 {
+		past := 0
+		for _, j := range v.children {
+			if strings.HasPrefix(w.rows[j].key, "past:") {
+				past++
+			}
+		}
+		detail = fmt.Sprintf("%d 当前 · %d 历史", len(v.children)-past, past)
+	}
+	if v.depth == 1 {
+		detail = fmt.Sprintf("%d 个阶段", len(v.children))
+		if strings.HasPrefix(r.key, "past:") {
+			detail = "历史 · " + detail
+		}
+	}
+	if v.depth == 2 {
+		title = nonEmpty(one(r.Agent), one(r.Step))
+		detail = one(r.Step)
+		if r.Seconds > 0 {
+			detail += " · " + durationLabel(r.Seconds)
+		}
+		if g.cardH == 4 && r.Step != "" && r.Agent != "" {
+			title += " " + one(r.Step)
+		}
+	}
+	label := fill(title, g.cardW-4)
+	if i == w.pos {
+		label = selectedRow.Render(label)
+	}
+	body := []string{" " + label, " " + r.badge()}
+	if g.cardH == 5 {
+		body = append(body, " "+muted.Render(fill(detail, g.cardW-4)))
+	}
+	card := panelFrame("", "", body, g.cardW, g.cardH, i == w.pos)
+	if v.parent >= 0 {
+		card[0] = strings.Replace(card[0], strings.Repeat("─", g.cardW-2), strings.Repeat("─", g.cardW/2-1)+"┴"+strings.Repeat("─", g.cardW-g.cardW/2-2), 1)
+	}
+	if len(v.children) > 0 {
+		card[g.cardH-1] = strings.Replace(card[g.cardH-1], strings.Repeat("─", g.cardW-2), strings.Repeat("─", g.cardW/2-1)+"┬"+strings.Repeat("─", g.cardW-g.cardW/2-2), 1)
+	}
+	return card
+}
+func (w Workspace) drawGraph(width, height int) []string {
+	if len(w.rows) == 0 {
+		return []string{"正在连接调度器…"}
+	}
+	g := w.network(width, height)
+	canvas := make([][]string, height)
+	for y := range canvas {
+		canvas[y] = make([]string, width)
+		for x := range canvas[y] {
+			canvas[y][x] = " "
+		}
+	}
+	put := func(x, y int, c string) {
+		if y >= 0 && y < height && x >= 0 && x < width {
+			canvas[y][x] = c
+		}
+	}
+	for i, v := range g.nodes {
+		if len(v.children) == 0 {
+			continue
+		}
+		mid := g.ox + v.x + g.cardW/2
+		top := g.oy + v.y + g.cardH
+		first, last := v.children[0], v.children[len(v.children)-1]
+		left, right := g.ox+g.nodes[first].x+g.cardW/2, g.ox+g.nodes[last].x+g.cardW/2
+		bottom := g.oy + g.nodes[first].y
+		fork := (top + bottom - 1) / 2
+		for y := top; y < fork; y++ {
+			put(mid, y, muted.Render("│"))
+		}
+		for x := max(0, left); x <= min(width-1, right); x++ {
+			put(x, fork, muted.Render("─"))
+		}
+		put(mid, fork, muted.Render("┴"))
+		for _, j := range v.children {
+			x := g.ox + g.nodes[j].x + g.cardW/2
+			if x < 0 || x >= width {
+				continue
+			}
+			ch := "┬"
+			switch {
+			case left == right:
+				ch = "│"
+			case x == left:
+				ch = "╭"
+			case x == right:
+				ch = "╮"
+			case x == mid:
+				ch = "┼"
+			}
+			color := muted
+			active := isActiveStatus(w.rows[j].State) || w.rows[j].State == "active"
+			if active && fork >= 0 && fork < height {
+				color = blue
+			} else if j == w.pos || i == w.pos {
+				color = successStyle
+			}
+			if active && fork >= 0 && fork < height {
+				for k := max(0, min(mid, x)+1); k < min(width, max(mid, x)); k++ {
+					if canvas[fork][k] != muted.Render("─") {
+						continue
+					}
+					mark := "─"
+					if (k-mid)*sign(x-mid)%7 == w.shimmerIndex%7 {
+						mark = "━"
+					}
+					put(k, fork, blue.Render(mark))
+				}
+				if x == mid {
+					for y := top; y <= fork; y++ {
+						mark := "│"
+						if w.shimmerIndex%(bottom-top+1) == y-top {
+							mark = "▼"
+						}
+						put(x, y, blue.Render(mark))
+					}
+					ch = ""
+				}
+			}
+			if ch != "" {
+				put(x, fork, color.Render(ch))
+			}
+			for y := fork + 1; y < bottom; y++ {
+				mark := "│"
+				if active && w.shimmerIndex%(bottom-top+1) == y-top {
+					mark = "▼"
+				}
+				put(x, y, color.Render(mark))
+			}
+		}
+	}
+	for i, v := range g.nodes {
+		x, y := v.x+g.ox, v.y+g.oy
+		if x >= width || x+g.cardW <= 0 || y >= height || y+g.cardH <= 0 {
+			continue
+		}
+		for k, line := range w.graphCard(i, g) {
+			if y+k < 0 || y+k >= height {
+				continue
+			}
+			a, b := max(0, x), min(width, x+g.cardW)
+			if x < 0 {
+				line = ansi.TruncateLeft(line, -x, "")
+				line = strings.Repeat(" ", max(0, g.cardW+x-ansi.StringWidth(line))) + line
+			}
+			canvas[y+k][a] = fill(line, b-a)
+			for z := a + 1; z < b; z++ {
+				canvas[y+k][z] = ""
+			}
+		}
+	}
+	if height-g.oy-g.high >= 6 {
+		r := w.rows[w.pos]
+		start := g.oy + g.high + 1
+		canvas[start][0] = muted.Render(strings.Repeat("─", width))
+		canvas[start] = canvas[start][:1]
+		info := one(r.Title)
+		if r.parent != "" && r.parent != "root" {
+			info = one(w.rows[g.nodes[w.pos].parent].Title) + " · " + info
+		}
+		canvas[start+1] = []string{titleStyle.Render(fill(info, width))}
+		body := nonEmpty(r.Action, r.Body)
+		if r.ID == "root" {
+			body = "方向键选择节点 · Enter 阅读报告 · t 切换历史"
+		}
+		text := strings.Split(ansi.Hardwrap(plain(body), width, false), "\n")
+		for j := 0; j < min(len(text), height-start-3, 6); j++ {
+			canvas[start+3+j] = []string{fill(text[j], width)}
+		}
+	}
+	lines := make([]string, height)
+	for i, r := range canvas {
+		lines[i] = strings.Join(r, "")
+	}
+	return lines
+}
+
+func sign(x int) int {
+	if x < 0 {
+		return -1
+	}
+	return 1
+}
+func (w *Workspace) graphKey(key string) bool {
+	switch key {
+	case "up", "down", "left", "right":
+		w.graphMove(key)
+	case "t":
+		w.graph.liveOnly = !w.graph.liveOnly
+		w.rebuild()
+	case "z":
+		w.graph.compact = !w.graph.compact
+	case "+", "=":
+		w.zoom = !w.zoom
+	case "esc":
+		w.zoom = false
+	default:
+		return false
+	}
+	w.graph.dx = 0
+	w.graph.dy = 0
+	return true
+}

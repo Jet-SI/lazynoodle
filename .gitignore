@@ -1,0 +1,6 @@
+/.noodle/
+/.noodle.toml
+/.worktrees/
+/bin/
+/lazynoodle
+.DS_Store

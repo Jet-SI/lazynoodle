@@ -1,0 +1,368 @@
+package tui
+
+import (
+	tea "charm.land/bubbletea/v2"
+	"fmt"
+	"github.com/charmbracelet/x/ansi"
+	"lazynoodle"
+
+	"path/filepath"
+	"strings"
+)
+
+type reportCache struct {
+	body  string
+	width int
+	lines []string
+}
+
+var names = [5]string{"[2] 任务", "[3] 工作流", "[4] 待审核", "[5] 历史", "[1] 项目状态"}
+var emptyPanel = [5]string{"暂无任务 · n 新建", "暂无工单", "暂无待审核任务", "暂无历史记录", "暂无状态"}
+var order = []int{4, 0, 1, 2, 3}
+
+func (w Workspace) project() string { return one(filepath.Base(filepath.Dir(w.runtimeDir))) }
+func (w Workspace) allItems(p int) []row {
+	s := w.snapshot
+	if p == 4 {
+		return []row{entry(record{ID: "root", Title: w.project(), State: s.LoopState, Body: fmt.Sprintf("## 调度器\n%d 运行中 · %d 工单 · %d 待审核\n\n项目目录\n%s\n\n%s\n按 w 查看遗留候选，按 n 新建任务，p 暂停或恢复调度。", len(s.Active), len(s.Orders), len(s.PendingReviews), one(filepath.Dir(w.runtimeDir)), s.auditLabel())})}
+	}
+	if p == 0 && len(s.Active)+len(s.Orders)+len(s.PendingReviews) > 0 {
+		s.History.Records = nil
+	}
+	if p == 0 && len(s.History.Records) > 1 {
+		s.History.Records = s.History.Records[:1]
+	}
+	if p == 1 && w.graph.liveOnly {
+		s.History.Records = nil
+	}
+	return rowsFor(s, p)
+}
+func (w *Workspace) switchTo(i int) {
+	w.statusLine = ""
+	w.leftovers = false
+	w.page = i
+	w.activeTab = []Tab{TabFeed, TabQueue, TabReviews, TabFeed, TabFeed}[i]
+	w.focus = false
+	w.logs = false
+	w.zoom = false
+	w.deletePending = false
+	w.rows = nil
+	w.pos = w.cursors[i]
+	w.rebuild()
+}
+func (w Workspace) cols() (int, int, int) {
+	width := w.width
+	h := max(1, w.height-3)
+	if w.zoom || (width < 68 && w.graphOpen()) {
+		return 0, width - 4, h
+	}
+	if width < 68 {
+		if w.focus {
+			return 0, width - 4, h
+		}
+		return width, 0, h
+	}
+	l := min(58, max(28, width*sidebarPercent/100))
+	return l, width - l - 5, h
+}
+
+type part struct {
+	page, y, h, start, pos int
+	list                   []row
+}
+
+func (w Workspace) panes() []part {
+	h := w.height - 1
+	ids := order
+	if h < 15 {
+		ids = []int{w.page}
+	}
+	parts := []part{}
+	for _, p := range ids {
+		list := w.rows
+		if p != w.page {
+			list = w.items(p)
+		}
+		parts = append(parts, part{page: p, h: 3, list: list, pos: min(w.cursors[p], max(0, len(list)-1))})
+	}
+	for extra := h - 3*len(parts); extra > 0; {
+		best, score := 0, -1
+		for i, a := range parts {
+			need := len(a.list)
+			if a.page == 4 {
+				need = 2
+				if w.snapshot.Leftovers > 0 || w.snapshot.Unchecked > 0 || w.snapshot.AuditError != "" {
+					need++
+				}
+			}
+			priority := 0
+			if a.h-2 < need {
+				priority = 1000 + min(200, need-a.h)
+				if a.page == w.page {
+					priority += 300
+				}
+				if a.page == 4 {
+					priority = 1600
+				}
+				if a.page == 2 {
+					priority += 220
+				}
+			}
+			if a.page == 3 {
+				priority += 1
+			}
+			if priority == 0 && len(parts) > 1 {
+				continue
+			}
+			if priority > score {
+				best = i
+				score = priority
+			}
+		}
+		if score <= 1 && len(parts) > 1 {
+			// Share the remaining height among task, workflow and history panes.
+			weights := [5]int{3, 5, 0, 4, 0}
+			for i, a := range parts {
+				if weights[a.page] == 0 {
+					continue
+				}
+				if weights[parts[best].page]*a.h < weights[a.page]*parts[best].h {
+					best = i
+				}
+			}
+		}
+		parts[best].h++
+		extra--
+	}
+	y := 0
+	for i, a := range parts {
+		parts[i].y = y
+		y += a.h
+		count := a.h - 2
+		parts[i].start = max(0, min(a.pos-count/2, len(a.list)-count))
+	}
+	return parts
+}
+func (w *Workspace) point(m tea.Mouse, delta int) {
+	if w.width < 34 || w.height < 10 || m.Y >= w.height-1 {
+		return
+	}
+	l, r, _ := w.cols()
+	if m.X >= l && r > 0 {
+		if w.graphOpen() {
+			x := m.X - 2
+			if l > 0 {
+				x -= l + 1
+			}
+			w.graphPoint(x, m.Y-1, delta)
+			return
+		}
+		w.focus = true
+		if delta != 0 {
+			end := w.maxOffset()
+			w.scroll = max(0, min(end, min(end, w.scroll)+3*delta))
+		}
+		return
+	}
+	for _, a := range w.panes() {
+		if m.Y < a.y || m.Y >= a.y+a.h {
+			continue
+		}
+		if w.page != a.page || w.focus {
+			w.switchTo(a.page)
+		}
+		if delta == 0 && m.Y == a.y && w.query[a.page] == "" {
+			title := w.panelTitle(a.page, l)
+			for i, label := range views[a.page] {
+				if j := strings.Index(title, label); j >= 0 {
+					start := 2 + ansi.StringWidth(title[:j])
+					if m.X >= start && m.X < start+ansi.StringWidth(label) {
+						w.cycle(i - w.tabs[a.page])
+						return
+					}
+				}
+			}
+		}
+		if delta != 0 {
+			w.choose(w.pos + delta)
+		} else if i := m.Y - a.y - 1; i >= 0 && i < a.h-2 && i+a.start < len(a.list) {
+			w.choose(a.start + i)
+		}
+		return
+	}
+}
+func (w Workspace) sidebar(width int) []string {
+	var lines []string
+	for _, a := range w.panes() {
+		p := a.page
+		active := w.page == p
+		var content []string
+		title := w.panelTitle(p, width)
+		if p == 1 && w.leftovers {
+			title = "[3] 遗留工作树 · w 返回"
+		}
+		counter := ""
+		if p == 0 && w.tabs[p] == 0 && len(w.snapshot.Active)+len(w.snapshot.Orders)+len(w.snapshot.PendingReviews) == 0 && len(a.list) > 0 {
+			title = strings.Replace(title, "任务•", "最近•", 1)
+		}
+		if p == 4 {
+			content = []string{" " + fill(w.project()+" → "+w.snapshot.Branch, width-12) + " " + stateBadge(w.snapshot.LoopState), blue.Render(fmt.Sprintf(" %d 运行  %d 工单  %d 待审", len(w.snapshot.Active), len(w.snapshot.Orders), len(w.snapshot.PendingReviews)))}
+			if w.snapshot.Leftovers > 0 || w.snapshot.Unchecked > 0 || w.snapshot.AuditError != "" {
+				info := fmt.Sprintf(" w 遗留候选 %d · 待核 %d", w.snapshot.Leftovers, w.snapshot.Unchecked)
+				if w.snapshot.AuditError != "" {
+					info = " " + w.snapshot.AuditError
+				}
+				content = append(content, warnStyle.Render(info))
+			}
+		} else if len(a.list) == 0 {
+			content = []string{muted.Render(" " + w.empty(p))}
+		} else {
+			counter = fmt.Sprintf(" %d/%d ", a.pos+1, len(a.list))
+			for i := a.start; i < min(len(a.list), a.start+a.h-2); i++ {
+				item := a.list[i]
+				label := item.prefix + one(item.Title)
+				if p == 1 && w.tabs[p] == 0 && item.Step != "" && item.prefix != "" && !strings.HasPrefix(item.key, "past:") {
+					label = item.prefix + one(item.Step) + " · " + one(item.Agent)
+				}
+				if p == 3 && !item.Started.IsZero() {
+					label = item.Started.Local().Format("15:04") + " " + label
+				}
+				badge := item.badge()
+				text := fill(" "+label, width-5-ansi.StringWidth(badge))
+				if active && i == a.pos {
+					text = selectedRow.Render(text)
+				}
+				content = append(content, text+" "+badge)
+			}
+		}
+		lines = append(lines, panelFrame("─"+title+" ", counter, content, width, a.h, active && !w.focus)...)
+	}
+	for len(lines) < w.height-1 {
+		lines = append(lines, fill("", width))
+	}
+	return lines
+}
+func (w Workspace) screen() string {
+	width := w.width
+	if width < 34 || w.height < 10 {
+		return "请放大终端窗口 · q 退出"
+	}
+	if w.steerOpen || w.confirm != "" {
+		return w.dialog()
+	}
+	if w.help {
+		return w.helpScreen()
+	}
+	if w.taskEditor.open {
+		return w.taskScreen()
+	}
+	l, r, h := w.cols()
+	out := make([]string, h+2)
+	if l > 0 {
+		out = w.sidebar(l)
+	}
+	if r > 0 {
+		var body []string
+		if w.graphOpen() {
+			body = w.drawGraph(r, h)
+		} else {
+			body = w.text(r)
+		}
+		off := min(w.scroll, max(0, len(body)-h))
+		title := "─[0] 任务详情 · 报告 "
+		if w.page == 4 {
+			title = "─[0] 项目详情 "
+		}
+		if w.logs {
+			title = "─[0] 会话日志 "
+		}
+		if w.patch != "" {
+			title = "─[0] Diff · " + w.patchTitle + " "
+		}
+		counter := ""
+		if w.graphOpen() {
+			title = "─[0] 工作流拓扑 "
+			if w.graph.liveOnly {
+				title += "· 当前 "
+			} else {
+				title += "· 含历史 "
+			}
+			if w.graph.compact {
+				title += "· 紧凑 "
+			}
+			if len(w.rows) > 0 {
+				counter = fmt.Sprintf(" %d/%d ", w.pos+1, len(w.rows))
+			}
+		}
+		if len(body) > h {
+			counter = fmt.Sprintf(" %d–%d/%d ", off+1, off+h, len(body))
+		}
+		lines := []string{}
+		for _, s := range body[off:min(len(body), off+h)] {
+			lines = append(lines, " "+s)
+		}
+		gap := ""
+		if l > 0 {
+			gap = " "
+		}
+		for i, line := range panelFrame(title, counter, lines, r+4, h+2, w.focus) {
+			out[i] += gap + line
+		}
+	}
+	help := "n 新建  Enter 阅读  l 日志  p 暂停/恢复"
+	if w.page == 1 {
+		help = "e 编辑  ⌫ 移除  → 阅读  n 新建"
+	}
+	if w.page == 2 && w.tabs[2] == 0 {
+		help = "d 差异  m 合并  x 拒绝  c 返工  → 报告"
+	}
+	if w.page == 3 {
+		help = "Enter 阅读  l 日志  n 新建"
+	}
+	if w.page == 1 && w.tabs[1] != 0 {
+		help = "d 差异  → 详情  l 日志"
+		if w.tabs[1] == 2 {
+			help = "d 差异  w 遗留/全部  → 详情"
+		}
+	}
+	if w.focus {
+		help = "Esc 返回  j/k 滚动  l 日志/报告"
+	}
+	help += "  [ ] 标签  / 搜索  ? 帮助  q 退出"
+	if w.patch != "" {
+		help = "j/k 滚动  g/G 首尾  + 放大  q / Esc 返回"
+	}
+	if w.query[w.page] != "" && !w.focus {
+		help = "Esc 清除  " + help
+	}
+	if w.graphOpen() {
+		help = "方向键 选择  Enter 报告  l 日志  + 全屏  z 紧凑  t 历史  [ ] 标签  ? 帮助"
+		if width < 68 {
+			help = "方向键  Enter 报告  z 紧凑  ? 帮助"
+		}
+	}
+	if w.height < 16 {
+		help = "1–5 面板  " + help
+	}
+	if w.statusLine != "" && w.patch == "" {
+		help = one(w.statusLine) + "  " + help
+	}
+	if w.err != nil {
+		help = errorStyle.Render(one(w.err.Error())) + "  " + help
+	}
+	if w.deletePending {
+		help = "再次退格移除 " + one(w.deletePendingID)
+	}
+	if w.quitPending {
+		help = "再按 Ctrl+C 退出面板"
+	}
+	if w.confirm != "" {
+		help = one(w.confirmLabel())
+	}
+
+	if w.searching {
+		help = "/ " + w.query[w.page] + "▏  Enter 保留  Esc 取消"
+	}
+	out = append(out, blue.Render(fill(shortcutHints(help), width-8))+muted.Render("  "+noodle.ShortVersion()))
+	return strings.Join(out, "\n")
+}
