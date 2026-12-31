@@ -94,5 +94,8 @@ func (w Workspace) taskScreen() string {
 	if w.width < 50 {
 		hint = tr("Tab 切换  Enter 提交  Esc 取消", "Tab next  Enter send  Esc cancel")
 	}
+	if !e.edit {
+		hint = tr("F5 团队  ", "F5 Team  ") + hint
+	}
 	return w.overlay(box, width, hint)
 }

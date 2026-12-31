@@ -11,6 +11,9 @@ import (
 )
 
 type Workspace struct {
+	team              *teamRun
+	teamOpen          bool
+	teamScroll        int
 	pausedID          string
 	pausedLog         []EventLine
 	animationPending  bool
@@ -120,13 +123,58 @@ func (w Workspace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return next.(Workspace).scheduleAnimation(cmd)
 }
 func (w Workspace) scheduleAnimation(cmd tea.Cmd) (tea.Model, tea.Cmd) {
-	if !w.animationPending && len(w.snapshot.Active) > 0 && w.graphOpen() && !w.help && !w.taskEditor.open && !w.steerOpen && w.confirm == "" {
+	if !w.animationPending && len(w.snapshot.Active) > 0 && w.graphOpen() && !w.teamOpen && !w.help && !w.taskEditor.open && !w.steerOpen && w.confirm == "" {
 		w.animationPending = true
 		return w, tea.Batch(cmd, shimmerCmd())
 	}
 	return w, cmd
 }
 func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch v := msg.(type) {
+	case teamAck:
+		if w.team != nil && w.team.sending == v.id {
+			w.team.sending = ""
+			if v.err != nil {
+				w.team.stop(tr("未确认接收，请检查队列 · ", "Unconfirmed. Check queue · ") + one(v.err.Error()))
+			}
+		}
+		return w, nil
+	case snapshotMsg:
+		next, cmd := w.delegate(msg)
+		w = next.(Workspace)
+		if v.err == nil && w.team != nil {
+			phase := w.team.phase
+			send := w.dispatchTeam()
+			if phase != w.team.phase {
+				w.teamScroll = 0
+			}
+			if send != nil {
+				return w, tea.Batch(cmd, send)
+			}
+		}
+		return w, cmd
+	case tea.KeyPressMsg:
+		if w.teamOpen {
+			cmd := w.teamKey(v)
+			return w, cmd
+		}
+		if v.Code == tea.KeyF5 && !w.help && !w.searching && !w.steerOpen && w.confirm == "" && w.patch == "" {
+			if w.team == nil && w.taskEditor.open && !w.taskEditor.edit && strings.TrimSpace(w.taskEditor.prompt) != "" {
+				w.team = newTeam(strings.TrimSpace(w.taskEditor.prompt))
+			}
+			if w.team != nil {
+				w.teamOpen = true
+				w.teamScroll = 0
+			} else if !w.taskEditor.open {
+				w.taskEditor.OpenNew()
+			}
+			return w, nil
+		}
+	case tea.PasteMsg, tea.MouseClickMsg, tea.MouseWheelMsg:
+		if w.teamOpen {
+			return w, nil
+		}
+	}
 	if m, ok := msg.(patchMsg); ok {
 		if m.seq == w.patchSeq {
 			w.patch = m.body

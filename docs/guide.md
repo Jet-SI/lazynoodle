@@ -50,3 +50,17 @@ Press **f** in live logs to freeze the visible log buffer. Press **f** again to 
 Stop the scheduler first. Run `lazynoodle --clean-merged` for a preview. Add `--apply` to remove eligible worktree directories. Local branches are retained. Only recognized task names under .worktrees on main or master with empty queues, no unique commits, and no local or ignored changes qualify. Git may refuse a locked tree. A rebased branch may still have unique commits.
 
 先停止调度器，运行 `lazynoodle --clean-merged` 预览，再加 `--apply` 才移除工作树目录，分支保留。仅处理 main 或 master 下符合命名规则、队列为空、没有独有提交及本地或忽略文件的任务工作树。变基后的分支可能仍有独有提交。
+
+## Team runs · 团队编排
+
+In a supervised project, open **n**, describe the goal and press **F5**. **F2** cycles development, bug fix and read-only release audit. **Enter** sends the goal to the build provider for planning. Read the proposed tasks, dependencies and providers with **j/k**. A second **Enter** authorizes dispatch, including peer reviews. **X** stops further dispatch only. **Esc** returns to the board and **F5** reopens progress.
+
+- The client accepts one to six assignments. Dependencies may reference earlier tasks only. Check scopes for overlap before dispatch. Workers receive the original request and their assignment. Team mode uses default models and the routing table, defaulting to Codex for planning/build, Claude for UI/review and AGY for tests. The single-task form's model, skill and provider overrides do not apply.
+- Independent tasks prefer less busy providers in dispatch order. Noodle enforces concurrency. Pending local commits trigger a different reviewer when the worktree is available. Read the report and diff before manually merging. A completed review means the session ended, not that the change passed. Read-only instructions require runtime enforcement.
+- Keep this board connected. Switching projects or quitting abandons unsent work. Dependencies wait for scheduler completion events and any dispatched review. Errors halt dispatch. With `--retry-once --fallback agy`, an unchanged, inactive, visibly failed worker can be sent once to the fallback provider before review. This can repeat side effects. Team costs use positive amounts reported by archived sessions only.
+
+监督模式下按 **n** 输入需求，按 **F5** 打开团队模式。**F2** 切换开发、修复、只读发版检查。首次按 **Enter** 只请求规划，使用 **j/k** 检查分工、依赖和文件范围，再按 **Enter** 允许派发及交叉审核。**Esc** 返回看板，**F5** 查看进度，**X** 停止后续派发，已提交的任务继续运行。
+
+每次规划 1–6 项，仅可依赖前面的任务。各执行者收到原始需求和自己的分工，使用团队路由和各自默认模型，不沿用单任务表单的模型、技能和执行者设置。默认由 Codex 规划和开发、Claude 负责界面和审查、AGY 测试。独立任务优先派给负载较低的已分配执行者，并发上限由 Noodle 控制。
+
+本地待审提交可定位时，自动派给另一位执行者审查。审查结束不代表通过，请看报告和差异后手动合并。只读约束需由运行环境落实。下游等待调度器完成事件和已派发的审查。请保持看板连接，退出或切换项目后不会续派。异常时停止派发。显式启用 `--retry-once --fallback agy` 后，未进入审核且未被编辑、已停止运行、失败状态仍可见的执行任务可转交一次，注意重复执行风险。费用仅汇总历史会话已上报的正数金额。

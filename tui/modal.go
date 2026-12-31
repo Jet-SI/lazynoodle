@@ -45,6 +45,7 @@ func (w Workspace) helpContent() ([]string, int) {
 			tr("0   聚焦详情", "0   Focus details"),
 			tr("Ctrl+O   轮换已指定的项目", "Ctrl+O   Cycle configured projects"),
 			tr("F2 / F3   切换模板 / 恢复自动分配", "F2 / F3   Templates / restore automatic routing"),
+			tr("F5   新建时规划团队任务 / 查看分工", "F5   Plan a team task / view assignments"),
 			tr("F4   恢复本次连接中的新任务草稿", "F4   Resume a new task draft in this connection"),
 			tr("R / V   复用任务 / 交叉审核草稿", "R / V   Reuse task / draft peer review"),
 			tr("f   跟随最新日志", "f   Follow live log"),

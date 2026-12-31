@@ -40,6 +40,7 @@ LazyNoodle attaches to that process. It does not install agents, initialize a pr
 | Arrows, mouse, wheel | Navigate nodes, select and scroll |
 | Space, z, +, t | Collapse a node, compact, fullscreen, toggle graph history |
 | n, F2 | New task, cycle templates while editing |
+| F5 | Plan a team task from the new-task form or inspect its progress. Enter requests a plan, then Enter approves dispatch. |
 | F3 / F4 | Restore automatic routing in the editor / resume a saved draft from the board |
 | R, V | Reuse a task or draft a peer review of a pending branch |
 | l, f, d | Toggle logs, follow output, inspect a diff |

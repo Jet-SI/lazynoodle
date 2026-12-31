@@ -15,6 +15,7 @@ import (
 )
 
 type record struct {
+	ReportedUSD                                               float64
 	Tree, Decision                                            string
 	ID, Order, Title, Step, Agent, Model, State, Body, Action string
 	Index                                                     int
@@ -25,7 +26,13 @@ type record struct {
 
 // Event indexes are immutable after publication. A refresh can run while
 // the previous snapshot is still being drawn.
+type terminalEvent struct {
+	session  string
+	failed   bool
+	rejected bool
+}
 type eventIndex struct {
+	terminal  map[string]terminalEvent
 	file      os.FileInfo
 	stages    map[string]stageRef
 	decisions map[string]string
@@ -77,6 +84,7 @@ func readIndex(dir string, prev eventIndex) eventIndex {
 	if prev.file != nil && os.SameFile(prev.file, info) && prev.file.ModTime().Equal(info.ModTime()) && prev.file.Size() == info.Size() {
 		return prev
 	}
+	terminal := make(map[string]terminalEvent)
 	out := make(map[string]stageRef)
 	decisions := make(map[string]string)
 	pendingMerge := make(map[string]string)
@@ -89,6 +97,9 @@ func readIndex(dir string, prev eventIndex) eventIndex {
 		}
 		if json.Unmarshal(scan.Bytes(), &v) != nil {
 			continue
+		}
+		if strings.HasPrefix(v.Payload.Order, "ln-") && v.Payload.Index == 0 && (v.Type == "stage.completed" || v.Type == "stage.failed") {
+			terminal[v.Payload.Order] = terminalEvent{v.Payload.Session, v.Type == "stage.failed", v.Payload.Reason == "rejected by user"}
 		}
 		if v.Type == "worktree.merged" && v.Payload.Tree != "" {
 			decisions["tree:"+v.Payload.Tree] = "merged"
@@ -114,7 +125,7 @@ func readIndex(dir string, prev eventIndex) eventIndex {
 	if scan.Err() != nil || err != nil || end.Size() != info.Size() || !end.ModTime().Equal(info.ModTime()) {
 		info = nil
 	}
-	return eventIndex{file: info, stages: out, decisions: decisions}
+	return eventIndex{terminal: terminal, file: info, stages: out, decisions: decisions}
 }
 func past(dir string, id string, old record) record {
 	base := filepath.Join(dir, "sessions", id)
@@ -142,7 +153,7 @@ func past(dir string, id string, old record) record {
 	if state == "" || isActiveStatus(state) {
 		state = "unknown"
 	}
-	r := record{Tree: filepath.Base(sp.Path), ID: id, Order: id, Title: one(sp.Title), Agent: sp.Provider, Model: sp.Model, Step: nonEmpty(sp.Skill, "execute"), Started: sp.Time, Seconds: meta.DurationSeconds, State: state, Body: plain(body), stamp: sig}
+	r := record{ReportedUSD: meta.TotalCostUSD, Tree: filepath.Base(sp.Path), ID: id, Order: id, Title: one(sp.Title), Agent: sp.Provider, Model: sp.Model, Step: nonEmpty(sp.Skill, "execute"), Started: sp.Time, Seconds: meta.DurationSeconds, State: state, Body: plain(body), stamp: sig}
 	if parts := workName.FindStringSubmatch(filepath.Base(sp.Path)); len(parts) > 0 {
 		r.Order = parts[1]
 		r.Index, _ = strconv.Atoi(parts[2])

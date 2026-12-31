@@ -244,6 +244,9 @@ func (w Workspace) screen() string {
 	if width < 34 || w.height < 10 {
 		return tr("请放大终端窗口 · q 退出", "Enlarge the terminal · q Quit")
 	}
+	if w.teamOpen {
+		return w.teamScreen()
+	}
 	if w.steerOpen || w.confirm != "" {
 		return w.dialog()
 	}
@@ -357,6 +360,9 @@ func (w Workspace) screen() string {
 	}
 	if w.SkippedProjects > 0 {
 		help = fmt.Sprintf(tr("跳过 %d 个无法连接的项目  ", "Skipped %d unavailable project(s)  "), w.SkippedProjects) + help
+	}
+	if w.team != nil {
+		help = blue.Render("F5 "+tr("团队", "Team")+" · "+w.team.label()) + "  " + help
 	}
 	if w.statusLine != "" && w.patch == "" {
 		help = one(w.statusLine) + "  " + help
