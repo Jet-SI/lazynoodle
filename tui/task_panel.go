@@ -15,18 +15,18 @@ func (w Workspace) taskScreen() string {
 		h = min(h, w.height-6)
 	}
 	e := w.taskEditor
-	title := "新建任务"
+	title := tr("新建任务", "New task")
 	if e.edit {
-		title = "编辑任务"
+		title = tr("编辑任务", "Edit task")
 	}
 	cursor := successStyle.Render("▏")
-	label := "  任务描述"
+	label := tr("  任务描述", "  Description")
 	prompt := plain(e.prompt)
 	if e.field == fieldPrompt {
-		label = successStyle.Render("▸ 任务描述")
+		label = successStyle.Render(tr("▸ 任务描述", "▸ Description"))
 		prompt += cursor
 		if e.prompt == "" {
-			prompt += muted.Render("输入任务内容，可粘贴多行文本")
+			prompt += muted.Render(tr("输入任务内容，可粘贴多行文本", "Type or paste a task"))
 		}
 	}
 	text := strings.Split(ansi.Hardwrap(prompt, r, false), "\n")
@@ -44,14 +44,14 @@ func (w Workspace) taskScreen() string {
 	}
 	lines = append(lines, muted.Render(" "+strings.Repeat("─", r)))
 	values := []string{taskTypes[e.taskType], models[e.model], providers[e.provider], one(e.skill)}
-	for i, name := range []string{"任务类型", "模型", "Agent", "技能"} {
+	for i, name := range []string{tr("任务类型", "Type"), tr("模型", "Model"), "Agent", tr("技能", "Skill")} {
 		active := i+1 == e.field
 		value := values[i]
 		if i == 3 {
 			if active {
 				value = ansi.TruncateLeft(value, max(0, ansi.StringWidth(value)-(r-16)), "") + cursor
 			} else if value == "" {
-				value = "可选"
+				value = tr("可选", "Optional")
 			}
 		} else if active {
 			value = "‹ " + value + " ›"
@@ -63,16 +63,16 @@ func (w Workspace) taskScreen() string {
 		lines = append(lines, row)
 	}
 	if len(lines)+2 <= h {
-		hint := "Tab 切换字段 · ← → 切换选项"
+		hint := tr("Tab 切换字段 · ← → 切换选项", "Tab next field · ← → select")
 		if e.field == fieldPrompt && strings.TrimSpace(e.prompt) == "" {
-			hint = "填写任务描述后按 Enter 提交"
+			hint = tr("填写任务描述后按 Enter 提交", "Describe task, Enter to send")
 		}
 		lines = append(lines, "", muted.Render(" "+hint))
 	}
 	box := panelFrame("─ "+title+" ", "", lines, width, h+2, true)
-	hint := "Tab 切换字段  ← → 选择  Enter 提交  Esc 取消"
+	hint := tr("Tab 切换字段  ← → 选择  Enter 提交  Esc 取消", "Tab next  ← → select  Enter submit  Esc cancel")
 	if w.width < 50 {
-		hint = "Tab 切换  Enter 提交  Esc 取消"
+		hint = tr("Tab 切换  Enter 提交  Esc 取消", "Tab next  Enter send  Esc cancel")
 	}
 	return w.overlay(box, width, hint)
 }

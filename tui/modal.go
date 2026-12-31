@@ -40,24 +40,62 @@ func (w Workspace) helpContent() ([]string, int) {
 		title string
 		rows  []string
 	}{
-		{"面板", []string{"1–5   项目、任务、工作流、审核、历史", "0   聚焦详情", "Tab / Shift+Tab   切换面板", "[ ]   切换标签", "/   搜索当前列表，Esc 清除"}},
-		{"工作流拓扑", []string{"3   打开工作流拓扑", "↑ / ↓   父节点或首个子节点", "← / →   同层切换节点", "z / t   紧凑布局或显示历史", "滚轮   平移画布，点击选中节点", "Enter / Esc   阅读报告或返回拓扑"}},
-		{"浏览", []string{"j/k  ↑↓   选择或滚动", "g/G  PgUp/PgDn   首尾或翻页", "Enter / →   阅读详情", "l   切换报告与日志", "+   放大或还原详情", "Esc   返回列表"}},
-		{"任务", []string{"n   新建任务", "p   暂停或恢复调度", "反引号   向 Agent 发送指令", "e / 退格两次   编辑或移除工作流中的工单"}},
-		{"审核与工作树", []string{"w   查看遗留工作树，再按显示全部", "d   查看 Git 差异，q 返回", "m / x / c   合并、拒绝、要求返工", "Enter / Esc   确认或取消", "q   退出看板，后台继续运行"}},
+		{tr("面板", "Panels"), []string{
+			tr("1–5   项目、任务、工作流、审核、历史", "1–5   Projects, tasks, workflows, reviews, history"),
+			tr("0   聚焦详情", "0   Focus details"),
+			tr("Tab / Shift+Tab   切换面板", "Tab / Shift+Tab   Switch panels"),
+			tr("[ ]   切换标签", "[ ]   Switch tabs"),
+			tr("/   搜索当前列表，Esc 清除", "/   Search list, Esc to clear"),
+		}},
+		{tr("工作流拓扑", "Workflow graph"), []string{
+			tr("3   打开工作流拓扑", "3   Open graph"),
+			tr("↑ / ↓   父节点或首个子节点", "↑ / ↓   Parent or first child"),
+			tr("← / →   同层切换节点", "← / →   Move between siblings"),
+			tr("z / t   紧凑布局或显示历史", "z / t   Compact layout / show history"),
+			tr("滚轮   平移画布，点击选中节点", "Wheel   Pan, click to select a node"),
+			tr("Enter / Esc   阅读报告或返回拓扑", "Enter / Esc   Read report / back to graph"),
+		}},
+		{tr("浏览", "Navigation"), []string{
+			tr("j/k  ↑↓   选择或滚动", "j/k  ↑↓   Select or scroll"),
+			tr("g/G  PgUp/PgDn   首尾或翻页", "g/G  PgUp/PgDn   Top / bottom or page up / down"),
+			tr("Enter / →   阅读详情", "Enter / →   View details"),
+			tr("l   切换报告与日志", "l   Report / log"),
+			tr("+   放大或还原详情", "+   Zoom or restore details"),
+			tr("Esc   返回列表", "Esc   Back to list"),
+		}},
+		{tr("任务", "Tasks"), []string{
+			tr("n   新建任务", "n   New task"),
+			tr("p   暂停或恢复调度", "p   Pause or resume scheduling"),
+			tr("反引号   向 Agent 发送指令", "Backtick   Send instructions to agent"),
+			tr("e / 退格两次   编辑或移除工作流中的工单", "e / Backspace ×2   Edit or remove a workflow item"),
+		}},
+		{tr("审核与工作树", "Review & worktrees"), []string{
+			tr("w   查看遗留工作树，再按显示全部", "w   Show leftover worktrees, press again for all"),
+			tr("d   查看 Git 差异，q 返回", "d   View Git diff, q to return"),
+			tr("m / x / c   合并、拒绝、要求返工", "m / x / c   Merge, reject, request changes"),
+			tr("Enter / Esc   确认或取消", "Enter / Esc   Confirm / cancel"),
+			tr("q   退出看板，后台继续运行", "q   Quit board, keep running in background"),
+		}},
 	} {
 		if len(lines) > 0 {
 			lines = append(lines, "")
 		}
 		lines = append(lines, " "+titleStyle.Render(section.title))
 		for _, row := range section.rows {
-			k, v, _ := strings.Cut(shortcutHints(row), "   ")
+			k, v, _ := strings.Cut(row, "   ")
+			k = strings.TrimSuffix(shortcutHints(k+" "), " ")
 			pad := min(18, width/2)
 			if ansi.StringWidth(k) > pad-1 {
 				lines = append(lines, " "+blue.Render(k))
 				k = ""
 			}
-			for _, line := range strings.Split(ansi.Hardwrap(v, width-pad, false), "\n") {
+			var wrapped string
+			if english {
+				wrapped = ansi.Wrap(v, width-pad, "")
+			} else {
+				wrapped = ansi.Hardwrap(v, width-pad, false)
+			}
+			for _, line := range strings.Split(wrapped, "\n") {
 				lines = append(lines, " "+blue.Render(fill(k, pad))+line)
 				k = ""
 			}
@@ -70,6 +108,6 @@ func (w Workspace) helpScreen() string {
 	width := w.modalWidth()
 	start := min(w.helpScroll, len(lines)-n)
 	counter := fmt.Sprintf(" %d–%d / %d ", start+1, start+n, len(lines))
-	box := panelFrame("─ 快捷键 ", counter, lines[start:start+n], width, n+2, true)
-	return w.overlay(box, width, "j/k 滚动  PgUp/PgDn 翻页  Esc 关闭")
+	box := panelFrame(tr("─ 快捷键 ", "─ Shortcuts "), counter, lines[start:start+n], width, n+2, true)
+	return w.overlay(box, width, tr("j/k 滚动  PgUp/PgDn 翻页  Esc 关闭", "j/k scroll  PgUp/PgDn  Esc close"))
 }
