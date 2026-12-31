@@ -18,7 +18,35 @@ func (w Workspace) currentTeam() *teamRun {
 		return nil
 	}
 	if t.Phase >= finished {
-		if len(w.snapshot.Active)+len(w.snapshot.PendingReviews)+len(w.snapshot.Orders) > 0 {
+		if len(w.snapshot.Active)+len(w.snapshot.ActiveOrderIDs) > 0 {
+			return nil
+		}
+		// A superseded worktree can remain in both the review and order lists.
+		if len(w.snapshot.PendingReviews) > 0 {
+			old := make(map[string]bool)
+			for _, id := range t.Superseded {
+				old[id] = true
+			}
+			for _, step := range t.Steps {
+				for _, round := range step.Rounds {
+					old[round.Work.ID] = true
+				}
+			}
+			pending := make(map[string]bool)
+			for _, r := range w.snapshot.PendingReviews {
+				if r.OrderID == "" || !old[r.OrderID] {
+					return nil
+				}
+				pending[r.OrderID] = true
+			}
+			for _, o := range w.snapshot.Orders {
+				if !pending[o.ID] {
+					return nil
+				}
+			}
+			return t
+		}
+		if len(w.snapshot.Orders) > 0 {
 			return nil
 		}
 		if h := w.snapshot.History.Records; len(h) > 0 && !strings.HasPrefix(h[0].Order, t.Plan.ID) {
@@ -94,27 +122,63 @@ func (w Workspace) dependencyRows(t *teamRun) []row {
 		if len(deps) == 0 {
 			deps = []int{0}
 		}
-		for n, old := range step.Rounds {
-			add(old.Work, fmt.Sprintf(tr("%d · 旧稿 %d", "%d · Previous %d"), i+1, n+1), deps)
-			add(old.Review, old.Verdict.label(), []int{len(out) - 1})
-			out[len(out)-1].State = "failed"
+		for n := 0; n <= len(step.Rounds); n++ {
+			work, review, v := step.Work, step.Review, step.Verdict
+			head := nonEmpty(v.Head, step.Head)
+			old := n < len(step.Rounds)
+			if old {
+				r := step.Rounds[n]
+				work, review, v, head = r.Work, r.Review, r.Verdict, r.Verdict.Head
+			}
+			title := one(step.Prompt)
+			if n > 0 {
+				title = fmt.Sprintf(tr("返工 %d · %s", "Revision %d · %s"), n, title)
+			}
+			if old {
+				title = fmt.Sprintf(tr("旧稿 %d · %s", "Previous %d · %s"), n+1, title)
+			}
+			first := len(out)
+			add(work, fmt.Sprintf("%d · %s", i+1, title), deps)
+			if old || review.Sent {
+				label := tr("审查", "Review")
+				if v.Result != "" {
+					label = v.label()
+				}
+				add(review, fmt.Sprintf("%d.%d · %s", i+1, n+1, label), []int{first})
+				if v.Result != "" && v.Result != "pass" {
+					out[len(out)-1].State = "failed"
+				}
+			}
+			attachReviewEvidence(out[first:], head, v.Summary)
 			deps = []int{len(out) - 1}
-		}
-		add(step.Work, fmt.Sprintf("%d · %s", i+1, one(step.Prompt)), deps)
-		if step.Review.Sent {
-			title := fmt.Sprintf(tr("审查 #%d", "Review #%d"), i+1)
-			if step.Verdict.Result != "" {
-				title = step.Verdict.label() + fmt.Sprintf(" #%d", i+1)
-			}
-			add(step.Review, title, []int{len(out) - 1})
-			if step.Verdict.Result != "" && step.Verdict.Result != "pass" {
-				out[len(out)-1].State = "failed"
-			}
 		}
 		ends = append(ends, len(out)-1)
 	}
 	return out
 }
+
+// Both endpoints describe the same commit. Keep the original reports intact.
+func attachReviewEvidence(nodes []row, head, summary string) {
+	var lines []string
+	if head != "" {
+		lines = append(lines, tr("提交 ", "Commit ")+one(head))
+	}
+	if summary != "" {
+		lines = append(lines, tr("审查摘要 ", "Review summary ")+one(summary))
+	}
+	if len(lines) == 0 {
+		return
+	}
+	evidence := strings.Join(lines, "\n")
+	for i := range nodes {
+		action := nodes[i].Action
+		nodes[i].Action = evidence
+		if action != "" {
+			nodes[i].Action += "\n" + plain(action)
+		}
+	}
+}
+
 func (w Workspace) dependencyGraph() bool {
 	return len(w.rows) > 0 && strings.HasPrefix(w.rows[0].key, "dep:")
 }
@@ -125,7 +189,12 @@ func (w Workspace) depPitch(h int) int {
 	return 3
 }
 func (w Workspace) depWindow(h int) (int, int) {
-	size := min(len(w.rows), max(1, h/w.depPitch(h)))
+	// Use the same viewport for rendering and mouse hit testing.
+	space := h
+	if w.rows[w.pos].Action != "" {
+		space -= min(6, h/2)
+	}
+	size := min(len(w.rows), max(1, space/w.depPitch(h)))
 	return min(max(0, w.pos-size/2), len(w.rows)-size), size
 }
 func (w *Workspace) moveDependency(key string) {
@@ -155,6 +224,9 @@ func (w *Workspace) moveDependency(key string) {
 // One vertical lane per source, recycled only after its last child.
 // Corners mark joins, crossings without a junction remain independent.
 func (w Workspace) drawDependencies(width, h int) []string {
+	if width <= 0 || h <= 0 || len(w.rows) == 0 {
+		return nil
+	}
 	pitch := w.depPitch(h)
 	start, count := w.depWindow(h)
 	last := make([]int, len(w.rows))
@@ -183,7 +255,7 @@ func (w Workspace) drawDependencies(width, h int) []string {
 	lines := []string{}
 	for i := start; i < start+count; i++ {
 		r := w.rows[i]
-		for k := 0; k < pitch; k++ {
+		for k := 0; k < pitch && len(lines) < h; k++ {
 			cells := []rune(strings.Repeat(" ", rail))
 			for j, end := range last {
 				if j < i && end > i || j < i && end == i && k == 0 {
@@ -239,6 +311,9 @@ func (w Workspace) drawDependencies(width, h int) []string {
 				if r.audit.state() == "clean" && r.Decision == "" {
 					badge = stateBadge(r.State)
 				}
+				if width-rail-ansi.StringWidth(badge) < 16 {
+					badge = ""
+				}
 				title := fill(" "+r.Title, width-rail-ansi.StringWidth(badge)-1)
 				if i == w.pos {
 					title = selectedRow.Render(title)
@@ -266,7 +341,14 @@ func (w Workspace) drawDependencies(width, h int) []string {
 	if h-len(lines) >= 3 {
 		r := w.rows[w.pos]
 		lines = append(lines, muted.Render(strings.Repeat("─", width)))
-		for _, text := range []string{titleStyle.Render(one(r.Title)), plain(nonEmpty(r.Action, r.Body))} {
+		title := titleStyle.Render(one(r.Title))
+		if r.Action != "" && h-len(lines) < 6 {
+			title = ""
+		}
+		for _, text := range []string{ansi.Truncate(title, width, "…"), plain(r.Action), plain(r.Body)} {
+			if text == "" {
+				continue
+			}
 			for _, line := range strings.Split(ansi.Hardwrap(text, width, true), "\n") {
 				if len(lines) >= h {
 					return lines
