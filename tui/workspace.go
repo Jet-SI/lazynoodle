@@ -13,29 +13,32 @@ import (
 )
 
 type Workspace struct {
-	available         map[string]bool
-	ProjectRoots      []string
-	TargetProject     string
-	picker            projectPicker
-	expanded          map[string]bool
-	lastTeam          *teamRun
-	dismissed         string
-	lastStart         time.Time
-	team              *teamRun
-	teamOpen          bool
-	teamScroll        int
-	pausedID          string
-	pausedLog         []EventLine
-	animationPending  bool
-	SkippedProjects   int
-	leftovers         bool
-	graph             graphState
-	tabs              [5]int
-	query             [5]string
-	searching         bool
-	beforeSearch      string
-	patch, patchTitle string
-	patchSeq          int
+	attemptedTakeovers map[string]bool
+	monitor            *monitor
+	editor             *assignmentEditor
+	available          map[string]bool
+	ProjectRoots       []string
+	TargetProject      string
+	picker             projectPicker
+	expanded           map[string]bool
+	lastTeam           *teamRun
+	dismissed          string
+	lastStart          time.Time
+	team               *teamRun
+	teamOpen           bool
+	teamScroll         int
+	pausedID           string
+	pausedLog          []EventLine
+	animationPending   bool
+	SkippedProjects    int
+	leftovers          bool
+	graph              graphState
+	tabs               [5]int
+	query              [5]string
+	searching          bool
+	beforeSearch       string
+	patch, patchTitle  string
+	patchSeq           int
 
 	Model
 	page                    int
@@ -177,6 +180,14 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return w, cmd
 	case tea.KeyPressMsg:
+		if w.monitor != nil {
+			cmd := w.monitorKey(v.String())
+			return w, cmd
+		}
+		if v.Code == tea.KeyF8 && !w.picker.open && !w.taskEditor.open && !w.teamOpen && !w.help && !w.searching && !w.steerOpen && w.confirm == "" && w.patch == "" {
+			w.monitor = &monitor{}
+			return w, nil
+		}
 		if w.picker.open {
 			cmd := w.projectKey(v.String())
 			return w, cmd
@@ -212,7 +223,7 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return w, nil
 		}
 	case tea.PasteMsg, tea.MouseClickMsg, tea.MouseWheelMsg:
-		if w.picker.open || w.teamOpen {
+		if w.monitor != nil || w.picker.open || w.teamOpen {
 			return w, nil
 		}
 	}

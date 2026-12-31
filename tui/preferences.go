@@ -41,11 +41,12 @@ func LoadPreferences() error {
 		dir = filepath.Join(home, ".config")
 	}
 	var c struct {
-		Language string
-		Routing  map[string]string
-		Width    int `toml:"sidebar_percent"`
-		Theme    map[string]string
-		Keys     map[string]string
+		Workflows map[string]string
+		Language  string
+		Routing   map[string]string
+		Width     int `toml:"sidebar_percent"`
+		Theme     map[string]string
+		Keys      map[string]string
 	}
 	meta, err := toml.DecodeFile(filepath.Join(dir, "lazynoodle", "tui.toml"), &c)
 	if os.IsNotExist(err) {
@@ -65,6 +66,11 @@ func LoadPreferences() error {
 			return fmt.Errorf("invalid route %s = %s", k, v)
 		}
 	}
+	custom, err := configuredWorkflows(c.Workflows)
+	if err != nil {
+		return err
+	}
+	customWorkflows = custom
 	PreferredLanguage = c.Language
 	routes = c.Routing
 	keys := map[string]string{}

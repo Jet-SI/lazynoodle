@@ -14,8 +14,15 @@ func (t *teamRun) label() string {
 }
 func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 	t := w.team
+	if w.editing() {
+		w.editAssignment(k.String())
+		return nil
+	}
+	w.editor = nil
 	from := t.Phase
 	switch k.String() {
+	case "e":
+		w.startEditing()
 	case "f4":
 		if t.Phase == proposed || t.Phase == preview {
 			t.cycleBudget()
@@ -36,10 +43,7 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 	case "f2":
 		if t.Phase == proposed {
-			t.Template = (t.Template + 1) % 3
-			if t.Template == 2 {
-				t.Rework = false
-			}
+			t.cycleWorkflow()
 		}
 	case "j", "down":
 		w.teamScroll = min(w.teamScroll+1, w.teamMaxScroll())
@@ -153,6 +157,9 @@ func (w Workspace) teamLines() []string {
 			add(tr("F3 启用自动返工 · 默认关闭", "F3 Enable auto revisions · off by default"))
 		}
 	}
+	if t.Template == builtinCount {
+		add(plain(t.Custom.Guide))
+	}
 	add(plain(t.Goal))
 	fallback := t.Backup
 	if t.Phase == proposed && RetryOnce {
@@ -240,6 +247,9 @@ func (w Workspace) teamMaxScroll() int {
 	return max(0, len(w.teamLines())-max(1, w.height-5))
 }
 func (w Workspace) teamScreen() string {
+	if w.editing() {
+		return w.assignmentScreen()
+	}
 	t := w.team
 	width := min(96, w.width-2)
 	lines := w.teamLines()
@@ -252,7 +262,7 @@ func (w Workspace) teamScreen() string {
 		footer = tr("Enter 请求规划  F4 费用  F2 模板  Esc 返回", "Enter Request plan  F4 Budget  F2 Template  Esc Back")
 	}
 	if t.Phase == preview {
-		footer = tr("Enter 确认  F7 采用全部建议  F4 费用  j/k 滚动  X 放弃  Esc 返回", "Enter Dispatch  F7 Apply all  F4 Budget  j/k Scroll  X Discard  Esc Back")
+		footer = tr("e 编辑  Enter 确认  F7 采用全部建议  F4 费用  j/k 滚动  X 放弃  Esc 返回", "e Edit  Enter Dispatch  F7 Apply all  F4 Budget  j/k Scroll  X Discard  Esc Back")
 	}
 	if t.Phase >= finished {
 		footer = tr("Esc 关闭  j/k 滚动", "Esc Close  j/k Scroll")

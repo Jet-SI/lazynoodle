@@ -1,0 +1,237 @@
+package tui
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"lazynoodle/loop"
+)
+
+type incident struct{ id, session, agent, title, reason, prompt string }
+type monitor struct {
+	pos, offset int
+	confirm     *incident
+	target      string
+}
+
+var singleOrder = regexp.MustCompile(`^execute-[0-9]+$`)
+
+// Only consider an original single-task failure recorded by this scheduler.
+// A quiet session is never sufficient evidence to start another worker.
+func failedOrder(s Snapshot, id string) (incident, bool) {
+	if s.Mode != "supervised" || (s.LoopState != "running" && s.LoopState != "idle") || !singleOrder.MatchString(id) {
+		return incident{}, false
+	}
+	retry := id + "-retry"
+	if slices.Contains(s.ActiveOrderIDs, id) || slices.Contains(s.ActiveOrderIDs, retry) {
+		return incident{}, false
+	}
+	for _, r := range s.PendingReviews {
+		if r.OrderID == id || r.OrderID == retry {
+			return incident{}, false
+		}
+	}
+	e := s.History.events.terminal[id]
+	if !e.failed || e.rejected || e.session == "" {
+		return incident{}, false
+	}
+	if _, ok := s.History.events.terminal[retry]; ok {
+		return incident{}, false
+	}
+	for _, v := range s.Active {
+		if v.ID == e.session || strings.HasPrefix(v.ID, id+"-") {
+			return incident{}, false
+		}
+	}
+	for _, r := range s.History.Records {
+		if r.Order == retry {
+			return incident{}, false
+		}
+	}
+	var found incident
+	for _, o := range s.Orders {
+		if o.ID == retry {
+			return incident{}, false
+		}
+		if o.ID != id {
+			continue
+		}
+		if o.Status != "failed" || len(o.Stages) != 1 || found.id != "" {
+			return incident{}, false
+		}
+		a := o.Stages[0]
+		if a.Status != "failed" || a.TaskKey != "execute" || a.Skill != "" || a.SessionID != "" && a.SessionID != e.session || a.Provider == "" || one(a.Prompt) == "" || plain(a.Prompt) != a.Prompt {
+			return incident{}, false
+		}
+		found = incident{id: id, session: e.session, agent: a.Provider, title: one(o.Title), reason: tr("失败", "Failed"), prompt: a.Prompt}
+	}
+	return found, found.id != ""
+}
+
+func (w Workspace) incidents() []incident {
+	var out []incident
+	now := time.Now()
+	if w.now != nil {
+		now = w.now()
+	}
+	for _, s := range w.snapshot.Active {
+		if warning := stallReason(s, now); warning != "" {
+			out = append(out, incident{id: s.ID, agent: s.Provider, title: one(nonEmpty(s.Title, s.CurrentAction)), reason: warning})
+		}
+	}
+	if !RetryOnce && w.err == nil {
+		for _, o := range w.snapshot.Orders {
+			if o.Status != "failed" || w.attemptedTakeovers[o.ID] {
+				continue
+			}
+			if r, ok := failedOrder(w.snapshot, o.ID); ok {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
+}
+func (w Workspace) replacements(r incident) []string {
+	var choices []string
+	for _, p := range providers {
+		if p != r.agent && w.available[p] && w.issue(p, true) == "" {
+			choices = append(choices, p)
+		}
+	}
+	return choices
+}
+
+func (w *Workspace) monitorKey(key string) tea.Cmd {
+	m := w.monitor
+	if m.confirm != nil {
+		r := *m.confirm
+		switch key {
+		case "esc", "q", "f8", "ctrl+c":
+			m.confirm = nil
+			m.offset = 0
+		case "j", "down":
+			m.offset++
+		case "k", "up":
+			m.offset = max(0, m.offset-1)
+		case "tab", "right":
+			choices := w.replacements(r)
+			if len(choices) > 0 {
+				m.target = choices[(slices.Index(choices, m.target)+1)%len(choices)]
+			}
+		case "enter":
+			w.monitor = nil
+			if w.client == nil || w.err != nil || RetryOnce || !slices.Contains(w.replacements(r), m.target) {
+				w.statusLine = tr("接管不可用", "Takeover unavailable")
+				return nil
+			}
+			if w.attemptedTakeovers == nil {
+				w.attemptedTakeovers = map[string]bool{}
+			}
+			// Suppress repeat confirmation before the scheduler snapshot catches up.
+			w.attemptedTakeovers[r.id] = true
+			return takeover(w.client, r, m.target)
+		}
+		return nil
+	}
+	rows := w.incidents()
+	m.pos = min(max(0, len(rows)-1), m.pos)
+	switch key {
+	case "esc", "q", "f8", "ctrl+c":
+		w.monitor = nil
+	case "j", "down":
+		if m.pos+1 < len(rows) {
+			m.pos++
+		}
+	case "k", "up":
+		m.pos = max(0, m.pos-1)
+	case "enter":
+		if len(rows) > 0 && rows[m.pos].prompt != "" {
+			r := rows[m.pos]
+			if choices := w.replacements(r); len(choices) > 0 {
+				m.confirm = &r
+				m.target = choices[0]
+			}
+		}
+	}
+	return nil
+}
+
+func takeover(c *Client, r incident, target string) tea.Cmd {
+	return func() tea.Msg {
+		result := controlResultMsg{action: tr("接管", "Takeover")}
+		s, err := c.load("")
+		if err != nil {
+			result.err = err
+			return result
+		}
+		s.History = loadArchive(c.dir, archive{}, s)
+		if s.History.events.file == nil {
+			result.err = fmt.Errorf("%s", tr("无法确认调度记录，请刷新", "Could not verify the event log. Refresh first."))
+			return result
+		}
+		if current, ok := failedOrder(s, r.id); !ok || current != r || target == r.agent || target == "" {
+			result.err = fmt.Errorf("%s", tr("工单已变化或不符合接管条件，请刷新", "Order changed or no longer eligible. Refresh first."))
+			return result
+		}
+		now := time.Now().UTC()
+		cmd := loop.ControlCommand{ID: fmt.Sprintf("tui-%d", now.UnixNano()), At: now, Action: "enqueue", OrderID: r.id + "-retry", TaskKey: "execute", Provider: target, Model: "default", Prompt: r.prompt}
+		result.err = c.post(cmd)
+		return result
+	}
+}
+
+func (w Workspace) monitorScreen() string {
+	m := w.monitor
+	width := min(w.width-2, 94)
+	inner := width - 2
+	var lines []string
+	add := func(s string) { lines = append(lines, strings.Split(ansi.Hardwrap(s, inner, true), "\n")...) }
+	title := tr(" F8 监控与接管 ", " F8 Monitor ")
+	hint := tr("j/k 选择  Enter 查看接管  Esc 返回", "j/k Select  Enter Inspect  Esc Back")
+	h := min(w.height-5, 18)
+	if m.confirm != nil {
+		r := m.confirm
+		title = tr(" 接管确认 ", " Confirm takeover ") + one(r.agent) + " → " + m.target + " "
+		add(warnStyle.Render(tr("向另一执行者发送原始任务，默认模型。可能重复修改或计费，先检查旧工作树。", "Resends the original prompt using the default model. Check prior work for duplicate effects and charges.")))
+		add(r.id)
+		add(r.prompt)
+		start := min(m.offset, max(0, len(lines)-h))
+		lines = lines[start:min(len(lines), start+h)]
+		hint = tr("Tab 换执行者  Enter 派发  j/k 滚动  Esc 返回", "Tab Provider  Enter Send  j/k Scroll  Esc Back")
+	} else {
+		rows := w.incidents()
+		if len(rows) == 0 {
+			add(tr("暂无活跃度告警或可接管的失败任务。", "No activity warnings or eligible failures."))
+		}
+		if RetryOnce {
+			add(tr("已开启自动重试，手动接管关闭。", "Automatic retry enabled. Manual takeover disabled."))
+		}
+		pos := min(m.pos, len(rows)-1)
+		visible := max(1, h-len(lines)-3)
+		start := max(0, min(pos-visible/2, len(rows)-visible))
+		for i := start; i < min(len(rows), start+visible); i++ {
+			r := rows[i]
+			line := fill(" "+one(r.agent)+" · "+r.reason+" · "+r.title, inner)
+			if i == pos {
+				line = selectedRow.Render(line)
+			}
+			lines = append(lines, line)
+		}
+		if pos >= 0 {
+			r := rows[pos]
+			lines = append(lines, muted.Render(fill(one(r.id), inner)))
+			if r.prompt == "" {
+				add(tr("仍在运行。先查看日志，不会中断或重派。", "Still active. Inspect logs. No stop or takeover."))
+			} else if len(w.replacements(r)) == 0 {
+				add(tr("暂无可用的替代执行者", "No alternative provider available"))
+			}
+		}
+	}
+	w.monitor = nil
+	return w.overlay(panelFrame(title, "", lines, width, min(h, len(lines))+2, true), width, hint)
+}

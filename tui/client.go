@@ -144,6 +144,9 @@ func (c *Client) send(cmd loop.ControlCommand) error {
 	if _, err := c.load(""); err != nil {
 		return err
 	}
+	return c.post(cmd)
+}
+func (c *Client) post(cmd loop.ControlCommand) error {
 	data, err := json.Marshal(cmd)
 	if err != nil {
 		return err

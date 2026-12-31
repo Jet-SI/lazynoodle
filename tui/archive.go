@@ -98,7 +98,7 @@ func readIndex(dir string, prev eventIndex) eventIndex {
 		if json.Unmarshal(scan.Bytes(), &v) != nil {
 			continue
 		}
-		if strings.HasPrefix(v.Payload.Order, "ln-") && v.Payload.Index == 0 && (v.Type == "stage.completed" || v.Type == "stage.failed") {
+		if (strings.HasPrefix(v.Payload.Order, "ln-") || strings.HasPrefix(v.Payload.Order, "execute-")) && v.Payload.Index == 0 && (v.Type == "stage.completed" || v.Type == "stage.failed") {
 			terminal[v.Payload.Order] = terminalEvent{v.Payload.Session, v.Type == "stage.failed", v.Payload.Reason == "rejected by user"}
 		}
 		if v.Type == "worktree.merged" && v.Payload.Tree != "" {

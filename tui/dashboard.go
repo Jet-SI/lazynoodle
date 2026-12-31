@@ -279,6 +279,9 @@ func (w Workspace) screen() string {
 	if width < 34 || w.height < 10 {
 		return tr("请放大终端窗口 · q 退出", "Enlarge the terminal · q Quit")
 	}
+	if w.monitor != nil {
+		return w.monitorScreen()
+	}
 	if w.picker.open {
 		return w.projectScreen()
 	}
@@ -408,6 +411,9 @@ func (w Workspace) screen() string {
 	}
 	if w.team != nil {
 		help = blue.Render("F5 "+tr("团队", "Team")+" · "+w.team.label()) + "  " + help
+	}
+	if n := len(w.incidents()); n > 0 {
+		help = warnStyle.Render(fmt.Sprintf(tr("F8 关注 %d  ", "F8 Alerts %d  "), n)) + help
 	}
 	if w.statusLine != "" && w.patch == "" {
 		help = one(w.statusLine) + "  " + help

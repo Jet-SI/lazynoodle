@@ -94,6 +94,7 @@ type teamStep struct {
 	WasPending   bool
 }
 type teamRun struct {
+	Custom            workflow
 	BudgetUSD         int
 	Superseded        []string
 	Strict, Rework    bool
@@ -113,12 +114,6 @@ func newTeam(goal string) *teamRun {
 		` Return ONLY {"tasks":[{"role":"build","prompt":"...","files":["src/app.go"],"after":[]},{"role":"test","prompt":"...","files":[],"after":[1]}]}. Use 1-6 self-contained tasks. Roles: build, ui, test. Declare files as exact repository-relative write paths or directory paths without trailing slash. No globs. [] means read-only. after contains earlier 1-based indices. Parallel tasks MUST own disjoint files. Serialize overlaps and tests that need earlier changes. No review tasks (handled separately), no merge, no push. Request:
 ` + goal
 	return &teamRun{Strict: true, Goal: goal, Plan: job{ID: id, Agent: teamAgent("build"), Prompt: prompt}}
-}
-func (t *teamRun) templateName() string {
-	return []string{tr("开发", "Develop"), tr("修复", "Fix"), tr("发版检查", "Release audit")}[t.Template]
-}
-func (t *teamRun) planPrompt() string {
-	return t.Plan.Prompt + []string{"", "\nPlan a bug fix with reproduction and regression checks.", "\nRead-only release audit only. Split checks by risk. No modifications, releases or uploads."}[t.Template]
 }
 func (t *teamRun) stop(reason string) { t.Phase = halted; t.Problem = reason }
 func (t *teamRun) acceptPlan(body string) {

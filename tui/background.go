@@ -59,7 +59,7 @@ func (s runStore) load() (*teamRun, error) {
 	if err = json.Unmarshal(b, &t); err != nil {
 		return nil, err
 	}
-	if t.Plan.ID == "" || t.Phase < planning || t.Phase > halted || t.Template < 0 || t.Template > 2 || len(t.Steps) > 6 {
+	if t.Plan.ID == "" || t.Phase < planning || t.Phase > halted || t.Template < 0 || t.Template > builtinCount || len(t.Steps) > 6 {
 		return nil, errors.New("invalid team state")
 	}
 	for i, x := range t.Steps {

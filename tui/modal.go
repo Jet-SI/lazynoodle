@@ -49,6 +49,8 @@ func (w Workspace) helpContent() ([]string, int) {
 			tr("F3   团队规划前切换自动返工", "F3   Toggle revisions before team planning"),
 			tr("F4   团队派发前设置费用阈值", "F4   Reported spend threshold in team mode"),
 			tr("F7   采用执行者建议，Enter 再派发", "F7   Apply suggestions before Enter"),
+			tr("F8   监控与接管失败任务", "F8   Monitor and take over failures"),
+			tr("e    团队预览中编辑分工", "e    Edit assignments in team preview"),
 			tr("F4   恢复本次连接中的新任务草稿", "F4   Resume a new task draft in this connection"),
 			tr("R / V   复用任务 / 交叉审核草稿", "R / V   Reuse task / draft peer review"),
 			tr("f   跟随最新日志", "f   Follow live log"),
