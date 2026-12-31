@@ -12,6 +12,7 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
+var PreferredLanguage string
 var sidebarPercent = 35
 var bindings = map[string]string{}
 var defaults = map[string]string{"new": "n", "logs": "l", "search": "/", "diff": "d", "previous": "[", "next": "]", "help": "?"}
@@ -40,10 +41,11 @@ func LoadPreferences() error {
 		dir = filepath.Join(home, ".config")
 	}
 	var c struct {
-		Routing map[string]string
-		Width   int `toml:"sidebar_percent"`
-		Theme   map[string]string
-		Keys    map[string]string
+		Language string
+		Routing  map[string]string
+		Width    int `toml:"sidebar_percent"`
+		Theme    map[string]string
+		Keys     map[string]string
 	}
 	meta, err := toml.DecodeFile(filepath.Join(dir, "lazynoodle", "tui.toml"), &c)
 	if os.IsNotExist(err) {
@@ -63,6 +65,7 @@ func LoadPreferences() error {
 			return fmt.Errorf("invalid route %s = %s", k, v)
 		}
 	}
+	PreferredLanguage = c.Language
 	routes = c.Routing
 	keys := map[string]string{}
 	for name, k := range c.Keys {

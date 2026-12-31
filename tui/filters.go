@@ -9,7 +9,7 @@ import (
 
 func views(p int) []string {
 	return [5][]string{
-		{tr("任务", "Tasks"), tr("运行中", "Running"), tr("排队", "Queued")},
+		{tr("当前任务", "Tasks"), tr("运行中", "Running"), tr("排队", "Queued")},
 		{tr("工作流", "Workflow"), tr("Agent", "Agents"), tr("工作树", "Worktrees")},
 		{tr("待审核", "Pending"), tr("已合并", "Merged"), tr("已拒绝", "Rejected")},
 		{tr("历史", "History"), tr("成功", "Succeeded"), tr("失败", "Failed")},
@@ -23,14 +23,23 @@ func (w Workspace) items(p int) []row {
 	var items []row
 	switch {
 	case p == 1 && tab == 1:
+		busy := map[string]bool{}
 		for _, v := range s.Active {
+			busy[v.Provider] = true
 			title := one(nonEmpty(v.Title, nonEmpty(v.DisplayName, v.ID)))
 			r := entry(record{ID: v.ID, Tree: v.WorktreeName, Title: one(v.Provider) + " · " + title, Agent: v.Provider, Model: v.Model, State: v.Status, Seconds: v.DurationSeconds, Step: v.TaskKey, Action: one(v.CurrentAction)})
 			items = append(items, r)
 		}
+		for _, name := range providers {
+			if !busy[name] {
+				x := entry(record{Title: name, Agent: name, State: "idle", Body: tr("没有运行中的会话", "No active sessions")})
+				x.key = "provider:" + name
+				items = append(items, x)
+			}
+		}
 	case p == 1 && tab == 2:
 		for _, t := range s.Trees {
-			if w.leftovers && t.audit.Owner != "" {
+			if w.leftovers && (t.audit.Owner != "" || t.audit.Equivalent) {
 				continue
 			}
 			x := entry(record{Title: t.Name, State: "tree", Body: fmt.Sprintf(tr("分支   %s\n提交   %.10s\n目录   %s\n\nd 查看提交、未提交变更和未跟踪文件", "Branch      %s\nCommit      %.10s\nDirectory   %s\n\nd View commits, uncommitted changes and untracked files"), one(t.Branch), t.Head, one(t.Path))})
@@ -99,6 +108,9 @@ func (w Workspace) items(p int) []row {
 		if q == "" || strings.Contains(strings.ToLower(strings.Join([]string{x.Title, x.Agent, x.ID, x.Order, x.State, x.Tree, x.Step}, " ")), q) {
 			filtered = append(filtered, x)
 		}
+	}
+	if p == 3 && q == "" && tab == 0 {
+		return w.historyGroups(filtered)
 	}
 	if p == 1 && tab == 0 && q == "" && len(w.graph.folded) > 0 {
 		hidden := map[string]bool{}
@@ -211,7 +223,7 @@ func (w Workspace) empty(p int) string {
 		return tr("暂无"+label+"记录", messages[p][w.tabs[p]-1])
 	}
 	return [5]string{
-		tr("暂无任务 · n 新建", "No tasks · n New"),
+		tr("空闲 · n 新建  F5 团队", "Idle · n New  F5 Team"),
 		tr("暂无工单", "No orders"),
 		tr("暂无待审核任务", "No tasks awaiting review"),
 		tr("暂无历史记录", "No history"),

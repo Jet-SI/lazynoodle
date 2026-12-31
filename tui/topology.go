@@ -7,9 +7,9 @@ import (
 )
 
 type graphState struct {
-	folded            map[string]bool
-	compact, liveOnly bool
-	dx, dy            int
+	folded               map[string]bool
+	compact, withHistory bool
+	dx, dy               int
 }
 type vertex struct {
 	parent, depth, x, y int
@@ -41,8 +41,8 @@ func (w Workspace) network(width, height int) network {
 		index[r.key] = i
 	}
 	compact := w.graph.compact || height < 19
-	gap := 3
-	minW, maxW := 16, 27
+	gap := 2
+	minW, maxW := 16, 48
 	if compact {
 		g.cardH = 4
 		minW, maxW = 12, 18
@@ -76,7 +76,7 @@ func (w Workspace) network(width, height int) network {
 	}
 	selected := g.nodes[w.pos]
 	g.ox = (width - g.span) / 2
-	g.oy = min(3, (height-g.high)/2)
+	g.oy = 0
 	if g.span > width {
 		g.ox = -min(g.span-width, max(0, selected.x+g.cardW/2-width/2+w.graph.dx))
 	}
@@ -86,6 +86,10 @@ func (w Workspace) network(width, height int) network {
 	return g
 }
 func (w *Workspace) graphMove(key string) {
+	if w.dependencyGraph() {
+		w.moveDependency(key)
+		return
+	}
 	_, width, height := w.cols()
 	g := w.network(width, height)
 	if len(g.nodes) == 0 {
@@ -119,6 +123,16 @@ func (w *Workspace) graphMove(key string) {
 	w.choose(pos)
 }
 func (w *Workspace) graphPoint(x, y, delta int) {
+	if w.dependencyGraph() {
+		_, _, h := w.cols()
+		start, n := w.depWindow(h)
+		if delta != 0 {
+			w.choose(w.pos + delta)
+		} else if y >= 0 && y < n*w.depPitch(h) {
+			w.choose(start + y/w.depPitch(h))
+		}
+		return
+	}
 	_, width, height := w.cols()
 	g := w.network(width, height)
 	if len(g.nodes) == 0 {
@@ -190,6 +204,9 @@ func (w Workspace) graphCard(i int, g network) []string {
 	return card
 }
 func (w Workspace) drawGraph(width, height int) []string {
+	if w.dependencyGraph() {
+		return w.drawDependencies(width, height)
+	}
 	if len(w.rows) == 0 {
 		return []string{tr("正在连接调度器…", "Connecting to scheduler…")}
 	}
@@ -312,7 +329,13 @@ func (w Workspace) drawGraph(width, height int) []string {
 		canvas[start+1] = []string{titleStyle.Render(fill(info, width))}
 		body := nonEmpty(r.Action, r.Body)
 		if r.ID == "root" {
-			body = tr("方向键选择节点 · Enter 阅读报告 · t 切换历史", "Arrows Select node · Enter Read report · t Toggle history")
+			if len(w.rows) > 1 && len(w.snapshot.Orders) == 0 && !w.graph.withHistory {
+				last := w.rows[len(w.rows)-1]
+				body = last.Body
+				canvas[start+1] = []string{titleStyle.Render(fill(w.rows[1].Title, width))}
+			} else {
+				body = tr("方向键选择节点 · Enter 阅读报告 · t 切换历史", "Arrows Select node · Enter Read report · t Toggle history")
+			}
 		}
 		text := strings.Split(ansi.Hardwrap(plain(body), width, false), "\n")
 		for j := 0; j < min(len(text), height-start-3, 6); j++ {
@@ -337,6 +360,9 @@ func (w *Workspace) graphKey(key string) bool {
 	case "up", "down", "left", "right":
 		w.graphMove(key)
 	case "space", " ":
+		if w.dependencyGraph() {
+			return true
+		}
 		if len(w.rows) > 0 {
 			k := w.rows[w.pos].key
 			if w.graph.folded == nil {
@@ -346,7 +372,7 @@ func (w *Workspace) graphKey(key string) bool {
 			w.rebuild()
 		}
 	case "t":
-		w.graph.liveOnly = !w.graph.liveOnly
+		w.graph.withHistory = !w.graph.withHistory
 		w.rebuild()
 	case "z":
 		w.graph.compact = !w.graph.compact

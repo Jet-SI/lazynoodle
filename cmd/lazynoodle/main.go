@@ -41,6 +41,7 @@ func main() {
 }
 func run() error {
 	lang := flag.String("lang", os.Getenv("LAZYNOODLE_LANG"), "UI language / 界面语言 (auto, en, zh)")
+	worker := flag.String("team-worker", "", "Internal team worker ID")
 	var projects []string
 	flag.Func("project-dir", "Noodle root, repeat for Ctrl+O / 可重复指定项目", func(v string) error { d, e := filepath.Abs(v); projects = append(projects, d); return e })
 	cleanup := flag.Bool("clean-merged", false, "Preview clean merged worktrees / 预览可清理工作树")
@@ -83,6 +84,20 @@ func run() error {
 	tui.MultipleProjects = len(projects) > 1
 	if err = tui.LoadPreferences(); err != nil {
 		return err
+	}
+	if *lang == "" && tui.PreferredLanguage != "" {
+		en, err = language(tui.PreferredLanguage)
+		if err != nil {
+			return err
+		}
+		tui.SetEnglish(en)
+	}
+	if *worker != "" {
+		var cfg struct{ Server struct{ Port int } }
+		if _, err = toml.DecodeFile(filepath.Join(projects[0], ".noodle.toml"), &cfg); err != nil {
+			return err
+		}
+		return tui.RunTeamWorker(filepath.Join(projects[0], ".noodle"), *worker, cfg.Server.Port)
 	}
 	drafts := tui.Drafts{}
 	return cycleProjects(projects, func(root string, skipped int) (bool, error) { return attach(root, en, skipped, drafts) })
@@ -139,6 +154,7 @@ func attach(root string, en bool, skipped int, drafts tui.Drafts) (bool, error) 
 	}
 	tui.Configure(cfg.Routing.Defaults.Provider, cfg.Routing.Defaults.Model)
 	board := tui.NewWorkspace(tui.Options{RuntimeDir: dir, Client: client})
+	board.ShowWorkflow()
 	board.SkippedProjects = skipped
 	board.LoadDraft(drafts)
 	result, err := tea.NewProgram(board).Run()

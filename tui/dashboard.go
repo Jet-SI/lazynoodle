@@ -24,14 +24,32 @@ func (w Workspace) allItems(p int) []row {
 	if p == 4 {
 		return []row{entry(record{ID: "root", Title: w.project(), State: s.LoopState, Body: fmt.Sprintf(tr("## 调度器\n%d 运行中 · %d 工单 · %d 待审核\n\n项目目录\n%s\n\n%s\n按 w 查看遗留候选，按 n 新建任务，p 暂停或恢复调度。", "## Scheduler\nRunning: %d · Orders: %d · Pending review: %d\n\nProject directory\n%s\n\n%s\nw View potential leftovers · n New task · p Pause/resume scheduling"), len(s.Active), len(s.Orders), len(s.PendingReviews), one(filepath.Dir(w.runtimeDir)), s.auditLabel())})}
 	}
-	if p == 0 && len(s.Active)+len(s.Orders)+len(s.PendingReviews) > 0 {
+	if p == 0 {
 		s.History.Records = nil
+		live := rowsFor(s, p)
+		out := live[:0]
+		for _, r := range live {
+			if r.review < 0 && r.State != "completed" && r.State != "cancelled" {
+				out = append(out, r)
+			}
+		}
+		return out
 	}
-	if p == 0 && len(s.History.Records) > 1 {
-		s.History.Records = s.History.Records[:1]
-	}
-	if p == 1 && w.graph.liveOnly {
-		s.History.Records = nil
+	if p == 1 && !w.graph.withHistory && w.query[1] == "" {
+		if t := w.currentTeam(); t != nil {
+			return w.dependencyRows(t)
+		}
+		if len(s.Active)+len(s.Orders)+len(s.PendingReviews) > 0 {
+			s.History.Records = nil
+		} else if len(s.History.Records) > 0 {
+			var group []record
+			for _, r := range s.History.Records {
+				if r.Order == s.History.Records[0].Order {
+					group = append(group, r)
+				}
+			}
+			s.History.Records = group
+		}
 	}
 	return rowsFor(s, p)
 }
@@ -78,7 +96,11 @@ func (w Workspace) panes() []part {
 	parts := []part{}
 	for _, p := range ids {
 		list := w.rows
-		if p != w.page {
+		if p == 1 && w.tabs[1] == 0 && w.query[1] == "" && !w.searching {
+			agents := w
+			agents.tabs[1] = 1
+			list = agents.items(1)
+		} else if p != w.page {
 			list = w.items(p)
 		}
 		parts = append(parts, part{page: p, h: 3, list: list, pos: min(w.cursors[p], max(0, len(list)-1))})
@@ -167,6 +189,10 @@ func (w *Workspace) point(m tea.Mouse, delta int) {
 		if m.Y < a.y || m.Y >= a.y+a.h {
 			continue
 		}
+		if a.page == 1 && w.tabs[1] == 0 && m.Y > a.y && w.query[1] == "" && !w.searching {
+			w.tabs[1] = 1
+			w.switchTo(1)
+		}
 		if w.page != a.page || w.focus {
 			w.switchTo(a.page)
 		}
@@ -198,6 +224,12 @@ func (w Workspace) sidebar(width int) []string {
 		active := w.page == p
 		var content []string
 		title := w.panelTitle(p, width, w.panelViews(a))
+		agentList := p == 1 && w.tabs[1] == 0 && w.query[1] == "" && !w.searching
+		if agentList {
+			title = tr("[3] Agent · 工作流", "[3] Agents · Workflow")
+			a.pos = 0
+			a.start = 0
+		}
 		if p == 1 && w.leftovers {
 			title = tr("[3] 遗留工作树 · w 返回", "[3] Leftover worktrees · w Back")
 		}
@@ -215,10 +247,13 @@ func (w Workspace) sidebar(width int) []string {
 			content = []string{muted.Render(" " + w.empty(p))}
 		} else {
 			counter = fmt.Sprintf(" %d/%d ", a.pos+1, len(a.list))
+			if agentList {
+				counter = fmt.Sprintf(" %d ", len(a.list))
+			}
 			for i := a.start; i < min(len(a.list), a.start+a.h-2); i++ {
 				item := a.list[i]
 				label := item.prefix + one(item.Title)
-				if p == 1 && w.tabs[p] == 0 && item.Step != "" && item.prefix != "" && !strings.HasPrefix(item.key, "past:") {
+				if p == 1 && w.tabs[p] == 0 && !strings.HasPrefix(item.key, "dep:") && item.Step != "" && item.prefix != "" && !strings.HasPrefix(item.key, "past:") {
 					label = item.prefix + one(item.Step) + " · " + one(item.Agent)
 				}
 				if p == 3 && !item.Started.IsZero() {
@@ -226,7 +261,7 @@ func (w Workspace) sidebar(width int) []string {
 				}
 				badge := item.badge()
 				text := fill(" "+label, width-5-ansi.StringWidth(badge))
-				if active && i == a.pos {
+				if active && i == a.pos && !agentList {
 					text = selectedRow.Render(text)
 				}
 				content = append(content, text+" "+badge)
@@ -290,7 +325,11 @@ func (w Workspace) screen() string {
 		counter := ""
 		if w.graphOpen() {
 			title = tr("─[0] 工作流拓扑 ", "─[0] Workflow graph ")
-			if w.graph.liveOnly {
+			if w.dependencyGraph() {
+				title += tr("· 任务依赖 ", "· Dependencies ")
+			} else if !w.graph.withHistory && len(w.snapshot.Orders)+len(w.snapshot.Active)+len(w.snapshot.PendingReviews) == 0 {
+				title += tr("· 最近一次 ", "· Latest ")
+			} else if !w.graph.withHistory {
 				title += tr("· 当前 ", "· Current ")
 			} else {
 				title += tr("· 含历史 ", "· With history ")

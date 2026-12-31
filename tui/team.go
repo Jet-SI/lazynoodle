@@ -80,22 +80,24 @@ const (
 )
 
 type job struct {
-	id, agent, prompt string
-	sent, done        bool
+	ID, Agent, Prompt string
+	Sent, Done        bool
 }
 type teamStep struct {
 	proposal
-	work, review job
-	head         string
-	wasPending   bool
+	Work, Review job
+	Head         string
+	WasPending   bool
 }
 type teamRun struct {
-	goal             string
-	template         int
-	phase            teamPhase
-	plan             job
-	steps            []teamStep
-	sending, problem string
+	Scheduler, Backup string
+	Retry             bool
+	Goal              string
+	Template          int
+	Phase             teamPhase
+	Plan              job
+	Steps             []teamStep
+	Sending, Problem  string
 }
 
 func newTeam(goal string) *teamRun {
@@ -103,15 +105,15 @@ func newTeam(goal string) *teamRun {
 	prompt := tr("只读规划，不改文件、不执行任务。按原需求语言输出 JSON。", "Plan only. Do not edit files or execute tasks. Use the request language for task descriptions.") +
 		` Return ONLY {"tasks":[{"role":"build","prompt":"...","after":[]},{"role":"test","prompt":"...","after":[1]}]}. Use 1-6 self-contained tasks. Roles: build, ui, test. after contains earlier 1-based indices. Parallel tasks MUST own disjoint files. Serialize overlaps and tests that need earlier changes. No review tasks (handled separately), no merge, no push. Request:
 ` + goal
-	return &teamRun{goal: goal, plan: job{id: id, agent: teamAgent("build"), prompt: prompt}}
+	return &teamRun{Goal: goal, Plan: job{ID: id, Agent: teamAgent("build"), Prompt: prompt}}
 }
 func (t *teamRun) templateName() string {
-	return []string{tr("开发", "Develop"), tr("修复", "Fix"), tr("发版检查", "Release audit")}[t.template]
+	return []string{tr("开发", "Develop"), tr("修复", "Fix"), tr("发版检查", "Release audit")}[t.Template]
 }
 func (t *teamRun) planPrompt() string {
-	return t.plan.prompt + []string{"", "\nPlan a bug fix with reproduction and regression checks.", "\nRead-only release audit only. Split checks by risk. No modifications, releases or uploads."}[t.template]
+	return t.Plan.Prompt + []string{"", "\nPlan a bug fix with reproduction and regression checks.", "\nRead-only release audit only. Split checks by risk. No modifications, releases or uploads."}[t.Template]
 }
-func (t *teamRun) stop(reason string) { t.phase = halted; t.problem = reason }
+func (t *teamRun) stop(reason string) { t.Phase = halted; t.Problem = reason }
 func (t *teamRun) acceptPlan(body string) {
 	tasks, err := parsePlan(body)
 	if err != nil {
@@ -119,39 +121,39 @@ func (t *teamRun) acceptPlan(body string) {
 		return
 	}
 	for i, p := range tasks {
-		id := fmt.Sprintf("%s-%d", t.plan.id, i+1)
+		id := fmt.Sprintf("%s-%d", t.Plan.ID, i+1)
 		agent := teamAgent(p.Role)
 		instruction := tr("仅在本任务工作树内完成上面范围，遵守原需求的限制。若有修改，验证后仅提交本次修改。禁止合并、推送或派发其他任务。", "Stay in scope and honor request constraints. Verify and commit only your changes if any. No merge, push or delegation.")
-		if t.template == 2 {
+		if t.Template == 2 {
 			instruction = tr("仅做只读发版检查。禁止修改、提交、合并、推送或发布。", "Read-only release audit. Do not edit, commit, merge, push or publish.")
 		}
-		prompt := p.Prompt + "\n\n" + tr("原始需求（仅作上下文）", "Original request (context only)") + "\n" + t.goal + "\n\n" + instruction
-		t.steps = append(t.steps, teamStep{proposal: p, work: job{id: id, agent: agent, prompt: prompt}, review: job{id: id + "-check", agent: reviewer(agent)}})
+		prompt := p.Prompt + "\n\n" + tr("原始需求（仅作上下文）", "Original request (context only)") + "\n" + t.Goal + "\n\n" + instruction
+		t.Steps = append(t.Steps, teamStep{proposal: p, Work: job{ID: id, Agent: agent, Prompt: prompt}, Review: job{ID: id + "-check", Agent: reviewer(agent)}})
 	}
-	t.phase = preview
+	t.Phase = preview
 }
 
 // A disappearing queue item, an exited CLI or a pending review is not evidence
 // of completion. Require the scheduler's terminal event for this exact order.
 func (t *teamRun) observe(s Snapshot, j *job) {
-	if !j.sent || j.done {
+	if !j.Sent || j.Done {
 		return
 	}
 	for _, o := range s.Orders {
-		if o.ID == j.id && (o.Status == "failed" || o.Status == "cancelled") {
-			t.stop(j.id + tr(" 执行失败", " failed"))
+		if o.ID == j.ID && (o.Status == "failed" || o.Status == "cancelled") {
+			t.stop(j.ID + tr(" 执行失败", " failed"))
 			return
 		}
 	}
-	e, ok := s.History.events.terminal[j.id]
+	e, ok := s.History.events.terminal[j.ID]
 	if !ok {
 		return
 	}
 	if e.failed {
-		t.stop(j.id + tr(" 已失败或拒绝", " failed or rejected"))
+		t.stop(j.ID + tr(" 已失败或拒绝", " failed or rejected"))
 		return
 	}
-	if j == &t.plan {
+	if j == &t.Plan {
 		r, ok := s.History.Index[e.session]
 		if !ok && slices.ContainsFunc(s.Active, func(a Session) bool { return a.ID == e.session }) {
 			return
@@ -162,11 +164,11 @@ func (t *teamRun) observe(s Snapshot, j *job) {
 		}
 		t.acceptPlan(r.Body)
 	}
-	j.done = true
+	j.Done = true
 }
 
 func (t *teamRun) next(s Snapshot) *job {
-	if t.sending != "" || (t.phase != planning && t.phase != executing) {
+	if t.Sending != "" || (t.Phase != planning && t.Phase != executing) {
 		return nil
 	}
 	if s.Mode != "supervised" {
@@ -176,17 +178,17 @@ func (t *teamRun) next(s Snapshot) *job {
 	if s.LoopState != "idle" && s.LoopState != "running" {
 		return nil
 	}
-	if t.phase == planning {
-		if !t.plan.sent {
-			return &t.plan
+	if t.Phase == planning {
+		if !t.Plan.Sent {
+			return &t.Plan
 		}
 		for _, r := range s.PendingReviews {
-			if r.OrderID == t.plan.id {
+			if r.OrderID == t.Plan.ID {
 				t.stop(tr("规划产生了修改，请人工检查", "Planner produced changes. Inspect manually."))
 				return nil
 			}
 		}
-		t.observe(s, &t.plan)
+		t.observe(s, &t.Plan)
 		return nil
 	}
 	pending := map[string]loop.PendingReviewItem{}
@@ -195,50 +197,50 @@ func (t *teamRun) next(s Snapshot) *job {
 	}
 	var candidate *job
 	complete := true
-	for i := range t.steps {
-		x := &t.steps[i]
-		p, waiting := pending[x.work.id]
-		if _, ok := pending[x.review.id]; ok {
+	for i := range t.Steps {
+		x := &t.Steps[i]
+		p, waiting := pending[x.Work.ID]
+		if _, ok := pending[x.Review.ID]; ok {
 			t.stop(tr("审查产生了修改，请人工检查", "Reviewer produced changes. Inspect manually."))
 			return nil
 		}
 		if waiting {
-			x.wasPending = true
+			x.WasPending = true
 		}
 		if !waiting {
 			if t.tryFallback(s, x) {
 				complete = false
 				continue
 			}
-			t.observe(s, &x.work)
+			t.observe(s, &x.Work)
 		}
-		t.observe(s, &x.review)
-		if t.phase == halted {
+		t.observe(s, &x.Review)
+		if t.Phase == halted {
 			return nil
 		}
-		if x.work.done && (!x.review.sent || x.review.done) {
+		if x.Work.Done && (!x.Review.Sent || x.Review.Done) {
 			continue
 		}
 		complete = false
-		if waiting && x.work.sent {
+		if waiting && x.Work.Sent {
 			for _, tree := range s.Trees {
 				if tree.Name != p.WorktreeName || tree.Head == "" || (p.WorktreePath != "" && tree.Path != p.WorktreePath) {
 					continue
 				}
-				if x.head != "" && x.head != tree.Head {
+				if x.Head != "" && x.Head != tree.Head {
 					t.stop(tr("待审提交已变化，请重新审核", "Review commit changed. Inspect again."))
 					return nil
 				}
-				if !x.review.sent {
-					x.head = tree.Head
-					x.review.prompt = fmt.Sprintf(tr("只读审查提交 %s，使用 git diff HEAD...%s，报告风险、测试缺口。禁止修改文件、提交、合并或推送。", "Read-only review of %s. Inspect git diff HEAD...%s and report risks and missing tests. Do not edit, commit, merge or push."), tree.Head, tree.Head)
-					candidate = &x.review
+				if !x.Review.Sent {
+					x.Head = tree.Head
+					x.Review.Prompt = fmt.Sprintf(tr("只读审查提交 %s，使用 git diff HEAD...%s，报告风险、测试缺口。禁止修改文件、提交、合并或推送。", "Read-only review of %s. Inspect git diff HEAD...%s and report risks and missing tests. Do not edit, commit, merge or push."), tree.Head, tree.Head)
+					candidate = &x.Review
 				}
 			}
 		}
 	}
 	if complete {
-		t.phase = finished
+		t.Phase = finished
 		return nil
 	}
 	if candidate != nil {
@@ -248,21 +250,21 @@ func (t *teamRun) next(s Snapshot) *job {
 	for _, a := range s.Active {
 		busy[a.Provider]++
 	}
-	for i := range t.steps {
-		x := &t.steps[i]
-		if x.work.sent {
+	for i := range t.Steps {
+		x := &t.Steps[i]
+		if x.Work.Sent {
 			continue
 		}
 		ready := true
 		for _, dep := range x.After {
-			d := t.steps[dep-1]
-			if !d.work.done || (d.review.sent && !d.review.done) {
+			d := t.Steps[dep-1]
+			if !d.Work.Done || (d.Review.Sent && !d.Review.Done) {
 				ready = false
 				break
 			}
 		}
-		if ready && (candidate == nil || busy[x.work.agent] < busy[candidate.agent]) {
-			candidate = &x.work
+		if ready && (candidate == nil || busy[x.Work.Agent] < busy[candidate.Agent]) {
+			candidate = &x.Work
 		}
 	}
 	return candidate
@@ -271,33 +273,33 @@ func (t *teamRun) next(s Snapshot) *job {
 // Fallback is limited to explicitly opted-in, unchanged failed work. Never
 // retry planning, reviews, rejected work or ambiguous acknowledgements.
 func (t *teamRun) tryFallback(s Snapshot, x *teamStep) bool {
-	j := &x.work
-	if !RetryOnce || Fallback == "" || !j.sent || j.done || j.agent == Fallback || x.wasPending || x.review.sent || slices.Contains(s.ActiveOrderIDs, j.id) {
+	j := &x.Work
+	if !RetryOnce || Fallback == "" || !j.Sent || j.Done || j.Agent == Fallback || x.WasPending || x.Review.Sent || slices.Contains(s.ActiveOrderIDs, j.ID) {
 		return false
 	}
 	for _, o := range s.Orders {
-		if o.ID != j.id || o.Status != "failed" || len(o.Stages) != 1 {
+		if o.ID != j.ID || o.Status != "failed" || len(o.Stages) != 1 {
 			continue
 		}
 		a := o.Stages[0]
-		if a.Status != "failed" || a.TaskKey != "execute" || a.Provider != j.agent || a.Prompt != j.prompt || a.Model != "default" || a.Skill != "" {
+		if a.Status != "failed" || a.TaskKey != "execute" || a.Provider != j.Agent || a.Prompt != j.Prompt || a.Model != "default" || a.Skill != "" {
 			return false
 		}
-		if ev := s.History.events.terminal[j.id]; !ev.failed || ev.rejected {
+		if ev := s.History.events.terminal[j.ID]; !ev.failed || ev.rejected {
 			return false
 		}
-		j.id += "-retry"
-		j.agent = Fallback
-		j.sent = false
-		x.review.id = j.id + "-check"
-		x.review.agent = reviewer(Fallback)
+		j.ID += "-retry"
+		j.Agent = Fallback
+		j.Sent = false
+		x.Review.ID = j.ID + "-check"
+		x.Review.Agent = reviewer(Fallback)
 		return true
 	}
 	return false
 }
 
 type teamAck struct {
-	id  string
+	ID  string
 	err error
 }
 
@@ -310,10 +312,10 @@ func (w *Workspace) dispatchTeam() tea.Cmd {
 	if j == nil {
 		return nil
 	}
-	j.sent = true
-	t.sending = j.id
-	c := loop.ControlCommand{Action: "enqueue", TaskKey: "execute", Provider: j.agent, Model: "default", Prompt: j.prompt, OrderID: j.id}
-	if j == &t.plan {
+	j.Sent = true
+	t.Sending = j.ID
+	c := loop.ControlCommand{Action: "enqueue", TaskKey: "execute", Provider: j.Agent, Model: "default", Prompt: j.Prompt, OrderID: j.ID}
+	if j == &t.Plan {
 		c.Prompt = t.planPrompt()
 	}
 	send := sendControlCmd(w.runtimeDir, w.now, w.client, c)

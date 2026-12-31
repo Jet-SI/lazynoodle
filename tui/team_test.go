@@ -42,37 +42,37 @@ func supervisedBoard() Snapshot {
 func TestTeamDispatchAndReview(t *testing.T) {
 	s := supervisedBoard()
 	a := newTeam("demo")
-	a.phase = planning
-	if a.next(s) != &a.plan {
+	a.Phase = planning
+	if a.next(s) != &a.Plan {
 		t.Fatal("planner not selected")
 	}
-	a.plan.sent = true
-	s.History.events.terminal[a.plan.id] = terminalEvent{session: "planner"}
+	a.Plan.Sent = true
+	s.History.events.terminal[a.Plan.ID] = terminalEvent{session: "planner"}
 	s.History.Index = map[string]record{"planner": {Body: examplePlan}}
-	if a.next(s) != nil || a.phase != preview || a.next(s) != nil {
+	if a.next(s) != nil || a.Phase != preview || a.next(s) != nil {
 		t.Fatal("must wait for confirmation")
 	}
-	a.phase = executing
-	one, two, three := &a.steps[0], &a.steps[1], &a.steps[2]
-	s.Active = []Session{{Provider: one.work.agent}}
-	if a.next(s) != &two.work {
+	a.Phase = executing
+	one, two, three := &a.Steps[0], &a.Steps[1], &a.Steps[2]
+	s.Active = []Session{{Provider: one.Work.Agent}}
+	if a.next(s) != &two.Work {
 		t.Fatal("prefer independent work on idle provider")
 	}
-	two.work.sent = true
-	if a.next(s) != &one.work {
+	two.Work.Sent = true
+	if a.next(s) != &one.Work {
 		t.Fatal("parallel work")
 	}
-	one.work.sent = true
+	one.Work.Sent = true
 	if a.next(s) != nil {
 		t.Fatal("started blocked task")
 	}
-	s.PendingReviews = []loop.PendingReviewItem{{OrderID: one.work.id, WorktreeName: "branch"}}
+	s.PendingReviews = []loop.PendingReviewItem{{OrderID: one.Work.ID, WorktreeName: "branch"}}
 	s.Trees = []gitTree{{Name: "branch", Head: "abc"}}
-	if a.next(s) != &one.review || one.review.agent == one.work.agent || !strings.Contains(one.review.prompt, "abc") {
+	if a.next(s) != &one.Review || one.Review.Agent == one.Work.Agent || !strings.Contains(one.Review.Prompt, "abc") {
 		t.Fatal("peer review")
 	}
-	one.review.sent = true
-	s.History.events.terminal[two.work.id] = terminalEvent{}
+	one.Review.Sent = true
+	s.History.events.terminal[two.Work.ID] = terminalEvent{}
 	if a.next(s) != nil {
 		t.Fatal("duplicated review or bypassed approval")
 	}
@@ -80,17 +80,17 @@ func TestTeamDispatchAndReview(t *testing.T) {
 	if a.next(s) != nil {
 		t.Fatal("disappearance isn't completion")
 	}
-	s.History.events.terminal[one.work.id] = terminalEvent{}
+	s.History.events.terminal[one.Work.ID] = terminalEvent{}
 	if a.next(s) != nil {
 		t.Fatal("review not finished")
 	}
-	s.History.events.terminal[one.review.id] = terminalEvent{}
-	if a.next(s) != &three.work {
+	s.History.events.terminal[one.Review.ID] = terminalEvent{}
+	if a.next(s) != &three.Work {
 		t.Fatal("dependency not released")
 	}
-	three.work.sent = true
-	s.History.events.terminal[three.work.id] = terminalEvent{}
-	if a.next(s) != nil || a.phase != finished {
+	three.Work.Sent = true
+	s.History.events.terminal[three.Work.ID] = terminalEvent{}
+	if a.next(s) != nil || a.Phase != finished {
 		t.Fatal("not done")
 	}
 }
@@ -100,9 +100,9 @@ func TestTeamStops(t *testing.T) {
 		t.Run(reason, func(t *testing.T) {
 			a := newTeam("demo")
 			a.acceptPlan(examplePlan)
-			a.phase = executing
-			x := &a.steps[0]
-			x.work.sent = true
+			a.Phase = executing
+			x := &a.Steps[0]
+			x.Work.Sent = true
 			s := supervisedBoard()
 			switch reason {
 			case "mode":
@@ -110,15 +110,15 @@ func TestTeamStops(t *testing.T) {
 			case "paused":
 				s.LoopState = "paused"
 			case "reject":
-				s.History.events.terminal[x.work.id] = terminalEvent{failed: true, rejected: true}
+				s.History.events.terminal[x.Work.ID] = terminalEvent{failed: true, rejected: true}
 			case "review edit":
-				s.PendingReviews = []loop.PendingReviewItem{{OrderID: x.review.id}}
+				s.PendingReviews = []loop.PendingReviewItem{{OrderID: x.Review.ID}}
 			case "stopped":
 				a.stop("stop")
 			case "failed":
-				s.Orders = []snapshot.Order{{ID: x.work.id, Status: "failed"}}
+				s.Orders = []snapshot.Order{{ID: x.Work.ID, Status: "failed"}}
 			}
-			if a.next(s) != nil || (reason != "paused" && a.phase != halted) {
+			if a.next(s) != nil || (reason != "paused" && a.Phase != halted) {
 				t.Fatal("unsafe dispatch")
 			}
 		})
@@ -132,17 +132,17 @@ func TestTeamFallback(t *testing.T) {
 	s := supervisedBoard()
 	a := newTeam("demo")
 	a.acceptPlan(examplePlan)
-	x := &a.steps[0]
-	x.work.sent = true
-	j := x.work
-	s.Orders = []snapshot.Order{{ID: j.id, Status: "failed", Stages: []snapshot.Stage{{Provider: j.agent, TaskKey: "execute", Model: "default", Prompt: j.prompt, Status: "failed"}}}}
-	s.History.events.terminal[j.id] = terminalEvent{failed: true}
-	x.wasPending = true
+	x := &a.Steps[0]
+	x.Work.Sent = true
+	j := x.Work
+	s.Orders = []snapshot.Order{{ID: j.ID, Status: "failed", Stages: []snapshot.Stage{{Provider: j.Agent, TaskKey: "execute", Model: "default", Prompt: j.Prompt, Status: "failed"}}}}
+	s.History.events.terminal[j.ID] = terminalEvent{failed: true}
+	x.WasPending = true
 	if a.tryFallback(s, x) {
 		t.Fatal("retried after pending review")
 	}
-	x.wasPending = false
-	if !a.tryFallback(s, x) || x.work.agent != "agy" || x.work.sent || a.tryFallback(s, x) {
+	x.WasPending = false
+	if !a.tryFallback(s, x) || x.Work.Agent != "agy" || x.Work.Sent || a.tryFallback(s, x) {
 		t.Fatal("bad fallback")
 	}
 }
@@ -168,15 +168,15 @@ func TestTeamModal(t *testing.T) {
 	key(tea.KeyF5)
 	key(tea.KeyF2)
 	key(tea.KeyF2)
-	if w.team.template != 2 {
+	if w.team.Template != 2 {
 		t.Fatal("template")
 	}
 	if key(tea.KeyEnter) == nil || key(tea.KeyEnter) != nil {
 		t.Fatal("duplicate dispatch")
 	}
-	m, _ := w.Update(teamAck{w.team.plan.id, errors.New("timeout")})
+	m, _ := w.Update(teamAck{w.team.Plan.ID, errors.New("timeout")})
 	w = m.(Workspace)
-	if w.team.phase != halted || w.dispatchTeam() != nil {
+	if w.team.Phase != halted || w.dispatchTeam() != nil {
 		t.Fatal("ambiguous ack replayed")
 	}
 }
@@ -184,8 +184,8 @@ func TestTeamModal(t *testing.T) {
 func TestTeamUsageScope(t *testing.T) {
 	a := newTeam("demo")
 	h := archive{Records: []record{
-		{Order: a.plan.id, Agent: "codex", Seconds: 3, ReportedUSD: 0.12},
-		{Order: a.plan.id + "-1", Agent: "codex", Seconds: 7},
+		{Order: a.Plan.ID, Agent: "codex", Seconds: 3, ReportedUSD: 0.12},
+		{Order: a.Plan.ID + "-1", Agent: "codex", Seconds: 7},
 		{Order: "other", Agent: "agy", Seconds: 50, ReportedUSD: 100},
 	}}
 	lines := a.usage(h)

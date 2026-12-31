@@ -7,6 +7,8 @@ import (
 )
 
 type row struct {
+	group        string
+	deps         []int
 	audit        delivery
 	path, parent string
 	record

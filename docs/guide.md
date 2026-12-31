@@ -7,6 +7,7 @@ Create `~/.config/lazynoodle/tui.toml` or use `$XDG_CONFIG_HOME/lazynoodle/tui.t
 全局配置文件只影响本客户端。按需选用下面的字段，先确认调度器支持对应执行者，且你愿意把任务内容发送给它。
 
 ```toml
+language = "auto" # zh, en or auto
 sidebar_percent = 35
 
 [theme]
@@ -57,10 +58,21 @@ In a supervised project, open **n**, describe the goal and press **F5**. **F2** 
 
 - The client accepts one to six assignments. Dependencies may reference earlier tasks only. Check scopes for overlap before dispatch. Workers receive the original request and their assignment. Team mode uses default models and the routing table, defaulting to Codex for planning/build, Claude for UI/review and AGY for tests. The single-task form's model, skill and provider overrides do not apply.
 - Independent tasks prefer less busy providers in dispatch order. Noodle enforces concurrency. Pending local commits trigger a different reviewer when the worktree is available. Read the report and diff before manually merging. A completed review means the session ended, not that the change passed. Read-only instructions require runtime enforcement.
-- Keep this board connected. Switching projects or quitting abandons unsent work. Dependencies wait for scheduler completion events and any dispatched review. Errors halt dispatch. With `--retry-once --fallback agy`, an unchanged, inactive, visibly failed worker can be sent once to the fallback provider before review. This can repeat side effects. Team costs use positive amounts reported by archived sessions only.
+- A local worker continues when the board closes or changes projects. Planning pauses for approval. Keep the scheduler running. Dependencies wait for scheduler completion events and any dispatched review. Errors halt dispatch. With `--retry-once --fallback agy`, an unchanged, inactive, visibly failed worker can be sent once to the fallback provider before review. This can repeat side effects. Team costs use positive amounts reported by archived sessions only.
 
 监督模式下按 **n** 输入需求，按 **F5** 打开团队模式。**F2** 切换开发、修复、只读发版检查。首次按 **Enter** 只请求规划，使用 **j/k** 检查分工、依赖和文件范围，再按 **Enter** 允许派发及交叉审核。**Esc** 返回看板，**F5** 查看进度，**X** 停止后续派发，已提交的任务继续运行。
 
 每次规划 1–6 项，仅可依赖前面的任务。各执行者收到原始需求和自己的分工，使用团队路由和各自默认模型，不沿用单任务表单的模型、技能和执行者设置。默认由 Codex 规划和开发、Claude 负责界面和审查、AGY 测试。独立任务优先派给负载较低的已分配执行者，并发上限由 Noodle 控制。
 
-本地待审提交可定位时，自动派给另一位执行者审查。审查结束不代表通过，请看报告和差异后手动合并。只读约束需由运行环境落实。下游等待调度器完成事件和已派发的审查。请保持看板连接，退出或切换项目后不会续派。异常时停止派发。显式启用 `--retry-once --fallback agy` 后，未进入审核且未被编辑、已停止运行、失败状态仍可见的执行任务可转交一次，注意重复执行风险。费用仅汇总历史会话已上报的正数金额。
+本地待审提交可定位时，自动派给另一位执行者审查。审查结束不代表通过，请看报告和差异后手动合并。只读约束需由运行环境落实。下游等待调度器完成事件和已派发的审查。关闭看板或切换项目后，本地后台进程继续派发。规划完成后等待人工确认，请保持项目调度器运行。异常时停止派发。显式启用 `--retry-once --fallback agy` 后，未进入审核且未被编辑、已停止运行、失败状态仍可见的执行任务可转交一次，注意重复执行风险。费用仅汇总历史会话已上报的正数金额。
+
+
+## Recovery and graph · 恢复与拓扑
+
+One team per project. The latest team, including prompts, is saved under `~/.local/state/lazynoodle/teams/` with user-only permissions. Reopen the board to recover a stopped worker on the same scheduler. A changed scheduler or unconfirmed send stops the run. Check the queue before resubmitting. **X** stops future dispatch in **F5**. Work already sent continues.
+
+**3** shows approved dependencies, including dispatched reviews. Use up/down to browse, left/right for the first prerequisite or successor. Outside team mode the graph shows scheduler ownership, defaulting to the most recent order when idle. **t** toggles all history. In **5**, use Space to expand groups. **In history** means the same Git tree appeared within the latest 4,096 integration commits. This does not authorize cleanup.
+
+每个项目同时支持一组团队任务。最近一次计划和任务描述仅保存在本机用户私有目录 `~/.local/state/lazynoodle/teams/`。后台进程意外退出后，重开看板可在同一调度器上恢复。若调度器更换或发送未确认，派发会停止，请先查队列。按 **F5** 再按 **X** 停止后续派发，已发出的任务会继续。
+
+**3** 显示已确认的任务依赖和派出的交叉审核。上下选择节点，左右跳到首个前置或后续节点。普通模式显示调度器的任务归属，空闲时默认显示最近一组。按 **t** 切换全部历史，在 **5** 按空格展开分组。“已收录”表示最近 4096 个集成提交中出现过相同完整文件树，不改变清理资格。

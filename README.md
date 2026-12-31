@@ -38,7 +38,7 @@ LazyNoodle attaches to that process. It does not install agents, initialize a pr
 | 1 / 2 / 3 / 4 / 5 | Project and usage / tasks / workflow / reviews / history |
 | Tab, Shift+Tab, [ and ] | Change panel or tab |
 | Arrows, mouse, wheel | Navigate nodes, select and scroll |
-| Space, z, +, t | Collapse a node, compact, fullscreen, toggle graph history |
+| Space, z, +, t | Fold history groups or nodes, compact, fullscreen, toggle graph history |
 | n, F2 | New task, cycle templates while editing |
 | F5 | Plan a team task from the new-task form or inspect its progress. Enter requests a plan, then Enter approves dispatch. |
 | F3 / F4 | Restore automatic routing in the editor / resume a saved draft from the board |
@@ -49,7 +49,9 @@ LazyNoodle attaches to that process. It does not install agents, initialize a pr
 
 ## Workflow
 
-Open multiple running projects with `lazynoodle --project-dir ~/src/a --project-dir ~/src/b` and cycle with Ctrl+O. Graph links show task ownership. Stage groups come from Noodle. Review assignments are editable drafts and need Enter to submit. A peer reviewer needs access to the named local branch. Always check the actual diff before merging.
+Open multiple running projects with `lazynoodle --project-dir ~/src/a --project-dir ~/src/b` and cycle with Ctrl+O. Outside team mode graph links show task ownership. Stage groups come from Noodle. Reviews drafted with V need Enter to submit. A peer reviewer needs access to the named local branch. Always check the actual diff before merging.
+
+Confirmed teams continue in the background after you quit. Press F5 then X to stop further dispatch. The team graph shows dependencies.
 
 [Preferences and operational details](docs/guide.md) cover task routing, retry limits, provider permissions and cleanup. Use supervised mode for human approval. Rejection can discard local edits.
 

@@ -14,6 +14,10 @@ func TestGraphInteraction(t *testing.T) {
 	w.snapshot.Orders = []snapshot.Order{{ID: "a", Title: "测试修复", Status: "active", Stages: []snapshot.Stage{{TaskKey: "execute", Provider: "codex", Status: "active", SessionID: "s1"}, {TaskKey: "review", Provider: "claude", Status: "pending"}}}, {ID: "b", Title: "第二个工单", Stages: []snapshot.Stage{{TaskKey: "test", Provider: "agy"}}}}
 	w.snapshot.History.Records = []record{{ID: "old", Order: "old", Title: "历史任务", Body: "旧报告", Step: "test"}}
 	press12(&w, "3")
+	if len(w.rows) != 6 {
+		t.Fatal("history should be hidden during active work")
+	}
+	press12(&w, "t")
 	key := func(k rune) { v, _ := w.Update(tea.KeyPressMsg{Code: k}); w = v.(Workspace) }
 	if !w.graphOpen() || len(w.rows) != 8 {
 		t.Fatal(w.rows)

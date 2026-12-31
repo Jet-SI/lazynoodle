@@ -8,9 +8,14 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type Workspace struct {
+	expanded          map[string]bool
+	lastTeam          *teamRun
+	dismissed         string
+	lastStart         time.Time
 	team              *teamRun
 	teamOpen          bool
 	teamScroll        int
@@ -41,6 +46,7 @@ type Workspace struct {
 func NewWorkspace(opts Options) Workspace {
 	return Workspace{Model: NewModel(opts), cache: &reportCache{}}
 }
+func (w *Workspace) ShowWorkflow() { w.switchTo(1) }
 func (w *Workspace) choose(i int) {
 	if w.pos != i {
 		w.graph.dx = 0
@@ -132,20 +138,23 @@ func (w Workspace) scheduleAnimation(cmd tea.Cmd) (tea.Model, tea.Cmd) {
 func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
 	case teamAck:
-		if w.team != nil && w.team.sending == v.id {
-			w.team.sending = ""
+		if w.team != nil && w.team.Sending == v.ID {
+			w.team.Sending = ""
 			if v.err != nil {
 				w.team.stop(tr("未确认接收，请检查队列 · ", "Unconfirmed. Check queue · ") + one(v.err.Error()))
 			}
 		}
 		return w, nil
 	case snapshotMsg:
+		if v.err == nil {
+			w.syncTeam()
+		}
 		next, cmd := w.delegate(msg)
 		w = next.(Workspace)
-		if v.err == nil && w.team != nil {
-			phase := w.team.phase
+		if v.err == nil && w.team != nil && w.client == nil {
+			phase := w.team.Phase
 			send := w.dispatchTeam()
-			if phase != w.team.phase {
+			if phase != w.team.Phase {
 				w.teamScroll = 0
 			}
 			if send != nil {
@@ -159,6 +168,10 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return w, cmd
 		}
 		if v.Code == tea.KeyF5 && !w.help && !w.searching && !w.steerOpen && w.confirm == "" && w.patch == "" {
+			if w.team != nil && w.team.Phase >= finished && w.taskEditor.open && !w.taskEditor.edit && strings.TrimSpace(w.taskEditor.prompt) != "" {
+				w.lastTeam = w.team
+				w.team = nil
+			}
 			if w.team == nil && w.taskEditor.open && !w.taskEditor.edit && strings.TrimSpace(w.taskEditor.prompt) != "" {
 				w.team = newTeam(strings.TrimSpace(w.taskEditor.prompt))
 			}
@@ -280,6 +293,15 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if w.logs && (key == "up" || key == "k" || key == "pgup" || key == "g") {
 		w.pauseLog()
+	}
+	if w.page == 3 && !w.focus && len(w.rows) > 0 && (key == "space" || key == " " || key == "enter") && w.rows[w.pos].group != "" {
+		if w.expanded == nil {
+			w.expanded = map[string]bool{}
+		}
+		id := w.rows[w.pos].group
+		w.expanded[id] = !w.expanded[id]
+		w.rebuild()
+		return w, nil
 	}
 	if key == "w" {
 		show := !w.leftovers
@@ -477,6 +499,10 @@ func fill(s string, n int) string {
 }
 func stateBadge(s string) string {
 	switch s {
+	case "group":
+		return muted.Render(tr("组", "Group"))
+	case "waiting":
+		return muted.Render(tr("◷ 等待", "◷ Waiting"))
 	case "tree":
 		return blue.Render("⑂ Git")
 	case "merged":

@@ -15,7 +15,7 @@ import (
 type delivery struct {
 	Base, Problem, Owner      string
 	Ahead, Tracked, Untracked int
-	Conflict                  bool
+	Conflict, Equivalent      bool
 }
 
 func (d delivery) dirty() bool { return d.Tracked+d.Untracked > 0 }
@@ -27,6 +27,8 @@ func (d delivery) state() string {
 		return "dirty"
 	case d.Problem != "":
 		return "unchecked"
+	case d.Equivalent:
+		return "equivalent"
 	case d.Ahead > 0:
 		return "ahead"
 	default:
@@ -43,6 +45,8 @@ func (d delivery) detail() string {
 			lines = nil
 		}
 		lines = append(lines, tr("核验不完整 · ", "Incomplete check · ")+d.Problem)
+	} else if d.Equivalent {
+		lines = append(lines, tr("此提交的完整文件树已在集成分支历史中出现，提交编号不同。", "An identical tree exists in integration history under a different commit."))
 	} else if d.Ahead > 0 {
 		lines = append(lines, fmt.Sprintf(tr("%d 个提交尚未进入 %s 的提交历史", "Commits ahead of %[2]s: %[1]d"), d.Ahead, one(d.Base)))
 	} else {
@@ -188,8 +192,33 @@ func auditTrees(dir string, s *Snapshot) {
 		}(i)
 	}
 	wg.Wait()
+	// Compare full Git tree IDs, never patch similarity. This is display-only:
+	// ancestry and the deletion rules remain unchanged.
+	candidates := map[string][]int{}
+	for i, t := range s.Trees {
+		if t.audit.Owner == "" && t.audit.state() == "ahead" && t.Head != "" {
+			candidates[t.Head] = append(candidates[t.Head], i)
+		}
+	}
+	if len(candidates) > 0 {
+		history, e := readGit(ctx, root, "log", "-4096", "--format=%T", hash, "--")
+		if e == nil {
+			trees := map[string]bool{}
+			for _, id := range strings.Fields(history) {
+				trees[id] = true
+			}
+			for head, indices := range candidates {
+				tree, err := readGit(ctx, root, "rev-parse", "--verify", head+"^{tree}")
+				if err == nil && trees[strings.TrimSpace(tree)] {
+					for _, i := range indices {
+						s.Trees[i].audit.Equivalent = true
+					}
+				}
+			}
+		}
+	}
 	for _, t := range s.Trees {
-		if t.audit.Owner == "" {
+		if t.audit.Owner == "" && !t.audit.Equivalent {
 			s.Leftovers++
 		}
 		if t.audit.Problem != "" {
@@ -216,6 +245,8 @@ func (r row) badge() string {
 			return warnStyle.Render(tr("! 未提交", "! Uncommitted"))
 		case "unchecked":
 			return muted.Render(tr("? 待核", "? Unchecked"))
+		case "equivalent":
+			return muted.Render(tr("≋ 已收录", "≋ In history"))
 		case "ahead":
 			return warnStyle.Render(tr("↑ 未合", "↑ Unmerged"))
 		case "clean":

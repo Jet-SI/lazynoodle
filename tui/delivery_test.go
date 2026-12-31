@@ -97,6 +97,17 @@ func TestDeliveryAgainstIntegrationBranch(t *testing.T) {
 	if err := checkReviewTree(dir, s.Trees[0]); err == nil {
 		t.Fatal("missed new commit")
 	}
+	// Same files under a different commit ID count only for display.
+	git(root, "switch", "-qc", "equivalent")
+	git(root, "cherry-pick", "-n", name)
+	git(root, "commit", "-qm", "different message")
+	put(filepath.Join(dir, "branch"), "equivalent\n")
+	check := scan(Snapshot{})
+	if check.Leftovers != 0 || check.Trees[0].audit.state() != "equivalent" || check.Trees[0].audit.Ahead == 0 {
+		t.Fatal(check.Trees)
+	}
+	put(filepath.Join(dir, "branch"), "main\n")
+	git(root, "switch", "-q", "main")
 	git(root, "switch", "-qc", "other")
 	git(root, "merge", "--ff-only", name)
 	d = scan(Snapshot{}).Trees[0].audit
