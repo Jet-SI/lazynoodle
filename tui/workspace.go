@@ -47,6 +47,7 @@ type Workspace struct {
 	follow                  bool
 	NextProject             bool
 	focus, logs, zoom, help bool
+	quickStart              bool
 	cursors                 [5]int
 	cache                   *reportCache
 }
@@ -271,7 +272,20 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				w.helpScroll = max(0, min(w.maxOffset(), w.helpScroll))
 				return w, nil
 			case tea.KeyPressMsg:
-				switch m.String() {
+				switch shortcut(m.String()) {
+				case "tab", "shift+tab":
+					w.quickStart = !w.quickStart
+					w.helpScroll = 0
+					return w, nil
+				case "f1", "?":
+					openGuide := m.String() == "f1"
+					if w.quickStart == openGuide {
+						w.help = false
+					} else {
+						w.quickStart = openGuide
+						w.helpScroll = 0
+					}
+					return w, nil
 				case "pgup", "pgdown", "g", "G":
 					_, n := w.helpContent()
 					switch m.String() {
@@ -415,7 +429,8 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		return w, nil
-	case "?":
+	case "?", "f1":
+		w.quickStart = key == "f1"
 		w.helpScroll = 0
 		w.help = true
 		return w, nil

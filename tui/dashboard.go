@@ -397,7 +397,10 @@ func (w Workspace) screen() string {
 			help = tr("方向键  Enter 报告  z 紧凑  ? 帮助", "Arrows  Enter Report  z Compact  ? Help")
 		}
 	}
-	if w.height < 16 {
+	if w.graphOpen() && w.freshBoard() {
+		help = tr("F1 入门  n 新建  ? 帮助  q 退出", "F1 Guide  n New  ? Help  q Quit")
+	}
+	if w.height < 16 && !(w.graphOpen() && w.freshBoard()) {
 		help = tr("1–5 面板  ", "1–5 Panels  ") + help
 	}
 	if w.draft != nil && w.patch == "" {

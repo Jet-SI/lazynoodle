@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/BurntSushi/toml"
+
 	"golang.org/x/term"
 	noodle "lazynoodle"
 	"lazynoodle/tui"
@@ -43,7 +43,8 @@ func main() {
 func run() error {
 	doctor := len(os.Args) > 1 && os.Args[1] == "doctor"
 	args := os.Args[1:]
-	if doctor {
+	guide := len(args) > 0 && args[0] == "guide"
+	if doctor || guide {
 		args = args[1:]
 	}
 	lang := flag.String("lang", os.Getenv("LAZYNOODLE_LANG"), "UI language / 界面语言 (auto, en, zh)")
@@ -61,6 +62,10 @@ func run() error {
 	ver := flag.Bool("version", false, "Show version / 查看版本")
 	flag.BoolVar(&tui.RetryOnce, "retry-once", false, "Retry newly submitted failed orders once while attached")
 	flag.StringVar(&tui.Fallback, "fallback", "", "With --retry-once, send a failed prompt to codex, claude or agy")
+	flag.Usage = func() {
+		fmt.Fprintln(flag.CommandLine.Output(), "lazynoodle [guide | doctor] [options]\n  guide   Offline quick start / 离线入门\n  doctor  Read-only diagnostics / 只读诊断")
+		flag.PrintDefaults()
+	}
 	if err := flag.CommandLine.Parse(args); err != nil {
 		return err
 	}
@@ -77,7 +82,14 @@ func run() error {
 	}
 	tui.SetEnglish(en)
 	if flag.NArg() != 0 {
-		return fmt.Errorf("usage: lazynoodle [doctor] [--lang en|zh] [--project-dir DIR]")
+		return fmt.Errorf("usage: lazynoodle [guide | doctor] [--lang en|zh] [--project-dir DIR]")
+	}
+	if guide {
+		if *apply || *cleanup || *worker != "" || tui.RetryOnce || len(projects) != 0 {
+			return fmt.Errorf("usage: lazynoodle guide [--lang en|zh]")
+		}
+		fmt.Println(startGuide(en))
+		return nil
 	}
 	if len(projects) == 0 {
 		d, e := os.Getwd()
@@ -134,7 +146,7 @@ func run() error {
 	}
 	if *worker != "" {
 		var cfg struct{ Server struct{ Port int } }
-		if _, err = toml.DecodeFile(filepath.Join(projects[0], ".noodle.toml"), &cfg); err != nil {
+		if err = readProjectConfig(projects[0], &cfg, en); err != nil {
 			return err
 		}
 		return tui.RunTeamWorker(filepath.Join(projects[0], ".noodle"), *worker, cfg.Server.Port)
@@ -197,7 +209,7 @@ func attach(root string, en bool, skipped int, drafts tui.Drafts, projects []str
 	}
 	cfg.Routing.Defaults.Provider = "codex"
 	cfg.Routing.Defaults.Model = "default"
-	if _, err = toml.DecodeFile(filepath.Join(root, ".noodle.toml"), &cfg); err != nil {
+	if err = readProjectConfig(root, &cfg, en); err != nil {
 		return "", err
 	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
@@ -209,7 +221,7 @@ func attach(root string, en bool, skipped int, drafts tui.Drafts, projects []str
 	dir := filepath.Join(root, ".noodle")
 	client, err := tui.Attach(dir, cfg.Server.Port)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w\n→ lazynoodle doctor", err)
 	}
 	tui.Configure(cfg.Routing.Defaults.Provider, cfg.Routing.Defaults.Model)
 	board := tui.NewWorkspace(tui.Options{RuntimeDir: dir, Client: client})

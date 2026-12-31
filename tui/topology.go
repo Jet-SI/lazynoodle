@@ -329,7 +329,9 @@ func (w Workspace) drawGraph(width, height int) []string {
 		canvas[start+1] = []string{titleStyle.Render(fill(info, width))}
 		body := nonEmpty(r.Action, r.Body)
 		if r.ID == "root" {
-			if len(w.rows) > 1 && len(w.snapshot.Orders) == 0 && !w.graph.withHistory {
+			if w.freshBoard() {
+				body = shortcutHints(tr("n 新建任务 · F1 快速入门\n提交前核对执行者和任务范围。", "n New task · F1 Quick start\nCheck provider and scope before submitting."))
+			} else if len(w.rows) > 1 && len(w.snapshot.Orders) == 0 && !w.graph.withHistory {
 				last := w.rows[len(w.rows)-1]
 				body = last.Body
 				canvas[start+1] = []string{titleStyle.Render(fill(w.rows[1].Title, width))}
@@ -386,4 +388,9 @@ func (w *Workspace) graphKey(key string) bool {
 	w.graph.dx = 0
 	w.graph.dy = 0
 	return true
+}
+
+func (w Workspace) freshBoard() bool {
+	s := w.snapshot
+	return w.err == nil && len(w.rows) == 1 && w.rows[0].ID == "root" && len(s.Active)+len(s.Orders)+len(s.PendingReviews)+len(s.History.Records)+len(s.Recent) == 0
 }

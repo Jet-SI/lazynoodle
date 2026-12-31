@@ -48,12 +48,13 @@ func LoadPreferences() error {
 		Theme     map[string]string
 		Keys      map[string]string
 	}
-	meta, err := toml.DecodeFile(filepath.Join(dir, "lazynoodle", "tui.toml"), &c)
+	path := filepath.Join(dir, "lazynoodle", "tui.toml")
+	meta, err := toml.DecodeFile(path, &c)
 	if os.IsNotExist(err) {
 		return nil
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf(tr("无法读取偏好配置 %q，请检查 TOML 和权限", "Cannot read preferences %q. Check TOML and permissions."), path)
 	}
 	if len(meta.Undecoded()) > 0 {
 		return fmt.Errorf(tr("未知 TUI 配置 %v", "Unknown TUI settings: %v"), meta.Undecoded())

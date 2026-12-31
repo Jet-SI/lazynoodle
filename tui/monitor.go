@@ -121,9 +121,9 @@ func (w *Workspace) monitorKey(key string) tea.Cmd {
 			m.confirm = nil
 			m.offset = 0
 		case "j", "down":
-			m.offset++
+			m.offset = min(m.offset+1, w.confirmLimit())
 		case "k", "up":
-			m.offset = max(0, m.offset-1)
+			m.offset = max(0, min(m.offset, w.confirmLimit())-1)
 		case "tab", "right":
 			choices := w.replacements(r)
 			if len(choices) > 0 {
@@ -195,24 +195,37 @@ func takeover(c *Client, r incident, target string) tea.Cmd {
 	}
 }
 
+func (w Workspace) confirmLines() []string {
+	width, _ := w.issueLayout()
+	r := w.monitor.confirm
+	var lines []string
+	add := func(s string) { lines = append(lines, strings.Split(ansi.Hardwrap(s, width-2, true), "\n")...) }
+	add(warnStyle.Render(tr("向另一执行者发送原始任务，默认模型。可能重复修改或计费，先检查旧工作树。", "Resends the original prompt using the default model. Check prior work for duplicate effects and charges.")))
+	add(r.id)
+	add(r.prompt)
+
+	return lines
+}
+func (w Workspace) confirmLimit() int {
+	_, h := w.issueLayout()
+	return max(0, len(w.confirmLines())-h)
+}
+
 func (w Workspace) monitorScreen() string {
 	m := w.monitor
 	if m.history {
 		return w.issueScreen()
 	}
-	width := min(w.width-2, 94)
+	width, h := w.issueLayout()
 	inner := width - 2
 	var lines []string
 	add := func(s string) { lines = append(lines, strings.Split(ansi.Hardwrap(s, inner, true), "\n")...) }
 	title := tr(" F8 监控与接管 ", " F8 Monitor ")
 	hint := tr("h 历史问题  j/k 选择  Enter 接管  Esc 返回", "h History  j/k Select  Enter Inspect  Esc Back")
-	h := max(1, min(w.height-5, 18))
 	if m.confirm != nil {
 		r := m.confirm
 		title = tr(" 接管确认 ", " Confirm takeover ") + one(r.agent) + " → " + m.target + " "
-		add(warnStyle.Render(tr("向另一执行者发送原始任务，默认模型。可能重复修改或计费，先检查旧工作树。", "Resends the original prompt using the default model. Check prior work for duplicate effects and charges.")))
-		add(r.id)
-		add(r.prompt)
+		lines = w.confirmLines()
 		start := min(m.offset, max(0, len(lines)-h))
 		lines = lines[start:min(len(lines), start+h)]
 		hint = tr("Tab 换执行者  Enter 派发  j/k 滚动  Esc 返回", "Tab Provider  Enter Send  j/k Scroll  Esc Back")

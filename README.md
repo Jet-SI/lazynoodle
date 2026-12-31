@@ -25,6 +25,8 @@ bin/lazynoodle --version
 
 ## Connect
 
+Run `lazynoodle guide --lang en` for an offline walkthrough, even without a project. On the dashboard, **F1** shows the first steps and **Tab** switches to the full shortcut list.
+
 Run `lazynoodle doctor` from the project root for read-only checks of local tools, configuration, scheduler connectivity and session usage. Press `1` for health and coverage. Missing prices stay unknown.
 
 Use a trusted Noodle project with Git, lsof, a root `.noodle.toml` and a running loopback server. In an initialized project, start the scheduler in one terminal with `noodle start`. This may dispatch real work. Open another terminal in the same project and run
@@ -37,6 +39,7 @@ LazyNoodle attaches to that process. It does not install agents, initialize a pr
 
 | Key | Action |
 |---|---|
+| F1 / ? | Quick start / keyboard shortcuts. Tab switches between them. Esc returns to the board. |
 | 1 / 2 / 3 / 4 / 5 | Project and usage / tasks / workflow / reviews / history |
 | Tab, Shift+Tab, [ and ] | Change panel or tab |
 | Arrows, mouse, wheel | Navigate nodes, select and scroll |

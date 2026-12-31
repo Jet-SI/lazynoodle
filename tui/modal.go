@@ -33,14 +33,18 @@ func (w Workspace) overlay(box []string, width int, footer string) string {
 func (w Workspace) modalWidth() int {
 	return min(78, max(32, w.width*2/3))
 }
+
+type helpSection struct {
+	title string
+	rows  []string
+}
+
 func (w Workspace) helpContent() ([]string, int) {
 	width := w.modalWidth() - 4
 	var lines []string
-	for _, section := range []struct {
-		title string
-		rows  []string
-	}{
+	sections := []helpSection{
 		{tr("面板", "Panels"), []string{
+			tr("F1   快速入门", "F1   Quick start"),
 			tr("1–5   项目、任务、工作流、审核、历史", "1–5   Projects, tasks, workflows, reviews, history"),
 			tr("0   聚焦详情", "0   Focus details"),
 			tr("F6 总览  Ctrl+O 轮换项目", "F6 Overview  Ctrl+O Cycle projects"),
@@ -88,7 +92,28 @@ func (w Workspace) helpContent() ([]string, int) {
 			tr("Enter / Esc   确认或取消", "Enter / Esc   Confirm / cancel"),
 			tr("q   退出看板，后台继续运行", "q   Quit board, keep running in background"),
 		}},
-	} {
+	}
+	if w.quickStart {
+		sections = []helpSection{
+			{tr("1  创建任务", "1  Start a task"), []string{
+				tr("n   输入目标、范围和验收条件", "n   Describe the goal, scope and checks"),
+				tr("Enter   核对执行者后提交，可能计费", "Enter   Check provider and send. Charges may apply."),
+				tr("F5   在新任务中规划团队分工", "F5   Plan a team in the task editor"),
+			}},
+			{tr("2  跟踪执行", "2  Track progress"), []string{
+				tr("3   方向键选择工作流节点", "3   Select workflow nodes with arrows"),
+				tr("Enter / l   阅读报告或查看日志", "Enter / l   Read report or log"),
+				tr("F8   查看告警，按 h 查看历史问题", "F8   Inspect alerts, h for past issues"),
+			}},
+			{tr("3  检查交付", "3  Inspect changes"), []string{
+				tr("4   选择待审任务", "4   Select a pending review"),
+				tr("d   查看差异，再按 Esc 返回", "d   Inspect diff, Esc to return"),
+				tr("m   核对提交后确认合并", "m   Verify the commit before confirming"),
+				tr("q   退出看板，调度器继续运行", "q   Leave dashboard. Scheduler stays online."),
+			}},
+		}
+	}
+	for _, section := range sections {
 		if len(lines) > 0 {
 			lines = append(lines, "")
 		}
@@ -120,6 +145,10 @@ func (w Workspace) helpScreen() string {
 	width := w.modalWidth()
 	start := min(w.helpScroll, len(lines)-n)
 	counter := fmt.Sprintf(" %d–%d / %d ", start+1, start+n, len(lines))
-	box := panelFrame(tr("─ 快捷键 ", "─ Shortcuts "), counter, lines[start:start+n], width, n+2, true)
-	return w.overlay(box, width, tr("j/k 滚动  PgUp/PgDn 翻页  Esc 关闭", "j/k scroll  PgUp/PgDn  Esc close"))
+	title := tr("─ 快捷键 ", "─ Shortcuts ")
+	if w.quickStart {
+		title = tr("─ 快速入门 ", "─ Quick start ")
+	}
+	box := panelFrame(title, counter, lines[start:start+n], width, n+2, true)
+	return w.overlay(box, width, tr("Tab 切换  j/k 滚动  Esc 关闭", "Tab Switch  j/k Scroll  Esc Back"))
 }
