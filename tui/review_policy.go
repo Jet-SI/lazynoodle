@@ -135,6 +135,10 @@ func (t *teamRun) assess(s Snapshot, x *teamStep, waiting bool) {
 	if x.Verdict.Result == "pass" {
 		return
 	}
+	if x.Verdict.Result == "changes" && t.budgetReached(s.History) {
+		t.stop(tr("费用已达上限，未派发返工", "Reported limit reached before revision"))
+		return
+	}
 	if x.Verdict.Result != "changes" || !t.Rework || t.Template == 2 || !waiting || len(x.Rounds) >= 2 || len(x.Files) == 0 {
 		t.stop(x.Work.ID + " · " + x.Verdict.label() + " · " + x.Verdict.Summary)
 		return

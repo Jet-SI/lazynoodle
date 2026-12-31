@@ -13,6 +13,7 @@ import (
 )
 
 type Workspace struct {
+	available         map[string]bool
 	ProjectRoots      []string
 	TargetProject     string
 	picker            projectPicker
@@ -48,7 +49,7 @@ type Workspace struct {
 }
 
 func NewWorkspace(opts Options) Workspace {
-	return Workspace{Model: NewModel(opts), cache: &reportCache{}}
+	return Workspace{available: localProviders(), Model: NewModel(opts), cache: &reportCache{}}
 }
 func (w *Workspace) ShowWorkflow() { w.switchTo(1) }
 func (w *Workspace) choose(i int) {
@@ -189,6 +190,10 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if w.teamOpen {
 			cmd := w.teamKey(v)
 			return w, cmd
+		}
+		if v.Code == tea.KeyF7 && w.taskEditor.open && !w.taskEditor.edit {
+			w.applyAdvice()
+			return w, nil
 		}
 		if v.Code == tea.KeyF5 && !w.help && !w.searching && !w.steerOpen && w.confirm == "" && w.patch == "" {
 			if w.team != nil && w.team.Phase >= finished && w.taskEditor.open && !w.taskEditor.edit && strings.TrimSpace(w.taskEditor.prompt) != "" {

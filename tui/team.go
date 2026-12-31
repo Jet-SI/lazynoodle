@@ -94,6 +94,7 @@ type teamStep struct {
 	WasPending   bool
 }
 type teamRun struct {
+	BudgetUSD         int
 	Superseded        []string
 	Strict, Rework    bool
 	Scheduler, Backup string
@@ -349,6 +350,10 @@ func (w *Workspace) dispatchTeam() tea.Cmd {
 	}
 	j := t.next(w.snapshot)
 	if j == nil {
+		return nil
+	}
+	if t.budgetReached(w.snapshot.History) {
+		t.stop(tr("已达费用上限，停止后续派发 · ", "Reported limit reached. Dispatch stopped · ") + t.budgetLine(w.snapshot.History))
 		return nil
 	}
 	if t.Strict {

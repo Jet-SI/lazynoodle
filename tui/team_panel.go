@@ -16,6 +16,20 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 	t := w.team
 	from := t.Phase
 	switch k.String() {
+	case "f4":
+		if t.Phase == proposed || t.Phase == preview {
+			t.cycleBudget()
+			w.teamScroll = 0
+		}
+	case "f7":
+		if t.Phase == preview {
+			w.acceptAdvice()
+		}
+		if t.Phase == proposed {
+			if alt := w.recommend(t.Plan.Agent, false, "").alternative; alt != "" {
+				t.Plan.Agent = alt
+			}
+		}
 	case "f3":
 		if t.Phase == proposed && t.Template != 2 {
 			t.Rework = !t.Rework
@@ -57,6 +71,10 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 			t.Phase = planning
 			w.taskEditor.Close()
 		case preview:
+			if t.budgetReached(w.snapshot.History) {
+				w.teamScroll = 0
+				return nil
+			}
 			t.Phase = executing
 		default:
 			return nil
@@ -111,6 +129,20 @@ func (w Workspace) teamLines() []string {
 	var lines []string
 	add := func(text string) { lines = append(lines, strings.Split(ansi.Hardwrap(text, width-4, true), "\n")...) }
 	add(blue.Render(t.templateName() + " · " + t.Plan.Agent + " · " + t.Plan.ID))
+	if t.Phase == proposed {
+		if a := w.recommend(t.Plan.Agent, false, ""); a.reason != "" {
+			add(warnStyle.Render(a.label()))
+		}
+	}
+	if t.BudgetUSD > 0 || t.Phase == proposed || t.Phase == preview {
+		add(t.budgetLine(w.snapshot.History))
+		if t.Phase == preview && t.budgetReached(w.snapshot.History) {
+			add(warnStyle.Render(tr("已达阈值，Enter 不会派发。F4 调整或 X 放弃。", "Threshold reached. Enter disabled. F4 Adjust or X Discard.")))
+		}
+		if t.BudgetUSD > 0 {
+			add(tr("仅按归档费用停止新派单，未报和在途费用可能超额。", "Stops new dispatch on archived costs. Missing or in-flight costs may exceed limit."))
+		}
+	}
 	if t.Problem != "" {
 		add(t.Problem)
 	}
@@ -153,6 +185,15 @@ func (w Workspace) teamLines() []string {
 			state = tr("已派发", "Sent")
 		}
 		add(blue.Render(fmt.Sprintf("%d · %s / %s · %s · %s", i+1, x.Role, x.Work.Agent, dep, state)))
+		if t.Phase == preview {
+			a, b := w.stepAdvice(x)
+			if a.reason != "" {
+				add(warnStyle.Render(tr("执行 · ", "Work · ") + a.label()))
+			}
+			if b.reason != "" {
+				add(warnStyle.Render(tr("审核 · ", "Review · ") + b.label()))
+			}
+		}
 		add(x.Prompt)
 		if t.Strict {
 			if len(x.Serialized) > 0 {
@@ -208,10 +249,10 @@ func (w Workspace) teamScreen() string {
 	top := " F5 " + tr("团队 · ", "Team · ") + t.label() + " "
 	footer := tr("j/k 滚动  Esc 返回  X 停止后续派发", "j/k Scroll  Esc Back  X Stop dispatch")
 	if t.Phase == proposed {
-		footer = tr("Enter 请求规划  F2 模板  Esc 返回", "Enter Request plan  F2 Template  Esc Back")
+		footer = tr("Enter 请求规划  F4 费用  F2 模板  Esc 返回", "Enter Request plan  F4 Budget  F2 Template  Esc Back")
 	}
 	if t.Phase == preview {
-		footer = tr("Enter 确认分工  j/k 滚动  X 放弃  Esc 返回", "Enter Dispatch  j/k Scroll  X Discard  Esc Back")
+		footer = tr("Enter 确认  F7 采用全部建议  F4 费用  j/k 滚动  X 放弃  Esc 返回", "Enter Dispatch  F7 Apply all  F4 Budget  j/k Scroll  X Discard  Esc Back")
 	}
 	if t.Phase >= finished {
 		footer = tr("Esc 关闭  j/k 滚动", "Esc Close  j/k Scroll")

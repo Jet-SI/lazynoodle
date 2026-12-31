@@ -189,6 +189,11 @@ func (w *Workspace) syncTeam() {
 	if w.team == nil || w.team.Phase != t.Phase {
 		w.teamScroll = 0
 	}
+	// The persisted preview is immutable until a client confirms or cancels.
+	// Keep local budget and provider selections across snapshot refreshes.
+	if w.team != nil && w.team.Phase == preview && t.Phase == preview && w.team.Plan.ID == t.Plan.ID && t.Scheduler == w.client.pid {
+		return
+	}
 	w.team = t
 	if t.Phase == executing || t.Phase == planning || t.Phase == preview {
 		if t.Scheduler != w.client.pid {

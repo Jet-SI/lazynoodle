@@ -104,3 +104,17 @@ In **3**, follow each team's original work, review, revision and re-review. Sele
 第一个项目需已启动调度器。**F6** 只列出启动时指定的项目。打开浮窗期间每批最多并发查询四个本机调度器，查询结束五秒后刷新。**j/k** 选择，**Enter** 切换，**Esc** 返回，空闲时按 **r** 刷新。离线项目无法切入，浮窗不会启动调度器。**Ctrl+O** 仍可轮换项目。
 
 按 **3** 查看团队拓扑，逐轮跟踪原稿、审核、返工与复审。选择节点查看已有的提交号和审核摘要，按 Enter 阅读原报告。下游依赖指向最新轮次。
+
+## Provider checks and team spend · 执行者预检与费用
+
+The new-task dialog and F5 inspect the client's PATH and recent reports in this project. A missing local CLI or a recent write denial for a writing task triggers a warning. The scheduler may have another PATH. This check neither runs the CLI nor verifies credentials or grants permissions. Among eligible alternatives, fewer active sessions take priority.
+
+**F7** changes the proposed provider and resets its model in a new single task. In F5 it can change the planner before planning or apply **all** suggestions in the assignment preview, including changes needed for independent review. Inspect the resulting assignments before **Enter**. Ignoring the advisory keeps your selection.
+
+**F4 inside F5** cycles off, $1, $5, $10 and $25 before planning or dispatch. A team reaching the threshold stops before the next dispatch, including reviews and revisions. It does not cancel running work. Only positive costs from archived team sessions count, including planning. Unknown costs and work in flight can exceed the threshold. This is a local dispatch rule, not a billing cap. The board's normal F4 shortcut still restores drafts.
+
+新建任务和 F5 团队窗口会检查当前终端的 PATH 和本项目近期报告。找不到执行者命令，或写入任务对应的执行者近期被拒绝写入时，会显示提醒。调度器可能有不同的 PATH。预检不会调用模型、验证登录或调整权限。候选执行者中优先推荐当前运行任务较少的。
+
+单任务按 **F7** 采用建议，模型恢复到对应默认值。团队模式请求规划前可以替换规划者，在分工预览时按 **F7** 会采用全部建议，包括为保持独立审核而调整审核者。检查后再按 **Enter** 派发。忽略提示会保留原选择。
+
+**F5 内按 F4** 在关闭、1、5、10 和 25 美元之间切换。请求规划前或确认分工前均可设置。达到阈值时停止下一次派发，包括审核和返工，已运行的任务继续。仅累计本次团队已归档会话的正数费用，包括规划费用。未上报和在途费用可能导致实际账单超额。普通看板上的 F4 仍用于恢复草稿。

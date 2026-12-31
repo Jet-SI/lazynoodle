@@ -97,5 +97,8 @@ func (w Workspace) taskScreen() string {
 	if !e.edit {
 		hint = tr("F5 团队  ", "F5 Team  ") + hint
 	}
+	if a := w.taskAdvice(); a.reason != "" {
+		hint = warnStyle.Render(a.label()) + tr("  ·  Enter 仍提交给 ", "  ·  Enter keeps ") + providers[e.provider]
+	}
 	return w.overlay(box, width, hint)
 }
