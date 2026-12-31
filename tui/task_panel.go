@@ -19,6 +19,10 @@ func (w Workspace) taskScreen() string {
 	if e.edit {
 		title = tr("编辑任务", "Edit task")
 	}
+	if len(providers) > 0 {
+		name := providers[0]
+		title += tr(" · 执行者 "+name, " · "+name)
+	}
 	cursor := successStyle.Render("▏")
 	label := tr("  任务描述", "  Description")
 	prompt := plain(e.prompt)
