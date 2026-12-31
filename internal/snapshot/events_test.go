@@ -46,6 +46,12 @@ func TestReadSessionEventsInvalidSessionID(t *testing.T) {
 		{name: "nested path", id: "a/b"},
 		{name: "absolute path", id: "/abs"},
 		{name: "trailing slash", id: "valid/"},
+		{name: "root", id: "/"},
+		{name: "backslash", id: `a\b`},
+		{name: "windows drive", id: "C:valid"},
+		{name: "blank", id: "  "},
+		{name: "control", id: "valid\n"},
+		{name: "nul", id: "a\x00b"},
 		{name: "double slash", id: "//"},
 	}
 
@@ -144,6 +150,13 @@ func TestReadSessionEventsSkipsBadLines(t *testing.T) {
 			"   \t  ",
 			"{not valid json",
 			`{"type":"truncated","timestamp":"2026-06-01T10:00:00Z"`,
+			`null`,
+			`{}`,
+			`{"payload":{"tool":"bash"}}`,
+			`{"type":null}`,
+			`{"type":""}`,
+			`{"type":" \t "}`,
+			`{"type":123}`,
 			`123`,
 			`"just a string"`,
 			`["array"]`,
@@ -307,4 +320,37 @@ func TestReadSessionEventsLast500Order(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestReadSessionEventsRejectsEscapingLinks(t *testing.T) {
+	t.Run("sibling session", func(t *testing.T) {
+		root := t.TempDir()
+		writeSessionEventsFile(t, root, "other", `{"type":"secret"}`)
+		if err := os.Symlink("other", filepath.Join(root, "sessions", "session")); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := ReadSessionEvents(root, "session"); err == nil || got != nil {
+			t.Fatalf("got (%v, %v), want nil and error", got, err)
+		}
+	})
+
+	for _, name := range []string{"sessions", "session", "events.ndjson"} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			outside := writeSessionEventsFile(t, t.TempDir(), "session", `{"type":"secret"}`)
+			link := filepath.Join(root, "sessions", "session", "events.ndjson")
+			for filepath.Base(link) != name {
+				link, outside = filepath.Dir(link), filepath.Dir(outside)
+			}
+			if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(outside, link); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := ReadSessionEvents(root, "session"); err == nil || got != nil {
+				t.Fatalf("got (%v, %v), want nil and error", got, err)
+			}
+		})
+	}
 }
