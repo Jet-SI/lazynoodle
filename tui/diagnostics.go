@@ -1,10 +1,13 @@
 package tui
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 )
@@ -45,14 +48,15 @@ func healthLines(h archive) []string {
 
 // DoctorStatus uses the same PID, lock and loopback ownership checks as the TUI.
 // Never start a scheduler, contact a provider or print session messages.
-func DoctorStatus(root string) []string {
+func DoctorStatus(root string) ([]string, bool) {
+	ready := true
 	var cfg struct{ Server struct{ Port int } }
 	config := filepath.Join(root, ".noodle.toml")
 	if fi, err := os.Stat(config); err != nil || !fi.Mode().IsRegular() {
-		return nil
+		return nil, false
 	}
 	if _, err := toml.DecodeFile(config, &cfg); err != nil {
-		return []string{tr("调度器配置不可用", "Scheduler configuration unavailable")}
+		return []string{tr("调度器配置不可用", "Scheduler configuration unavailable")}, false
 	}
 	dir := filepath.Join(root, ".noodle")
 	var s Snapshot
@@ -65,6 +69,16 @@ func DoctorStatus(root string) []string {
 		out = append(out, tr("[警告] 调度器未连接 · 请检查启动状态与端口", "[WARN] Scheduler unavailable · check startup and port"))
 	} else {
 		out = append(out, fmt.Sprintf(tr("调度器在线 · %s · 运行 %d 待审 %d", "Scheduler online · %s · running %d pending %d"), one(s.Mode), len(s.Active), len(s.PendingReviews)))
+	}
+	if err == nil {
+		if s.Mode != "supervised" {
+			ready = false
+			out = append(out, tr("[错误] 非监督模式，无法派发", "[ERROR] Dispatch requires supervised mode"))
+		}
+		if reason := dispatchFailure(dir, time.Now()); reason != "" {
+			ready = false
+			out = append(out, reason)
+		}
 	}
 	s.History = loadArchive(dir, archive{}, s)
 	out = append(out, tr("执行者健康 · 每位最近 20 次", "Agent health · last 20 each"))
@@ -92,5 +106,55 @@ func DoctorStatus(root string) []string {
 			out = append(out, strings.Join([]string{one(a.Provider), reason}, " · "))
 		}
 	}
-	return out
+	return out, ready
+}
+
+// Read only a bounded tail. A past failure must not poison a recovered project.
+func logTail(p string) []byte {
+	fi, err := os.Lstat(p)
+	if err != nil || !fi.Mode().IsRegular() {
+		return nil
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	size := min(fi.Size(), 65536)
+	data := make([]byte, size)
+	n, _ := f.ReadAt(data, fi.Size()-size)
+	return data[:n]
+}
+
+func dispatchFailure(dir string, now time.Time) string {
+	lines := bytes.Split(logTail(filepath.Join(dir, "loop-events.ndjson")), []byte{'\n'})
+	scheduled := false
+	for i := len(lines) - 1; i >= 0; i-- {
+		var e struct {
+			Type    string
+			At      time.Time
+			Payload struct {
+				Session string `json:"session_id"`
+			}
+		}
+		if json.Unmarshal(lines[i], &e) != nil || e.At.After(now) {
+			continue
+		}
+		switch e.Type {
+		case "order.completed":
+			return ""
+		case "bootstrap.completed", "schedule.completed":
+			scheduled = true
+		case "bootstrap.exhausted":
+			if !scheduled && now.Sub(e.At) < time.Minute {
+				return tr("[错误] 调度初始化失败，检查 schedule 技能和执行者", "[ERROR] Bootstrap exhausted. Check schedule skill and provider")
+			}
+		case "stage.failed":
+			id := e.Payload.Session
+			if now.Sub(e.At) < time.Minute && filepath.IsLocal(id) && filepath.Base(id) == id && bytes.Contains(logTail(filepath.Join(dir, "sessions", id, "stderr.log")), []byte("Cannot register manual review. Worker not started.")) {
+				return tr("[错误] 未能登记人工审核，已阻止执行。请检查事件日志和目录权限", "[ERROR] Review registration failed. Worker blocked. Check event log and directory permissions")
+			}
+		}
+	}
+	return ""
 }

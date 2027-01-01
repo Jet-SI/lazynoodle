@@ -31,7 +31,7 @@ Install [Noodle](https://github.com/poteto/noodle#install), Git, lsof and the ag
 lazynoodle up
 ```
 
-Confirm initialization if needed. Starting the scheduler requires a separate confirmation and can dispatch work and incur charges. Quitting stops a scheduler started by this command. An existing scheduler stays online. If your project requires a custom launcher, start it separately before attaching.
+Start from a clean repository with an initial commit. Confirm initialization if needed. The wizard creates a manual queue and prefers Codex, then Claude. Starting the scheduler requires a separate confirmation and can dispatch work and incur charges. Quitting stops a scheduler started by this command. An existing scheduler stays online. Attaching to an unverified scheduler allows inspection but blocks new dispatches.
 
 Use `lazynoodle init` for configuration only, `lazynoodle resume` to return to the last online project and `lazynoodle check-update` to query GitHub. Normal startup reads only cached update information.
 
@@ -116,10 +116,10 @@ Open multiple running projects with `lazynoodle --project-dir ~/src/a --project-
 
 With a separately managed scheduler, confirmed teams continue in the background after you quit. Press F5 then X to stop further dispatch. The team graph shows dependencies.
 
-[Preferences and operational details](docs/guide.md) cover task routing, retry limits, provider permissions and cleanup. Use supervised mode for human approval. Rejection can discard local edits.
+[Preferences and operational details](docs/guide.md) cover task routing, retry limits, provider permissions and cleanup. Stock Noodle v0.1.5 can merge automatically in supervised mode. Use the [managed review flow](docs/bootstrap.md) for local Codex or Claude tasks. Rejection can discard local edits.
 
 ## Compatibility
 
-Tested on macOS with stock Noodle v0.1.5 for attach, snapshots and pause/resume using an isolated project. Multi-agent execution and review were exercised with a local Noodle Jet build. Agent availability, including AGY, depends on your scheduler. Linux binaries are cross-built. Windows is not supported.
+Tested on macOS with stock Noodle v0.1.5 and a simulated local CLI for initialization, dispatch, diff and explicit merge. Multi-agent execution and review were exercised with a local Noodle Jet build. Agent availability, including AGY, depends on your scheduler. Linux binaries are cross-built. Windows is not supported.
 
 Derived from Lauren Tan’s Noodle under the [MIT license](LICENSE). Independent project.

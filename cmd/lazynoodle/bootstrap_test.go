@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -27,10 +28,27 @@ func bootstrapWrite(t *testing.T, path, data string) {
 func bootstrapFixture(t *testing.T, input string) (bootstrap, *bytes.Buffer) {
 	t.Helper()
 	root, bin := t.TempDir(), t.TempDir()
-	t.Setenv("PATH", bin)
-	if err := os.Mkdir(filepath.Join(root, ".git"), 0700); err != nil {
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
 		t.Fatal(err)
 	}
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qm", "seed"}} {
+		cmd := exec.Command(git, args...)
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null")
+		if out, e := cmd.CombinedOutput(); e != nil {
+			t.Fatal(e, string(out))
+		}
+	}
+	if err = os.Symlink(git, filepath.Join(bin, "git")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
 	for _, name := range []string{"lsof", "codex", "claude", "agy", "noodle"} {
 		bootstrapWrite(t, filepath.Join(bin, name), "#!/bin/sh\necho unexpected >> invoked\nexit 1\n")
 	}
@@ -59,7 +77,7 @@ func TestBootstrapInit(t *testing.T) {
 	}
 	path := filepath.Join(b.root, ".noodle.toml")
 	data, err := os.ReadFile(path)
-	if err != nil || string(data) != "mode = \"supervised\"\n[server]\nenabled = true\n" {
+	if err != nil || !strings.HasPrefix(string(data), manualHeader+bootstrapConfig) || !strings.Contains(string(data), `provider = "codex"`) || b.readiness(data) != nil {
 		t.Fatal(string(data), err)
 	}
 	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0600 {
@@ -114,9 +132,10 @@ func TestBootstrapOnline(t *testing.T) {
 func TestBootstrapManaged(t *testing.T) {
 	b, out := bootstrapFixture(t, "y\ny\n")
 	bootstrapWrite(t, filepath.Join(os.Getenv("PATH"), "noodle"), `#!/bin/sh
+if [ "$1" = --version ]; then echo v0.1.5; exit 0; fi
 [ "$#" = 1 ] && [ "$1" = start ] || exit 2
 trap 'exit 0' INT
-/bin/mkdir .noodle || exit 3
+/bin/mkdir -p .noodle || exit 3
 echo $$ > .noodle/noodle.lock
 while :; do /bin/sleep 0.1; done
 `)
@@ -154,7 +173,7 @@ func TestBootstrapFailure(t *testing.T) {
 	for _, tc := range []struct{ script, want string }{{"exit 17", "exit status 17"}, {"trap 'exit 0' INT\nwhile :; do /bin/sleep 0.1; done", "timed out"}} {
 		b, _ := bootstrapFixture(t, "y\ny\n")
 		b.timeout = 500 * time.Millisecond
-		bootstrapWrite(t, filepath.Join(os.Getenv("PATH"), "noodle"), "#!/bin/sh\n"+tc.script+"\n")
+		bootstrapWrite(t, filepath.Join(os.Getenv("PATH"), "noodle"), "#!/bin/sh\nif [ $1 = --version ]; then echo v0.1.5; exit 0; fi\n"+tc.script+"\n")
 		if err := b.run(true); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Fatal(err)
 		}

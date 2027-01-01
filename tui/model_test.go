@@ -2,6 +2,8 @@ package tui
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +13,34 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"lazynoodle/loop"
 )
+
+func supervisedClient(t *testing.T, dir string) *Client {
+	t.Helper()
+	if e := os.MkdirAll(dir, 0700); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.WriteFile(filepath.Join(dir, "noodle.lock"), []byte("41"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			w.Write([]byte(`{"updated_at":"2027-01-01T00:00:00Z","mode":"supervised"}`))
+			return
+		}
+		var cmd loop.ControlCommand
+		if e := json.NewDecoder(r.Body).Decode(&cmd); e != nil {
+			t.Error(e)
+			return
+		}
+		data, _ := json.Marshal(cmd)
+		if e := os.WriteFile(filepath.Join(dir, "control.ndjson"), append(data, '\n'), 0600); e != nil {
+			t.Error(e)
+		}
+		json.NewEncoder(w).Encode(loop.ControlAck{ID: cmd.ID, Status: "ok"})
+	}))
+	t.Cleanup(server.Close)
+	return &Client{dir, "41", server.URL, server.Client(), jetReview}
+}
 
 func TestTabSwitching(t *testing.T) {
 	m := NewModel(Options{
@@ -43,7 +73,7 @@ func TestSteerSubmitWritesControlCommand(t *testing.T) {
 	fixed := time.Date(2026, 2, 22, 12, 0, 0, 0, time.UTC)
 
 	m := NewModel(Options{
-		RuntimeDir:      runtimeDir,
+		RuntimeDir: runtimeDir, Client: supervisedClient(t, runtimeDir),
 		RefreshInterval: time.Hour,
 		Now:             func() time.Time { return fixed },
 	})
@@ -386,14 +416,14 @@ func TestTaskEditorSubmitWritesEnqueue(t *testing.T) {
 	fixed := time.Date(2026, 2, 22, 12, 0, 0, 0, time.UTC)
 
 	m := NewModel(Options{
-		RuntimeDir:      runtimeDir,
+		RuntimeDir: runtimeDir, Client: supervisedClient(t, runtimeDir),
 		RefreshInterval: time.Hour,
 		Now:             func() time.Time { return fixed },
 	})
 	m.taskEditor.OpenNew()
 	m.taskEditor.prompt = "Fix the tests"
 
-	cmd := m.taskEditor.Submit(m.runtimeDir, m.now, nil)
+	cmd := m.taskEditor.Submit(m.runtimeDir, m.now, m.client)
 	if cmd == nil {
 		t.Fatal("expected submit command")
 	}
@@ -483,7 +513,7 @@ func TestTaskEditorEditSubmitsEditItem(t *testing.T) {
 	fixed := time.Date(2026, 2, 22, 12, 0, 0, 0, time.UTC)
 
 	m := NewModel(Options{
-		RuntimeDir:      runtimeDir,
+		RuntimeDir: runtimeDir, Client: supervisedClient(t, runtimeDir),
 		RefreshInterval: time.Hour,
 		Now:             func() time.Time { return fixed },
 	})
@@ -496,7 +526,7 @@ func TestTaskEditorEditSubmitsEditItem(t *testing.T) {
 	})
 	m.taskEditor.prompt = "Updated prompt text"
 
-	cmd := m.taskEditor.Submit(m.runtimeDir, m.now, nil)
+	cmd := m.taskEditor.Submit(m.runtimeDir, m.now, m.client)
 	if cmd == nil {
 		t.Fatal("expected submit command")
 	}
@@ -608,7 +638,7 @@ func TestDoubleBackspaceDeletesQueueItem(t *testing.T) {
 	fixed := time.Date(2026, 2, 23, 12, 0, 0, 0, time.UTC)
 
 	m := NewModel(Options{
-		RuntimeDir:      runtimeDir,
+		RuntimeDir: runtimeDir, Client: supervisedClient(t, runtimeDir),
 		RefreshInterval: time.Hour,
 		Now:             func() time.Time { return fixed },
 	})

@@ -73,7 +73,7 @@ func (b bootstrap) check(dir string, port int) (*tui.Client, error) {
 	return nil, nil
 }
 
-func (b bootstrap) start(bin, dir string, cfg connectionConfig) (result error) {
+func (b bootstrap) start(bin, dir string, cfg connectionConfig, data []byte) (result error) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	ctx, cancel := context.WithCancel(ctx)
@@ -90,6 +90,11 @@ func (b bootstrap) start(bin, dir string, cfg connectionConfig) (result error) {
 	}
 	cmd.Env = append(cmd.Env, "NOODLE_NO_BROWSER=1")
 
+	cleanup, e := b.guard(cmd, data)
+	if e != nil {
+		return e
+	}
+	defer cleanup()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("noodle start: %w", err)
@@ -146,6 +151,7 @@ func (b bootstrap) start(bin, dir string, cfg connectionConfig) (result error) {
 				continue
 			}
 			if client, err := b.probe(dir, cfg.Server.Port); err == nil && ctx.Err() == nil {
+				client.MarkManaged(cmd.Process.Pid)
 				return b.board(ctx, client, cfg)
 			}
 		}

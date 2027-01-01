@@ -193,6 +193,13 @@ func launchWorker(c *Client, t *teamRun) error {
 		lang = "en"
 	}
 	cmd := exec.Command(exe, "--team-worker", t.Plan.ID, "--project-dir", filepath.Dir(c.dir), "--lang", lang)
+	// Pass only the verified scheduler identity to this worker. Never restore
+	// review capability from a project file or saved team plan.
+	managed := ""
+	if c.review == managedReview {
+		managed = c.pid
+	}
+	cmd.Env = append(os.Environ(), "LAZYNOODLE_WORKER_PARENT_SCHEDULER="+managed)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err = cmd.Start(); err != nil {
 		return err
@@ -281,6 +288,9 @@ func RunTeamWorker(dir, id string, port int) error {
 		from := t.Phase
 		t.stop(tr("连接已变化或上次派发未确认，请核对队列", "Connection changed or dispatch unconfirmed. Check queue."))
 		return s.change(t, from)
+	}
+	if c.pid == os.Getenv("LAZYNOODLE_WORKER_PARENT_SCHEDULER") {
+		c.review = managedReview
 	}
 	RetryOnce, Fallback = t.Retry, t.Backup
 	w := NewWorkspace(Options{RuntimeDir: dir, Client: c})

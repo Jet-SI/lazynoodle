@@ -31,6 +31,7 @@ type Snapshot struct {
 type Client struct {
 	dir, pid, addr string
 	http           *http.Client
+	review         reviewMode
 }
 
 func Attach(dir string, port int) (*Client, error) {
@@ -76,7 +77,7 @@ func localClient(dir string, port int) (*Client, error) {
 		if e != nil || p < port || p > port+10 {
 			continue
 		}
-		c := &Client{dir, pid, "http://" + l[1:], &http.Client{Timeout: 4 * time.Second, Transport: &http.Transport{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+		c := &Client{dir, pid, "http://" + l[1:], &http.Client{Timeout: 4 * time.Second, Transport: &http.Transport{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nativeReview(pid)}
 		return c, nil
 	}
 	return nil, missing
@@ -141,12 +142,21 @@ func (c *Client) load(detail string) (Snapshot, error) {
 }
 
 func (c *Client) send(cmd loop.ControlCommand) error {
-	if _, err := c.load(""); err != nil {
+	s, err := c.load("")
+	if err != nil {
 		return err
 	}
-	return c.post(cmd)
+	return c.post(cmd, s.Mode)
 }
-func (c *Client) post(cmd loop.ControlCommand) error {
+func (c *Client) post(cmd loop.ControlCommand, mode string) error {
+	if dispatchAction(cmd.Action) && (c.review == unknownReview || mode != "supervised") {
+		return reviewError()
+	}
+	if c.review == managedReview && dispatchAction(cmd.Action) && cmd.Provider != "" {
+		if (cmd.Provider != "codex" && cmd.Provider != "claude") || !localProviders()[cmd.Provider] {
+			return fmt.Errorf("%s", tr("派发受阻：请选用已安装的 Codex 或 Claude", "Dispatch blocked: select installed Codex or Claude"))
+		}
+	}
 	data, err := json.Marshal(cmd)
 	if err != nil {
 		return err

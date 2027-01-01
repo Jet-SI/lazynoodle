@@ -94,7 +94,7 @@ func TestStopWhileSending(t *testing.T) {
 		json.NewEncoder(w).Encode(loop.ControlAck{ID: cmd.ID, Status: "ok"})
 	}))
 	defer server.Close()
-	board := NewWorkspace(Options{RuntimeDir: dir, Client: &Client{dir, "11", server.URL, server.Client()}})
+	board := NewWorkspace(Options{RuntimeDir: dir, Client: &Client{dir, "11", server.URL, server.Client(), jetReview}})
 	board.snapshot = supervisedBoard()
 	more, err := s.advance(&board, r.Plan.ID)
 	end, e := s.load()
@@ -188,7 +188,7 @@ func TestWorkerRestoresAssignmentModels(t *testing.T) {
 		json.NewEncoder(w).Encode(loop.ControlAck{ID: c.ID, Status: "ok"})
 	}))
 	defer server.Close()
-	w := NewWorkspace(Options{RuntimeDir: dir, Client: &Client{dir, "11", server.URL, server.Client()}})
+	w := NewWorkspace(Options{RuntimeDir: dir, Client: &Client{dir, "11", server.URL, server.Client(), jetReview}})
 	w.snapshot = supervisedBoard()
 	x, y := run.Steps[0], run.Steps[1]
 	for i, j := range []job{x.Work, y.Work, x.Review} {

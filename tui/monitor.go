@@ -200,7 +200,7 @@ func takeover(c *Client, r incident, target string) tea.Cmd {
 		}
 		now := time.Now().UTC()
 		cmd := loop.ControlCommand{ID: fmt.Sprintf("tui-%d", now.UnixNano()), At: now, Action: "enqueue", OrderID: r.id + "-retry", TaskKey: "execute", Provider: target, Model: "default", Prompt: r.prompt}
-		result.err = c.post(cmd)
+		result.err = c.post(cmd, s.Mode)
 		return result
 	}
 }

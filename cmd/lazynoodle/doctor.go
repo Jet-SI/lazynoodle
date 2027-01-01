@@ -140,6 +140,18 @@ func doctorExecutable(script string) bool {
 
 func projectChecks(root string, en bool) ([]string, bool) {
 	lines, ok := doctorLocal(root, en)
+	if ok {
+		b := bootstrap{root: root, en: en}
+		data, e := os.ReadFile(filepath.Join(root, ".noodle.toml"))
+		if e == nil {
+			e = b.readiness(data)
+		}
+		if e != nil {
+			ok = false
+			lines = append(lines, b.tr("[错误] 派发条件 ", "[ERROR] Dispatch readiness ")+e.Error())
+		}
+	}
 	out := append([]string{fmt.Sprintf("── %q ──", root)}, lines...)
-	return append(out, tui.DoctorStatus(root)...), ok
+	status, ready := tui.DoctorStatus(root)
+	return append(out, status...), ok && ready
 }

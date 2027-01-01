@@ -736,6 +736,9 @@ func sendControlCmd(runtimeDir string, now func() time.Time, client *Client, cmd
 		if client != nil {
 			return controlResultMsg{command: cmd, action: action, err: client.send(cmd)}
 		}
+		if dispatchAction(action) {
+			return controlResultMsg{command: cmd, action: action, err: reviewError()}
+		}
 		path := filepath.Join(runtimeDir, "control.ndjson")
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return controlResultMsg{action: action, err: fmt.Errorf(tr("创建控制目录失败：%w", "Cannot create control directory: %w"), err)}

@@ -196,16 +196,11 @@ func (b bootstrap) run(up bool) error {
 	fi, err := os.Lstat(path)
 	switch {
 	case os.IsNotExist(err):
-		ok, err := b.confirm(b.tr("创建 .noodle.toml（监督模式，启用本机服务）？", "Create .noodle.toml in supervised mode with local server enabled?"))
+		ok, err := b.confirm(b.tr("创建 .noodle.toml 和 .noodle/skills（优先 Codex，其次 Claude）？", "Create .noodle.toml and .noodle/skills (Codex preferred, then Claude)?"))
 		if err != nil || !ok {
 			return err
 		}
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if err != nil {
-			return err
-		}
-		_, err = f.WriteString(bootstrapConfig)
-		if err = errors.Join(err, f.Close()); err != nil {
+		if err = b.initialize(path); err != nil {
 			return err
 		}
 		fmt.Fprintln(b.out, b.tr("已创建 .noodle.toml", "Created .noodle.toml"))
@@ -265,7 +260,7 @@ func (b bootstrap) run(up bool) error {
 	if bin == "" {
 		return errors.New(b.tr("找不到可信的 noodle", "No trusted noodle executable found"))
 	}
-	ok, err := b.confirm(b.tr("仅限可信项目。noodle start 可能运行项目脚本、派发真实任务、修改文件并产生费用。退出看板将停止本次调度器。确认启动？", "Trusted projects only. noodle start may run project scripts, dispatch real tasks, modify files and incur charges. Exiting stops this scheduler. Start?"))
+	ok, err := b.confirm(b.tr("仅限可信项目。将准备 .worktrees 和 Git 本地排除规则。noodle start 可能运行项目脚本、派发真实任务、修改文件并产生费用。退出看板将停止本次调度器。确认启动？", "Trusted projects only. Prepare .worktrees and local Git excludes. noodle start may run project scripts, dispatch real tasks, modify files and incur charges. Exiting stops this scheduler. Start?"))
 	if err != nil || !ok {
 		return err
 	}
@@ -290,5 +285,8 @@ func (b bootstrap) run(up bool) error {
 	if online, err := connect(); online || err != nil {
 		return err
 	}
-	return b.start(bin, dir, cfg.connectionConfig)
+	if err = b.readiness(data); err != nil {
+		return err
+	}
+	return b.start(bin, dir, cfg.connectionConfig, data)
 }

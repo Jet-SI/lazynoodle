@@ -81,7 +81,7 @@ func TestTakeoverRechecksSnapshot(t *testing.T) {
 			posts <- c
 			json.NewEncoder(w).Encode(loop.ControlAck{ID: c.ID, Status: "ok"})
 		}))
-		client := &Client{dir, "42", server.URL, server.Client()}
+		client := &Client{dir, "42", server.URL, server.Client(), jetReview}
 		msg := takeover(client, r, "codex")().(controlResultMsg)
 		server.Close()
 		if state == "running" {
