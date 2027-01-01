@@ -183,3 +183,51 @@ exec "$TEST_EXE" -test.run '^TestRouteSubprocess$' -- "$@"
 	bootstrapWrite(t, snapshot, strings.ReplaceAll(routeData, `"in"`, `"out"`))
 	run("codex", "")
 }
+
+func TestAccountRouteJetWorker(t *testing.T) {
+	path, snapshot := routeFixture(t)
+	b, _ := bootstrapFixture(t, "")
+	bin := os.Getenv("PATH")
+	wt := filepath.Join(b.root, ".worktrees", "task")
+	guards := filepath.Join(b.root, ".noodle", "bin")
+	for _, dir := range []string{wt, guards} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"codex", "claude"} {
+		bootstrapWrite(t, filepath.Join(guards, name), "#!/bin/sh\nexit 77\n")
+		bootstrapWrite(t, filepath.Join(bin, name), `#!/bin/sh
+printf '%s|%s|%s|%s' "$CODEX_HOME" "$CLAUDE_CONFIG_DIR" "$(command -v git)" "$1"
+`)
+	}
+	bootstrapWrite(t, filepath.Join(guards, "git"), "#!/bin/sh\nexit 78\n")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(provider, want string, overrides ...string) {
+		t.Helper()
+		c := exec.Command(exe, "-test.run", "^TestRouteSubprocess$", "--", "route", "--config", path, "--exec", "--jet-worker", provider, "a b")
+		c.Dir = wt
+		c.Env = append([]string{"LAZYNOODLE_ROUTE_TEST=run", "PATH=" + guards + ":" + bin, "JET_ROOT=" + b.root, "JET_CODEX=" + filepath.Join(bin, "codex"), "JET_CLAUDE=" + filepath.Join(bin, "claude"), "NOODLE_WORKTREE=" + wt, "NOODLE_SESSION_ID=test", "NOODLE_PROVIDER=" + provider}, overrides...)
+		out, err := c.CombinedOutput()
+		if want == "" {
+			if err == nil || c.ProcessState.ExitCode() != 1 {
+				t.Fatalf("expected rejection: %s %v", out, err)
+			}
+		} else if err != nil || string(out) != want+"|"+filepath.Join(guards, "git")+"|a b" {
+			t.Fatal(string(out), err)
+		}
+	}
+	home := filepath.Dir(path) + "/profile "
+	run("codex", home+"b|")
+	run("claude", "|"+home+"c")
+	run("codex", "", "JET_CODEX="+filepath.Join(guards, "codex"))
+	run("codex", "", "JET_CODEX=")
+	run("codex", "", "NOODLE_WORKTREE="+b.root)
+	run("codex", "", "NOODLE_SESSION_ID=")
+	run("codex", "", "NOODLE_PROVIDER=claude")
+	bootstrapWrite(t, snapshot, strings.Replace(routeData, "96", "10", 1))
+	run("codex", home+"a|")
+}

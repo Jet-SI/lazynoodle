@@ -147,11 +147,12 @@ func profileEnv(env []string, p accountProfile) []string {
 
 func runAccountRoute(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("lazynoodle route", flag.ContinueOnError)
-	const usage = "usage: lazynoodle route --config FILE [--account NAME] [--exec] codex|claude [CLI_ARGS...]"
+	const usage = "usage: lazynoodle route --config FILE [--account NAME] [--exec [--jet-worker]] codex|claude [CLI_ARGS...]"
 	f.Usage = func() { fmt.Fprintln(f.Output(), usage); f.PrintDefaults() }
 	path := f.String("config", "", "Absolute path to trusted routes.toml / 路由配置绝对路径")
 	pin := f.String("account", "", "Pin one profile / 指定账号")
 	run := f.Bool("exec", false, "Run CLI instead of preview / 实际执行")
+	jet := f.Bool("jet-worker", false, "Use the Jet worker launcher after its worktree checks / 使用已检查工作树的 Jet 启动器")
 	if err := f.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -165,7 +166,7 @@ func runAccountRoute(args []string, out io.Writer) error {
 			invalid = true
 		}
 	})
-	if invalid || profileVariable(provider) == "" || *path == "" || (!*run && f.NArg() != 1) {
+	if invalid || (*jet && !*run) || profileVariable(provider) == "" || *path == "" || (!*run && f.NArg() != 1) {
 		return errors.New(usage)
 	}
 	root, err := os.Getwd()
@@ -174,7 +175,17 @@ func runAccountRoute(args []string, out io.Writer) error {
 	}
 	// A managed worker runs inside .worktrees. Keep the parent checkout
 	// outside the trust boundary as well as the worker's own directory.
-	if os.Getenv("LN_ROUTE_BIN") != "" && os.Getenv("LN_ROUTES") == *path {
+	if *jet {
+		parent := os.Getenv("JET_ROOT")
+		physical, resolveErr := filepath.EvalSymlinks(root)
+		agent := os.Getenv("NOODLE_PROVIDER")
+		if resolveErr != nil || physical != root || !filepath.IsAbs(parent) || filepath.Clean(parent) != parent ||
+			os.Getenv("NOODLE_SESSION_ID") == "" || os.Getenv("NOODLE_WORKTREE") != root ||
+			filepath.Dir(root) != filepath.Join(parent, ".worktrees") || (agent != "" && agent != provider) {
+			return errors.New("invalid Jet worker context / Jet 任务上下文无效")
+		}
+		root = parent
+	} else if os.Getenv("LN_ROUTE_BIN") != "" && os.Getenv("LN_ROUTES") == *path {
 		if parent := os.Getenv("LN_ROOT"); filepath.IsAbs(parent) {
 			if rel, e := filepath.Rel(parent, root); e == nil && filepath.IsLocal(rel) {
 				root = parent
@@ -197,7 +208,16 @@ func runAccountRoute(args []string, out io.Writer) error {
 		_, err = fmt.Fprintf(out, "%s → %s  %.2f%% left / 剩余\n", provider, p.Name, left)
 		return err
 	}
-	cli := (bootstrap{root: root}).tool(provider)
+	// Jet puts its guards first on PATH. Keep them for child Git commands
+	// but launch the provider captured before the guards were installed.
+	tool := provider
+	if *jet {
+		tool = os.Getenv("JET_" + strings.ToUpper(provider))
+		if !filepath.IsAbs(tool) || filepath.Base(tool) != provider {
+			return errors.New("invalid Jet provider path / Jet 执行者路径无效")
+		}
+	}
+	cli := (bootstrap{root: root}).tool(tool)
 	if cli == "" {
 		return errors.New("trusted provider CLI unavailable / 找不到可信的执行者")
 	}

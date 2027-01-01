@@ -61,3 +61,27 @@ Use `up --routes` for a **new** [managed scheduler](bootstrap.md) with stock Noo
 只有加 `--exec` 才会直接启动执行者，执行者名称后的参数原样传给 CLI。子进程使用 `CODEX_HOME` 或 `CLAUDE_CONFIG_DIR`，清除常见继承密钥和令牌变量。其他 CLI 设置、插件和钥匙串仍可能影响身份。直接执行不经过调度器审核。
 
 `up --routes` 适用于使用原版 Noodle v0.1.5 **新启动**的[受管调度器](bootstrap.md)。每次通过审核包装脚本启动 Codex 或 Claude 都重新读取配置和快照。请配置所有将使用的执行者，包括审核者。没有符合条件的账号时该次调用停止。不支持给运行中的调度器切换路由，也不会自动配置 Jet 或 AGY。
+
+## Jet 8 worker integration / Jet 8 任务接入
+
+For a trusted Jet 8 launcher that captures absolute `JET_CODEX` and `JET_CLAUDE` paths before prepending its guards to PATH, add this **after** the existing session, worktree, branch and CLI checks, immediately before the final `exec "$cli" "$@"` in the Codex and Claude wrappers. Keep the original exec for launches without routing. Set both variables only for a new launcher process. Jet retains responsibility for review and merge policy.
+
+适用于在修改 PATH 前保存了 `JET_CODEX`、`JET_CLAUDE` 绝对路径的可信 Jet 8 启动器。在 Codex 和 Claude 包装脚本中，保留会话、工作树、分支和 CLI 检查，在最后的 `exec "$cli" "$@"` 之前加入以下代码。保留原执行行供未开启路由时使用。审核和合并仍由 Jet 管理。
+
+```sh
+if [ -n "${LN_ROUTES:-}" ]; then
+  exec "${LN_ROUTE_BIN:?}" route --config "$LN_ROUTES" --exec --jet-worker "${0##*/}" "$@"
+fi
+```
+
+Example for a new scheduler after checking configuration and stopping any previous instance. Use absolute paths. / 检查配置并确认旧实例已停止后，仅为新启动的调度器设置以下两个绝对路径。
+
+```sh
+LN_ROUTE_BIN="/absolute/path/to/lazynoodle" \
+LN_ROUTES="$HOME/.config/lazynoodle/routes.toml" \
+  ./.noodle/start-develop
+```
+
+The router selects on each invocation and keeps Jet's Git guard on PATH. Invalid worker context or missing profiles stop the invocation. This method does not enable AGY routing or change the version checks in `up`.
+
+每次调用重新选取账号，保留 PATH 中的 Git 保护脚本。任务上下文无效或无可用账号时停止该次调用。AGY 继续原有流程，`up` 的版本检查不变。
