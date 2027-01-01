@@ -25,7 +25,7 @@ func (h *ProjectHub) ImportResources(accounts, usage string) error {
 	var quotaTime, usageTime time.Time
 	index := map[string]int{}
 	if accounts != "" {
-		data, modified, err := loadSnapshotFile(accounts)
+		data, modified, err := LoadSnapshotFile(accounts)
 		quotaTime = modified
 		if err != nil {
 			return err
@@ -40,7 +40,7 @@ func (h *ProjectHub) ImportResources(accounts, usage string) error {
 		}
 	}
 	if usage != "" {
-		data, modified, err := loadSnapshotFile(usage)
+		data, modified, err := LoadSnapshotFile(usage)
 		usageTime = modified
 		if err != nil {
 			return err

@@ -120,6 +120,9 @@ func TestSelectAccountErrors(t *testing.T) {
 	}{
 		{[]Account{a}, "SECRET-provider", "", both, "route: unsupported provider"},
 		{[]Account{a}, "codex", "", nil, unavailable},
+		{[]Account{a, b}, "codex", "  ", both, unavailable},
+		{[]Account{a}, "codex", "", []string{"   "}, "route: invalid allowlist"},
+		{[]Account{routeAccount("SECRET", "Codex", math.NaN()), b}, "codex", "SECRET", both, unavailable},
 		{[]Account{a}, "codex", "", []string{"secret"}, unavailable},
 		{[]Account{a, b}, "codex", "secret", both, unavailable},
 		{[]Account{a, b}, "codex", "SECRET", []string{"backup"}, unavailable},

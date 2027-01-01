@@ -36,7 +36,7 @@ func TestSnapshotFileRead(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			path, info := snapshotFileFixture(t, want)
-			got, stamp, err := loadSnapshotFile(path)
+			got, stamp, err := LoadSnapshotFile(path)
 			if err != nil || !bytes.Equal(got, want) || !stamp.Equal(info.ModTime()) {
 				t.Fatalf("got %d bytes, stamp %v, error %v", len(got), stamp, err)
 			}
@@ -62,7 +62,7 @@ func TestSnapshotFileInvalid(t *testing.T) {
 	}
 	large, _ := snapshotFileFixture(t, make([]byte, (8<<20)+1))
 	for _, p := range []string{path + ".missing", filepath.Dir(path), link, large} {
-		data, stamp, err := loadSnapshotFile(p)
+		data, stamp, err := LoadSnapshotFile(p)
 		checkSnapshotFileRejected(t, data, stamp, err)
 	}
 }
@@ -76,7 +76,7 @@ func TestSnapshotFileFIFO(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, load := range []func(string) ([]byte, time.Time, error){
-		loadSnapshotFile,
+		LoadSnapshotFile,
 		// Simulate replacement between Lstat and OpenFile.
 		func(p string) ([]byte, time.Time, error) { return openSnapshotFile(p, info) },
 	} {

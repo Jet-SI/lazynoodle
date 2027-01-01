@@ -35,6 +35,7 @@ for arg do
  esac
  set -- "$@" "$arg"
 done
+# account-routing
 case "$PWD" in
  "$LN_ROOT") case "$NOODLE_SESSION_ID" in
   schedule-*)
@@ -108,8 +109,24 @@ func (b bootstrap) guard(cmd *exec.Cmd, data []byte) (func(), error) {
 		return nil, e
 	}
 	cleanup := func() { _ = os.RemoveAll(dir) }
+	shim := reviewShim
+	if b.routes != "" {
+		router, err := os.Executable()
+		if err != nil {
+			cleanup()
+			return nil, err
+		}
+		if _, err = readRoutes(b.root, b.routes); err != nil {
+			cleanup()
+			return nil, err
+		}
+		cmd.Env = append(cmd.Env, "LN_ROUTES="+b.routes, "LN_ROUTE_BIN="+router)
+		// Require both values even if a scheduler filters inherited variables.
+		shim = strings.Replace(shim, "# account-routing", `set -- route --config "${LN_ROUTES:?}" --exec "${0##*/}" "$@"
+cli="${LN_ROUTE_BIN:?}"`, 1)
+	}
 	for _, name := range []string{"claude", "codex"} {
-		if err = os.WriteFile(filepath.Join(dir, name), []byte(reviewShim), 0700); err != nil {
+		if err = os.WriteFile(filepath.Join(dir, name), []byte(shim), 0700); err != nil {
 			cleanup()
 			return nil, err
 		}

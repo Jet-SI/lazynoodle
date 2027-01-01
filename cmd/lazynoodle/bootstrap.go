@@ -23,6 +23,7 @@ import (
 const bootstrapConfig = "mode = \"supervised\"\n[server]\nenabled = true\n"
 
 type bootstrap struct {
+	routes  string
 	root    string
 	en      bool
 	in      *bufio.Reader
@@ -49,6 +50,16 @@ func runBootstrap(args []string) error {
 	fs := flag.NewFlagSet("lazynoodle "+args[0], flag.ContinueOnError)
 	lang := fs.String("lang", os.Getenv("LAZYNOODLE_LANG"), "Language / 语言")
 	root := ""
+	routes := ""
+	if up {
+		fs.Func("routes", "Trusted account routes TOML (absolute path) / 账号路由配置绝对路径", func(path string) error {
+			if routes != "" || !filepath.IsAbs(path) {
+				return errors.New("--routes requires one absolute path / 请提供一个绝对路径")
+			}
+			routes = path
+			return nil
+		})
+	}
 	fs.Func("project-dir", "Git root / Git 根目录", func(s string) error {
 		if s == "" || root != "" {
 			return usage
@@ -69,7 +80,7 @@ func runBootstrap(args []string) error {
 	if err != nil {
 		return err
 	}
-	b := bootstrap{en: en, in: bufio.NewReader(os.Stdin), out: os.Stdout, probe: tui.Attach, timeout: 20 * time.Second}
+	b := bootstrap{routes: routes, en: en, in: bufio.NewReader(os.Stdin), out: os.Stdout, probe: tui.Attach, timeout: 20 * time.Second}
 	if !interactive() {
 		return errors.New(b.tr("请在交互终端运行", "An interactive terminal is required"))
 	}
@@ -229,6 +240,9 @@ func (b bootstrap) run(up bool) error {
 		if c == nil {
 			return false, nil
 		}
+		if b.routes != "" {
+			return true, errors.New(b.tr("现有调度器无法更改账号路由", "Cannot apply routes to a running scheduler"))
+		}
 		fmt.Fprintln(b.out, b.tr("连接现有调度器，退出看板不会停止它。", "Attaching to existing scheduler. It stays running on exit."))
 		return true, b.board(context.Background(), c, cfg.connectionConfig)
 	}
@@ -240,6 +254,21 @@ func (b bootstrap) run(up bool) error {
 	}
 	if cfg.Server.Enabled != nil && !*cfg.Server.Enabled {
 		return errors.New(b.tr("请先启用 server.enabled", "Enable server.enabled before starting"))
+	}
+	if b.routes != "" {
+		routeConfig, err := readRoutes(b.root, b.routes)
+		if err != nil {
+			return err
+		}
+		provider := cfg.Routing.Defaults.Provider
+		if provider == "" {
+			provider = "claude"
+		}
+		profile, left, err := routeConfig.selectProfile(provider, "")
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(b.out, b.tr("启动前预览 %s → %s，剩余 %.2f%%。每次调用重新选择。\n", "Preview %s → %s, %.2f%% left. Each invocation reselects.\n"), provider, profile.Name, left)
 	}
 	bin := b.tool("noodle")
 	if bin == "" {

@@ -32,7 +32,7 @@ type hubTask struct {
 
 // External paths are display data only. Never add them to the picker or attachment list.
 func (h *ProjectHub) ImportNeeds(path string) error {
-	data, modified, err := loadSnapshotFile(path)
+	data, modified, err := LoadSnapshotFile(path)
 	if err != nil {
 		return err
 	}

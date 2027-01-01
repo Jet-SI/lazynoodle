@@ -89,6 +89,8 @@ lazynoodle projects --accounts examples/openfactory/accounts.json --usage exampl
 
 每分钟最多保留一条记录，只使用最近一小时的数据，最新记录不能超过 15 分钟。用量下降、套餐或重置时间改变、资源读取失败都会重新采样。历史只保留在当前会话。没有显示预计时间可能意味着样本不足，或按当前速度不会在重置前用尽，不能据此保证额度充足。
 
+通过[多账号路由](docs/account-routing.md)预览 Codex 或 Claude 的执行账号、指定账号或按剩余额度选择。默认不启用。
+
 按 **s** 收藏，按 **Enter** 打开在线项目。**F5** 可预览依赖分组、逐节点指定模型、重试符合条件的失败节点。按 **F10** 查看近七天用量，在日志按 **t** 筛选工具调用，在差异中按 **/** 过滤改动。
 
 [编排、主题、GitHub 草稿和自定义执行者](docs/v1.3.md) · [模板导入导出](docs/templates.md) · [工作流示例仓库](https://github.com/Jet-SI/lazynoodle-workflows)

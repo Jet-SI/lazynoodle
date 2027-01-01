@@ -89,6 +89,8 @@ In **3 Needs** or **5 Usage**, press **r** to reread the corresponding local exp
 
 Only the last hour is considered, at most one reading per minute. The latest must be no more than 15 minutes old. A lower percentage, a changed plan or reset, or a resource read failure restarts sampling. History is held in memory for this session. No estimate means insufficient evidence or no exhaustion projected before reset, not a guarantee of remaining capacity.
 
+Use [account routing](docs/account-routing.md) to preview a Codex or Claude profile, pin one account or select by remaining quota. Routing is opt-in.
+
 Star a project with **s** or open an online dashboard with **Enter**. In **F5**, preview dependency waves, edit models per step and retry eligible failed work. Use **F10** for seven days of usage, **t** in logs to isolate tool calls and **/** in diffs to filter changes.
 
 [Team controls, themes, GitHub drafts and custom agents](docs/v1.3.md) · [Import and export](docs/templates.md) · [Example repository](https://github.com/Jet-SI/lazynoodle-workflows)

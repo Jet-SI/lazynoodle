@@ -1,0 +1,63 @@
+# Account routing / 多账号路由
+
+Run from a trusted project. Use an existing OpenFactory v1 `accounts --json` export and separate, already configured CLI homes. The account name must match the export exactly. This is a local mapping. LazyNoodle does not sign in, verify the identity behind a home, read credential files or refresh the export.
+
+请从可信项目目录运行。使用 OpenFactory 的 `accounts --json` v1 导出文件，每个账号对应一个已单独登录的 CLI 配置目录。名称须与导出值完全一致。请自行核实账号与目录的对应关系。LazyNoodle 不登录、不读取凭据文件、不验证目录背后的账号身份，也不会代为更新快照。
+
+## Configuration / 配置
+
+Keep the file, snapshot and profile directories outside the project. Use absolute paths owned by your user, with no group or world write access and no final symlinks. Use private directories and files. Do not put secrets here. Replace the paths below and omit providers you do not use.
+
+配置、快照与账号目录放在项目外，使用当前用户拥有的绝对路径。末级不能是软链接，组和其他用户不能有写权限。建议放在私有目录里。不要写入密钥。替换下面的示例路径，可删去不用的执行者。
+
+```toml
+snapshot = "/Users/me/.config/lazynoodle/accounts.json"
+
+[[profiles]]
+provider = "codex"
+name = "dev"
+home = "/Users/me/.config/profiles/dev"
+
+[[profiles]]
+provider = "codex"
+name = "backup"
+home = "/Users/me/.config/profiles/backup"
+
+[[profiles]]
+provider = "claude"
+name = "review"
+home = "/Users/me/.config/profiles/review"
+
+# Optional / 可选
+# [pin]
+# codex = "dev"
+```
+
+## Preview / 仅预览
+
+```sh
+routes="$HOME/.config/lazynoodle/routes.toml"
+lazynoodle route --config "$routes" codex
+lazynoodle route --config "$routes" --account dev codex
+lazynoodle route --config "$routes" claude
+```
+
+The order is explicit `--account`, then the provider's `[pin]`, then automatic selection. Only signed-in profiles with usable windows qualify. Each account's score is its lowest remaining window percentage. Auto selects the highest score above 5%, breaking ties by file order. A pin may use the last 5%, but never switches accounts on failure. Missing limits, exhausted windows and expired RFC 3339 reset times disqualify an account. Free-text resets are not interpreted. Snapshots must be at most 15 minutes old by modification time. Concurrent launches may select the same account. No capacity is reserved.
+
+优先使用命令行指定的账号，其次使用配置中的固定账号，最后自动选择。只考虑已登录且有可用额度的账号，按每个账号剩余比例最低的窗口评分。自动选择评分大于 5% 的最高者，同分按配置顺序。指定账号可以使用最后 5%，但失败时不会改用其他账号。缺少额度、用尽或已过 RFC 3339 重置时间的账号不会入选，不推断非标准文本时间。快照修改时间距今不能超过 15 分钟。并发任务可能选中同一账号，不会预留额度。
+
+## Execution / 执行
+
+```sh
+lazynoodle route --config "$routes" --exec codex --version
+lazynoodle route --config "$routes" --account review --exec claude --version
+lazynoodle up --routes "$routes"
+```
+
+Only `--exec` launches a provider directly. Arguments after the provider go to its CLI. The child receives `CODEX_HOME` or `CLAUDE_CONFIG_DIR`. Common inherited API keys and token overrides are removed. Other provider settings, plugins and keychains can still affect authentication. Direct execution does not provide scheduler review.
+
+Use `up --routes` for a **new** [managed scheduler](bootstrap.md) with stock Noodle v0.1.5. Every Codex or Claude invocation through its review shim rechecks the file. Configure every provider you intend to use, including reviewers. A missing eligible account stops that invocation. Existing schedulers cannot be switched in place. Jet and AGY are not automatically configured.
+
+只有加 `--exec` 才会直接启动执行者，执行者名称后的参数原样传给 CLI。子进程使用 `CODEX_HOME` 或 `CLAUDE_CONFIG_DIR`，清除常见继承密钥和令牌变量。其他 CLI 设置、插件和钥匙串仍可能影响身份。直接执行不经过调度器审核。
+
+`up --routes` 适用于使用原版 Noodle v0.1.5 **新启动**的[受管调度器](bootstrap.md)。每次通过审核包装脚本启动 Codex 或 Claude 都重新读取配置和快照。请配置所有将使用的执行者，包括审核者。没有符合条件的账号时该次调用停止。不支持给运行中的调度器切换路由，也不会自动配置 Jet 或 AGY。

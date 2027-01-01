@@ -10,7 +10,8 @@ import (
 
 const snapshotFileLimit = 8 << 20
 
-func loadSnapshotFile(path string) ([]byte, time.Time, error) {
+// LoadSnapshotFile reads a bounded regular file and returns its modification time.
+func LoadSnapshotFile(path string) ([]byte, time.Time, error) {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() < 0 || info.Size() > snapshotFileLimit {
 		return nil, time.Time{}, errors.New(tr("需要可读且不超过 8 MiB 的普通文件", "Expected a readable regular file up to 8 MiB"))

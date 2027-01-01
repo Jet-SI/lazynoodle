@@ -81,13 +81,13 @@ func TestResourceFiles(t *testing.T) {
 	if err := os.Symlink(path, link); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := loadSnapshotFile(link); err == nil {
+	if _, _, err := LoadSnapshotFile(link); err == nil {
 		t.Fatal("accepted symlink")
 	}
 	if err := os.Truncate(path, 8<<20+1); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := loadSnapshotFile(path); err == nil {
+	if _, _, err := LoadSnapshotFile(path); err == nil {
 		t.Fatal("accepted oversized file")
 	}
 }
