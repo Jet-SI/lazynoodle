@@ -10,6 +10,7 @@ import (
 )
 
 type ProjectHub struct {
+	imports               importState
 	resources             *resourceBook
 	tab                   int
 	cursor                hubKey
@@ -60,6 +61,10 @@ func (h *ProjectHub) Init() tea.Cmd {
 func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	p := &h.picker
 	switch v := msg.(type) {
+	case importTick:
+		return h, h.watchTick(v)
+	case importResult:
+		h.finishImport(v)
 	case tea.WindowSizeMsg:
 		h.width, h.height = max(1, v.Width), max(1, v.Height)
 		h.offset = 0
@@ -101,7 +106,15 @@ func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			h.offset = 0
 			h.move(0)
 			return h, nil
+		case "w":
+			return h, h.toggleWatch()
 		case "r":
+			if h.tab == 4 {
+				return h, h.refreshImport(true)
+			}
+			if h.tab == 2 && h.imports.needs != "" {
+				return h, tea.Batch(h.Init(), h.refreshImport(false))
+			}
 			return h, h.Init()
 		}
 		if h.tab == 4 {

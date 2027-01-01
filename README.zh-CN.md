@@ -73,7 +73,7 @@ lazynoodle projects ~/Project --lang zh
 
 按 **1–4** 或 **Tab** 切换项目、工单、待审与告警、活跃会话。按 **Enter** 定位到对应的 Noodle 任务，审批仍需手动确认。离线项目不显示实时任务。会话状态来自调度器，不能据此判断账号是否可用。
 
-`lazynoodle projects ~/Project --json` 可单次导出状态，包含收藏与最近项目。输出保留路径和 ID，省略提示词与任务正文。要加入 [OpenFactory](https://github.com/AgentlyLabs/OpenFactory/tree/v1.35.0) 待办，请将 `openfactory needs --json` 保存到私有文件，启动项目中心时追加 `--openfactory 文件路径`。仅读取 v1 的 `needs` 数组，文件上限 8 MiB。**OF** 行为只读快照，更新时需重新导出并打开。
+`lazynoodle projects ~/Project --json` 可单次导出状态，包含收藏与最近项目。输出保留路径和 ID，省略提示词与任务正文。要加入 [OpenFactory](https://github.com/AgentlyLabs/OpenFactory/tree/v1.35.0) 待办，请将 `openfactory needs --json` 保存到私有文件，启动项目中心时追加 `--openfactory 文件路径`。仅读取 v1 的 `needs` 数组，文件上限 8 MiB。标有 **OF** 的待办只供查看。
 
 在仓库根目录用模拟数据预览套餐额度和每日 Token 用量。
 
@@ -82,6 +82,8 @@ lazynoodle projects --accounts examples/openfactory/accounts.json --usage exampl
 ```
 
 提供任一文件即可打开 **5 用量**。按 **←/→** 切换查看账号，**↑/↓** 滚动。真实数据可使用同一环境下的 OpenFactory `accounts --json` 和 `usage --json` 私有导出文件。按账号名称精确匹配，仅显示有记录的日期，条形长度以当前账号的单日峰值为基准。此视图不会登录、切换执行账号或实时同步，不能与 LazyNoodle 的 `--json` 联用。
+
+在 **3 待办** 或 **5 用量** 按 **r** 重读对应的本地文件。按 **w** 开关每 15 秒自动刷新，默认关闭。两个页面分别设置，切换页面后仍生效。时间取文件的本地修改时间，同时提供额度和用量时取较早者。任一资源文件读取或校验失败，整组保留上次成功的数据。刷新不会运行 OpenFactory，只有更新导出文件后才能看到新数据。
 
 按 **s** 收藏，按 **Enter** 打开在线项目。**F5** 可预览依赖分组、逐节点指定模型、重试符合条件的失败节点。按 **F10** 查看近七天用量，在日志按 **t** 筛选工具调用，在差异中按 **/** 过滤改动。
 

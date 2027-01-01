@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"lazynoodle/internal/ofstats"
@@ -20,9 +21,11 @@ type resourceEntry struct {
 
 func (h *ProjectHub) ImportResources(accounts, usage string) error {
 	book := &resourceBook{}
+	var quotaTime, usageTime time.Time
 	index := map[string]int{}
 	if accounts != "" {
-		data, err := readSnapshotFile(accounts)
+		data, modified, err := loadSnapshotFile(accounts)
+		quotaTime = modified
 		if err != nil {
 			return err
 		}
@@ -36,7 +39,8 @@ func (h *ProjectHub) ImportResources(accounts, usage string) error {
 		}
 	}
 	if usage != "" {
-		data, err := readSnapshotFile(usage)
+		data, modified, err := loadSnapshotFile(usage)
+		usageTime = modified
 		if err != nil {
 			return err
 		}
@@ -53,6 +57,8 @@ func (h *ProjectHub) ImportResources(accounts, usage string) error {
 			book.entries[i].usage = u
 		}
 	}
+	h.imports.accounts, h.imports.usage = accounts, usage
+	h.imports.quotaTime, h.imports.usageTime = quotaTime, usageTime
 	h.resources = book
 	h.tab = 4
 	return nil
@@ -126,7 +132,7 @@ func (e resourceEntry) lines(width int) []string {
 
 func (h *ProjectHub) resourceView() tea.View {
 	b := h.resources
-	lines := []string{blue.Render(h.tabs()), tr("OpenFactory · 只读快照", "OpenFactory · snapshot")}
+	lines := []string{blue.Render(h.tabs()), h.imports.header(true, h.width)}
 	if len(b.entries) == 0 {
 		lines = append(lines, tr("没有账号", "No accounts"))
 	} else {
@@ -137,7 +143,7 @@ func (h *ProjectHub) resourceView() tea.View {
 		start := min(b.scroll, max(0, len(body)-n))
 		lines = append(lines, body[start:min(len(body), start+n)]...)
 	}
-	lines = append(lines, tr("←→ 账号 ↑↓ 滚动 q 退出", "←→ Account ↑↓ Scroll q Quit"))
+	lines = append(lines, tr("←→ 账号 ↑↓ 滚动 r 刷新 q 退", "←→ Acct ↑↓ r Reload q Quit"))
 	for i, s := range lines {
 		lines[i] = fill(s, h.width)
 	}

@@ -73,7 +73,7 @@ lazynoodle projects ~/src
 
 Use **1–4** or **Tab** for projects, orders, reviews and alerts, and active agent sessions. **Enter** opens the selected Noodle item without approving it. Offline projects have no live task data. Agent activity comes from scheduler snapshots and does not verify account connectivity.
 
-`lazynoodle projects ~/src --json` reads once, including favorites and recent projects. The output contains paths and IDs but omits prompts and task text. To include [OpenFactory](https://github.com/AgentlyLabs/OpenFactory/tree/v1.35.0) tasks, save `openfactory needs --json` to a private file and pass `--openfactory FILE`. Only the version 1 `needs` array is imported (8 MiB maximum). **OF** rows are read-only and remain fixed until you reopen the hub with a fresh export.
+`lazynoodle projects ~/src --json` reads once, including favorites and recent projects. The output contains paths and IDs but omits prompts and task text. To include [OpenFactory](https://github.com/AgentlyLabs/OpenFactory/tree/v1.35.0) tasks, save `openfactory needs --json` to a private file and pass `--openfactory FILE`. Only the version 1 `needs` array is imported (8 MiB maximum). **OF** rows are read-only.
 
 Preview quota and daily token usage with synthetic data from the repository root.
 
@@ -82,6 +82,8 @@ lazynoodle projects --accounts examples/openfactory/accounts.json --usage exampl
 ```
 
 **5** appears when either file is provided. Switch accounts with **←/→** and scroll with **↑/↓**. For your own data, use private exports from OpenFactory's `accounts --json` and `usage --json`. Match accounts by exact name and use exports from the same environment. Rows show reported days only. Bars are scaled to each account's peak. No login, account switching for execution or live sync is performed. Resource files are interactive only and cannot be combined with LazyNoodle's `--json`.
+
+In **3 Needs** or **5 Usage**, press **r** to reread the corresponding local exports. **w** toggles a 15-second refresh for that view, off by default. Each view keeps its own setting while you switch tabs. The time shown is the local file modification time, or the older of the two resource files. If either resource file fails validation, the entire previous resource view is retained. Refresh does not run OpenFactory. Update the exports separately.
 
 Star a project with **s** or open an online dashboard with **Enter**. In **F5**, preview dependency waves, edit models per step and retry eligible failed work. Use **F10** for seven days of usage, **t** in logs to isolate tool calls and **/** in diffs to filter changes.
 

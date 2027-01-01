@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -31,34 +30,9 @@ type hubTask struct {
 	detail   string
 }
 
-func readSnapshotFile(path string) ([]byte, error) {
-	const limit = 8 << 20
-	invalid := errors.New(tr("请选择最多 8 MiB 的普通文件", "Expected a regular file up to 8 MiB"))
-	info, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() || info.Size() > limit {
-		return nil, invalid
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > limit {
-		return nil, invalid
-	}
-	return data, nil
-}
-
 // External paths are display data only. Never add them to the picker or attachment list.
 func (h *ProjectHub) ImportNeeds(path string) error {
-	data, err := readSnapshotFile(path)
+	data, modified, err := loadSnapshotFile(path)
 	if err != nil {
 		return err
 	}
@@ -77,6 +51,8 @@ func (h *ProjectHub) ImportNeeds(path string) error {
 		}
 		tasks = append(tasks, hubTask{hubKey: hubKey{one(n.Project), "openfactory", one(n.ID), "", 0}, Title: one(n.Task), State: one(n.Kind), detail: one(n.Asked), Alert: n.Kind == "stuck"})
 	}
+	h.imports.needs = path
+	h.imports.needsTime = modified
 	h.external = tasks
 	h.tab = 2
 	h.move(0)
@@ -211,6 +187,10 @@ func (h *ProjectHub) taskView() tea.View {
 	}
 	add(title)
 	visible := h.height - 7
+	if h.tab == 2 && h.imports.needs != "" {
+		add(h.imports.header(false, h.width))
+		visible--
+	}
 	start := max(0, min(i-visible/2, len(rows)-visible))
 	for j := start; j < min(len(rows), start+visible); j++ {
 		t := rows[j]
