@@ -19,9 +19,19 @@ type patchRow struct {
 
 // renderPatch accepts readPatch output, including section headings and diffstats.
 func renderPatch(raw string, width int) []string {
+	return indexPatch(raw, width, "").lines
+}
+
+type patchIndex struct {
+	lines        []string
+	files, hunks []int
+}
+
+func indexPatch(raw string, width int, query string) (idx patchIndex) {
 	if width <= 0 || raw == "" {
-		return nil
+		return idx
 	}
+	query = strings.ToLower(query)
 	var out []string
 	var rows []patchRow
 	var file string
@@ -35,10 +45,20 @@ func renderPatch(raw string, width int) []string {
 		}
 	}
 	flush := func() {
+		if query != "" && !strings.Contains(strings.ToLower(file), query) {
+			rows = matchingHunks(rows, query)
+			if len(rows) == 0 {
+				file = ""
+			}
+		}
 		if file != "" {
+			idx.files = append(idx.files, len(out))
 			write(&titleStyle, "", fmt.Sprintf("━━ %s +%d -%d  %s", tr("文件", "File"), added, removed, file))
 		}
 		for _, row := range rows {
+			if strings.HasPrefix(row.text, "@@") {
+				idx.hunks = append(idx.hunks, len(out))
+			}
 			prefix := ""
 			if (row.old != "" || row.new != "") && width >= 2*digits+6 {
 				prefix = fmt.Sprintf("%*s %*s  ", digits, row.old, digits, row.new)
@@ -100,5 +120,28 @@ func renderPatch(raw string, width int) []string {
 		rows = append(rows, row)
 	}
 	flush()
-	return out
+	idx.lines = out
+	return idx
+}
+
+// A filename match keeps the entire file. Otherwise retain complete matching
+// hunks so that line numbers, context and both sides of a change stay together.
+func matchingHunks(rows []patchRow, query string) []patchRow {
+	keep := rows[:0]
+	for len(rows) > 0 {
+		n := 1
+		if strings.HasPrefix(rows[0].text, "@@") {
+			for n < len(rows) && !strings.HasPrefix(rows[n].text, "@@") {
+				n++
+			}
+		}
+		for _, r := range rows[:n] {
+			if strings.Contains(strings.ToLower(r.text), query) {
+				keep = append(keep, rows[:n]...)
+				break
+			}
+		}
+		rows = rows[n:]
+	}
+	return keep
 }

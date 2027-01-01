@@ -15,6 +15,7 @@ import (
 )
 
 type usageSession struct {
+	started         time.Time
 	archivedTokens  int64
 	provider        string
 	durationSeconds int64
@@ -122,7 +123,7 @@ func usageLines(s Snapshot, width int) []string {
 		}
 	}
 
-	appendLines(wrapStyledLine(tr("Agent · 实际用量统计", "Agent · Actual usage"), titleStyle, width)...)
+	appendLines(wrapStyledLine(tr("Agent · 实际用量统计  F10 趋势", "Agent · Actual usage  F10 Trends"), titleStyle, width)...)
 
 	if len(summary.providers) == 0 {
 		if summary.snapshotCostFallback {
@@ -149,7 +150,7 @@ func usageLines(s Snapshot, width int) []string {
 	return out
 }
 
-func aggregateUsage(s Snapshot) usageSummary {
+func usageSessions(s Snapshot) []*usageSession {
 	fallbackProvider := map[string]string{}
 	stageExtras := map[string][]map[string]json.RawMessage{}
 	for _, o := range s.Orders {
@@ -179,7 +180,7 @@ func aggregateUsage(s Snapshot) usageSummary {
 	sessions := map[string]*usageSession{}
 	var order []string
 	anonSeq := 0
-	upsert := func(rawID, rawProvider string, duration int64, costUSD float64, tokens int64) {
+	upsert := func(rawID, rawProvider string, duration int64, costUSD float64, tokens int64) *usageSession {
 		id := strings.TrimSpace(rawID)
 		key := id
 		if key == "" {
@@ -207,6 +208,13 @@ func aggregateUsage(s Snapshot) usageSummary {
 				u.hasSessionCost = true
 			}
 		}
+		return u
+	}
+	addRecord := func(id string, rec record) {
+		u := upsert(id, rec.Agent, rec.Seconds, rec.ReportedUSD, rec.ReportedTokens)
+		if u.started.IsZero() {
+			u.started = rec.Started
+		}
 	}
 
 	for _, sess := range s.Active {
@@ -219,7 +227,7 @@ func aggregateUsage(s Snapshot) usageSummary {
 		upsert(sess.ID, sess.Provider, sess.DurationSeconds, sess.TotalCostUSD, 0)
 	}
 	for _, rec := range s.History.Records {
-		upsert(rec.ID, rec.Agent, rec.Seconds, rec.ReportedUSD, rec.ReportedTokens)
+		addRecord(rec.ID, rec)
 	}
 	if len(s.History.Index) > 0 {
 		keys := make([]string, 0, len(s.History.Index))
@@ -236,7 +244,7 @@ func aggregateUsage(s Snapshot) usageSummary {
 			if id == "" {
 				continue
 			}
-			upsert(id, rec.Agent, rec.Seconds, rec.ReportedUSD, rec.ReportedTokens)
+			addRecord(id, rec)
 		}
 	}
 
@@ -326,9 +334,16 @@ func aggregateUsage(s Snapshot) usageSummary {
 		}
 	}
 
-	byProvider := map[string]*providerUsage{}
+	out := make([]*usageSession, 0, len(order))
 	for _, key := range order {
-		u := sessions[key]
+		out = append(out, sessions[key])
+	}
+	return out
+}
+
+func aggregateUsage(s Snapshot) usageSummary {
+	byProvider := map[string]*providerUsage{}
+	for _, u := range usageSessions(s) {
 		p, ok := byProvider[u.provider]
 		if !ok {
 			p = &providerUsage{provider: u.provider}
