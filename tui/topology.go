@@ -123,6 +123,16 @@ func (w *Workspace) graphMove(key string) {
 	w.choose(pos)
 }
 func (w *Workspace) graphPoint(x, y, delta int) {
+	if w.portrait() {
+		_, _, h := w.cols()
+		start, n, pitch := w.phoneWindow(h)
+		if delta != 0 {
+			w.choose(w.pos + delta)
+		} else if y >= 0 && y < n*pitch {
+			w.choose(start + y/pitch)
+		}
+		return
+	}
 	if w.dependencyGraph() {
 		_, _, h := w.cols()
 		start, n := w.depWindow(h)
@@ -204,6 +214,9 @@ func (w Workspace) graphCard(i int, g network) []string {
 	return card
 }
 func (w Workspace) drawGraph(width, height int) []string {
+	if w.portrait() {
+		return w.phoneGraph(width, height)
+	}
 	if w.dependencyGraph() {
 		return w.drawDependencies(width, height)
 	}
@@ -336,7 +349,7 @@ func (w Workspace) drawGraph(width, height int) []string {
 				body = last.Body
 				canvas[start+1] = []string{titleStyle.Render(fill(w.rows[1].Title, width))}
 			} else {
-				body = tr("方向键选择节点 · Enter 阅读报告 · t 切换历史", "Arrows Select node · Enter Read report · t Toggle history")
+				body = tr("↑↓ 选择 · →/Enter 阅读报告 · t 切换历史", "↑↓ Select · →/Enter Read report · t Toggle history")
 			}
 		}
 		text := strings.Split(ansi.Hardwrap(plain(body), width, false), "\n")
@@ -359,8 +372,15 @@ func sign(x int) int {
 }
 func (w *Workspace) graphKey(key string) bool {
 	switch key {
-	case "up", "down", "left", "right":
+	case "up", "down":
+		if w.portrait() {
+			return false
+		}
 		w.graphMove(key)
+	case "shift+left", "shift+right":
+		w.graphMove(strings.TrimPrefix(key, "shift+"))
+	case "left", "esc":
+		w.zoom = false
 	case "space", " ":
 		if w.dependencyGraph() {
 			return true
@@ -380,8 +400,6 @@ func (w *Workspace) graphKey(key string) bool {
 		w.graph.compact = !w.graph.compact
 	case "+", "=":
 		w.zoom = !w.zoom
-	case "esc":
-		w.zoom = false
 	default:
 		return false
 	}

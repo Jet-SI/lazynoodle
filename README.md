@@ -37,12 +37,17 @@ lazynoodle --lang en
 
 LazyNoodle attaches to that process. It does not install agents, initialize a project, or start a second scheduler. Use `--lang zh` or `LAZYNOODLE_LANG=zh` for Chinese. Auto mode checks LC_ALL, LC_MESSAGES and LANG. Task content stays in its original language.
 
+Run `lazynoodle --v2` to try Board, Workflow, Lab, Knowledge and Review. Use **1–5** to switch workspaces, **Ctrl+P** for commands and **n** to choose a task mode. Narrow terminals switch layouts automatically. See the [operator guide](docs/guide.md) for touch controls and screen sizes.
+
+The following shortcuts use the default layout.
+
 | Key | Action |
 |---|---|
 | F1 / ? | Quick start / keyboard shortcuts. Tab switches between them. Esc returns to the board. |
 | 1 / 2 / 3 / 4 / 5 | Project and usage / tasks / workflow / reviews / history |
 | Tab, Shift+Tab, [ and ] | Change panel or tab |
-| Arrows, mouse, wheel | Navigate nodes, select and scroll |
+| → / Enter, ← / Esc | Read details or reports, return to the list. Use d for diffs. |
+| ↑↓, j/k, Shift+←/→ | Navigate vertically, step through rows, move between siblings or dependencies |
 | Space, z, +, t | Fold history groups or nodes, compact, fullscreen, toggle graph history |
 | n, F2 | New task, cycle templates while editing |
 | F5 | Plan a team task from the new-task form or inspect its progress. Enter requests a plan, then Enter approves dispatch. |

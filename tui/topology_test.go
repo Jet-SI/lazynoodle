@@ -27,6 +27,7 @@ func TestGraphInteraction(t *testing.T) {
 	if g.nodes[3].parent != 1 || g.nodes[4].parent != 0 || len(g.nodes[0].children) != 3 {
 		t.Fatal(g)
 	}
+	shiftRight := func() { v, _ := w.Update(tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModShift}); w = v.(Workspace) }
 	key(tea.KeyDown)
 	key(tea.KeyDown)
 	if w.pos != 2 {
@@ -37,12 +38,12 @@ func TestGraphInteraction(t *testing.T) {
 		t.Fatal("logs")
 	}
 	key(tea.KeyEsc)
-	key(tea.KeyRight)
+	shiftRight()
 	if !w.graphOpen() || w.pos != 3 {
 		t.Fatal(w.pos)
 	}
 	key(tea.KeyUp)
-	key(tea.KeyRight)
+	shiftRight()
 	if w.pos != 4 {
 		t.Fatal(w.pos)
 	}

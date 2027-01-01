@@ -13,6 +13,7 @@ import (
 
 // TaskEditor is the inline task creator/editor overlay.
 type TaskEditor struct {
+	plan   string
 	manual bool
 	preset int
 	open   bool
@@ -44,6 +45,7 @@ const (
 
 // OpenNew opens the task editor in create mode.
 func (e *TaskEditor) OpenNew() {
+	e.plan = ""
 	e.open = true
 	e.edit = false
 	e.itemID = ""
@@ -60,6 +62,7 @@ func (e *TaskEditor) OpenNew() {
 
 // OpenEdit opens the task editor prefilled from an existing queue item.
 func (e *TaskEditor) OpenEdit(item QueueItem) {
+	e.plan = ""
 	e.open = true
 	e.manual = false
 	e.preset = 0

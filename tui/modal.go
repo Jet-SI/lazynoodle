@@ -31,6 +31,9 @@ func (w Workspace) overlay(box []string, width int, footer string) string {
 	return strings.Join(base, "\n")
 }
 func (w Workspace) modalWidth() int {
+	if w.width < 68 {
+		return min(78, w.width-2)
+	}
 	return min(78, max(32, w.width*2/3))
 }
 
@@ -58,26 +61,26 @@ func (w Workspace) helpContent() ([]string, int) {
 			tr("F4   恢复本次连接中的新任务草稿", "F4   Resume a new task draft in this connection"),
 			tr("R / V   复用任务 / 交叉审核草稿", "R / V   Reuse task / draft peer review"),
 			tr("f   跟随最新日志", "f   Follow live log"),
-			tr("Space   折叠或展开节点", "Space   Collapse or expand node"),
+			tr("Space   折叠或展开节点、历史分组", "Space   Fold nodes or history groups"),
 			tr("Tab / Shift+Tab   切换面板", "Tab / Shift+Tab   Switch panels"),
 			tr("[ ]   切换标签", "[ ]   Switch tabs"),
 			tr("/   搜索当前列表，Esc 清除", "/   Search list, Esc to clear"),
 		}},
 		{tr("工作流拓扑", "Workflow graph"), []string{
 			tr("3   打开工作流拓扑", "3   Open graph"),
-			tr("↑ / ↓   父节点或首个子节点", "↑ / ↓   Parent or first child"),
-			tr("← / →   同层切换节点", "← / →   Move between siblings"),
+			tr("↑ / ↓   父子节点，手机列表逐行选择", "↑ / ↓   Parent/child, by row on mobile"),
+			tr("Shift+←/→   同层或依赖节点", "Shift+←/→   Siblings or dependencies"),
 			tr("z / t   紧凑布局或显示历史", "z / t   Compact layout / show history"),
 			tr("滚轮   平移画布，点击选中节点", "Wheel   Pan, click to select a node"),
-			tr("Enter / Esc   阅读报告或返回拓扑", "Enter / Esc   Read report / back to graph"),
+			tr("→/Enter 阅读  ←/Esc 返回", "→/Enter Read  ←/Esc Back"),
 		}},
 		{tr("浏览", "Navigation"), []string{
 			tr("j/k  ↑↓   选择或滚动", "j/k  ↑↓   Select or scroll"),
 			tr("g/G  PgUp/PgDn   首尾或翻页", "g/G  PgUp/PgDn   Top / bottom or page up / down"),
-			tr("Enter / →   阅读详情", "Enter / →   View details"),
+			tr("→/Enter   阅读详情", "→/Enter   View details"),
 			tr("l   切换报告与日志", "l   Report / log"),
 			tr("+   放大或还原详情", "+   Zoom or restore details"),
-			tr("Esc   返回列表", "Esc   Back to list"),
+			tr("←/Esc   返回列表", "←/Esc   Back to list"),
 		}},
 		{tr("任务", "Tasks"), []string{
 			tr("n   新建任务", "n   New task"),
@@ -101,8 +104,8 @@ func (w Workspace) helpContent() ([]string, int) {
 				tr("F5   在新任务中规划团队分工", "F5   Plan a team in the task editor"),
 			}},
 			{tr("2  跟踪执行", "2  Track progress"), []string{
-				tr("3   方向键选择工作流节点", "3   Select workflow nodes with arrows"),
-				tr("Enter / l   阅读报告或查看日志", "Enter / l   Read report or log"),
+				tr("3   ↑↓ 或 j/k 选择工作流节点", "3   Select workflow nodes with ↑↓ or j/k"),
+				tr("→/Enter 阅读报告  l 日志", "→/Enter Read report  l Logs"),
 				tr("F8   查看告警，按 h 查看历史问题", "F8   Inspect alerts, h for past issues"),
 			}},
 			{tr("3  检查交付", "3  Inspect changes"), []string{
@@ -111,6 +114,16 @@ func (w Workspace) helpContent() ([]string, int) {
 				tr("m   核对提交后确认合并", "m   Verify the commit before confirming"),
 				tr("q   退出看板，调度器继续运行", "q   Leave dashboard. Scheduler stays online."),
 			}},
+		}
+	}
+	if w.studio.on {
+		if w.quickStart {
+			sections[1].rows[0] = tr("2   ↑↓ 或 j/k 选择工作流节点", "2   Select workflow nodes with ↑↓ or j/k")
+			sections[2].rows[0] = tr("5   选择待审任务", "5   Select pending review")
+		} else {
+			sections[0].rows[1] = tr("1–5   工作台、工作流、实验室、知识库、审核", "1–5   Board, workflow, lab, knowledge, review")
+			sections[1].rows[0] = tr("2   打开工作流拓扑", "2   Open graph")
+			sections[0].rows = append(sections[0].rows, tr("Ctrl+P   命令面板", "Ctrl+P   Commands"))
 		}
 	}
 	for _, section := range sections {

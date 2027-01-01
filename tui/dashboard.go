@@ -21,6 +21,9 @@ var order = []int{4, 0, 1, 2, 3}
 func (w Workspace) project() string { return one(filepath.Base(filepath.Dir(w.runtimeDir))) }
 func (w Workspace) allItems(p int) []row {
 	s := w.snapshot
+	if p == 4 && w.studio.on {
+		return w.knowledge()
+	}
 	if p == 4 {
 		return []row{entry(record{ID: "root", Title: w.project(), State: s.LoopState, Body: fmt.Sprintf(tr("## 调度器\n%d 运行中 · %d 工单 · %d 待审核\n\n项目目录\n%s\n\n%s\n按 w 查看遗留候选，按 n 新建任务，p 暂停或恢复调度。", "## Scheduler\nRunning: %d · Orders: %d · Pending review: %d\n\nProject directory\n%s\n\n%s\nw View potential leftovers · n New task · p Pause/resume scheduling"), len(s.Active), len(s.Orders), len(s.PendingReviews), one(filepath.Dir(w.runtimeDir)), s.auditLabel())})}
 	}
@@ -68,11 +71,11 @@ func (w *Workspace) switchTo(i int) {
 }
 func (w Workspace) cols() (int, int, int) {
 	width := w.width
-	h := max(1, w.height-3)
-	if w.zoom || (width < 68 && w.graphOpen()) {
+	h := max(1, w.height-3-w.navHeight())
+	if w.zoom || (w.compactTerminal() && w.graphOpen()) {
 		return 0, width - 4, h
 	}
-	if width < 68 {
+	if w.compactTerminal() {
 		if w.focus {
 			return 0, width - 4, h
 		}
@@ -88,15 +91,21 @@ type part struct {
 }
 
 func (w Workspace) panes() []part {
-	h := w.height - 1
+	h := w.height - 1 - w.navHeight()
 	ids := order
+	if w.studio.on {
+		ids = []int{w.page}
+		if w.page == 0 && h >= 15 {
+			ids = []int{0, 1, 2}
+		}
+	}
 	if h < 15 {
 		ids = []int{w.page}
 	}
 	parts := []part{}
 	for _, p := range ids {
 		list := w.rows
-		if p == 1 && w.tabs[1] == 0 && w.query[1] == "" && !w.searching {
+		if (!w.studio.on || w.page == 0) && p == 1 && w.tabs[1] == 0 && w.query[1] == "" && !w.searching {
 			agents := w
 			agents.tabs[1] = 1
 			list = agents.items(1)
@@ -142,6 +151,10 @@ func (w Workspace) panes() []part {
 		if score <= 1 && len(parts) > 1 {
 			// Share the remaining height among task, workflow and history panes.
 			weights := [5]int{3, 5, 0, 4, 0}
+			if w.studio.on {
+				weights = [5]int{5, 2, 1, 1, 1}
+				best = 0
+			}
 			for i, a := range parts {
 				if weights[a.page] == 0 {
 					continue
@@ -164,9 +177,48 @@ func (w Workspace) panes() []part {
 	return parts
 }
 func (w *Workspace) point(m tea.Mouse, delta int) {
-	if w.width < 34 || w.height < 10 || m.Y >= w.height-1 {
+	if w.tooSmall() || m.X < 0 || m.X >= w.width || m.Y < 0 || m.Y >= w.height {
 		return
 	}
+	if m.Y == w.height-1 && delta == 0 && w.showPhoneBar() {
+		for i := 0; i < 5; i++ {
+			if m.X < (i+1)*w.width/5 {
+				if w.focus && i < 2 {
+					w.pauseLog()
+					end := w.maxOffset()
+					w.scroll = max(0, min(end, min(w.scroll, end)+3*(2*i-1)))
+					return
+				}
+				switch i {
+				case 0:
+					w.choose(w.pos - 1)
+				case 1:
+					w.choose(w.pos + 1)
+				case 2:
+					if w.focus {
+						w.leaveReading()
+					} else if len(w.rows) > 0 {
+						w.readSelection()
+					}
+				case 3:
+					w.monitor = &monitor{}
+				case 4:
+					w.openTask()
+				}
+				return
+			}
+		}
+	}
+	if m.Y < w.navHeight() {
+		if delta == 0 && m.Y == w.navHeight()-1 {
+			w.navClick(m.X)
+		}
+		return
+	}
+	if m.Y >= w.height-1 {
+		return
+	}
+	m.Y -= w.navHeight()
 	l, r, _ := w.cols()
 	if m.X >= l && r > 0 {
 		if w.graphOpen() {
@@ -189,7 +241,7 @@ func (w *Workspace) point(m tea.Mouse, delta int) {
 		if m.Y < a.y || m.Y >= a.y+a.h {
 			continue
 		}
-		if a.page == 1 && w.tabs[1] == 0 && m.Y > a.y && w.query[1] == "" && !w.searching {
+		if (!w.studio.on || w.page == 0) && a.page == 1 && w.tabs[1] == 0 && m.Y > a.y && w.query[1] == "" && !w.searching {
 			w.tabs[1] = 1
 			w.switchTo(1)
 		}
@@ -224,17 +276,23 @@ func (w Workspace) sidebar(width int) []string {
 		active := w.page == p
 		var content []string
 		title := w.panelTitle(p, width, w.panelViews(a))
-		agentList := p == 1 && w.tabs[1] == 0 && w.query[1] == "" && !w.searching
+		agentList := (!w.studio.on || w.page == 0) && p == 1 && w.tabs[1] == 0 && w.query[1] == "" && !w.searching
 		if agentList {
 			title = tr("[3] Agent · 工作流", "[3] Agents · Workflow")
+			if w.studio.on {
+				title = tr("执行者", "Agents")
+			}
 			a.pos = 0
 			a.start = 0
 		}
 		if p == 1 && w.leftovers {
 			title = tr("[3] 遗留工作树 · w 返回", "[3] Leftover worktrees · w Back")
+			if w.studio.on {
+				title = title[4:]
+			}
 		}
 		counter := ""
-		if p == 4 {
+		if p == 4 && !w.studio.on {
 			content = []string{" " + fill(w.project()+" → "+w.snapshot.Branch, width-12) + " " + stateBadge(w.snapshot.LoopState), blue.Render(fmt.Sprintf(tr(" %d 运行  %d 工单  %d 待审", " Running %d  Orders %d  Review %d"), len(w.snapshot.Active), len(w.snapshot.Orders), len(w.snapshot.PendingReviews)))}
 			if w.snapshot.Leftovers > 0 || w.snapshot.Unchecked > 0 || w.snapshot.AuditError != "" {
 				info := fmt.Sprintf(tr(" w 遗留候选 %d · 待核 %d", " w Leftovers %d · Unchecked %d"), w.snapshot.Leftovers, w.snapshot.Unchecked)
@@ -269,15 +327,18 @@ func (w Workspace) sidebar(width int) []string {
 		}
 		lines = append(lines, panelFrame("─"+title+" ", counter, content, width, a.h, active && !w.focus)...)
 	}
-	for len(lines) < w.height-1 {
+	for len(lines) < w.height-1-w.navHeight() {
 		lines = append(lines, fill("", width))
 	}
 	return lines
 }
 func (w Workspace) screen() string {
 	width := w.width
-	if width < 34 || w.height < 10 {
-		return tr("请放大终端窗口 · q 退出", "Enlarge the terminal · q Quit")
+	if w.tooSmall() {
+		return w.sizeNotice()
+	}
+	if w.studio.menu != "" {
+		return w.menuScreen()
 	}
 	if w.monitor != nil {
 		return w.monitorScreen()
@@ -316,6 +377,12 @@ func (w Workspace) screen() string {
 		title := tr("─[0] 任务详情 · 报告 ", "─[0] Task details · Report ")
 		if w.page == 4 {
 			title = tr("─[0] 项目详情 ", "─[0] Project details ")
+		}
+		if w.studio.on && w.page == 4 {
+			title = tr("─ 知识库 · 只读 ", "─ Knowledge · Read only ")
+		}
+		if w.studio.on && w.page == 3 {
+			title = tr("─ 实验室 · 会话分析 ", "─ Lab · Session analysis ")
 		}
 		if w.logs {
 			title = tr("─[0] 会话日志 ", "─[0] Session logs ")
@@ -362,40 +429,40 @@ func (w Workspace) screen() string {
 			out[i] += gap + line
 		}
 	}
-	help := tr("n 新建  Enter 阅读  l 日志  p 暂停/恢复", "n New  Enter Read  l Logs  p Pause/resume")
-	if w.page == 1 {
-		help = tr("e 编辑  ⌫ 移除  → 阅读  n 新建", "e Edit  ⌫ Remove  → Read  n New")
-	}
-	if w.page == 2 && w.tabs[2] == 0 {
-		help = tr("d 差异  m 合并  x 拒绝  c 返工  → 报告", "d Diff  m Merge  x Reject  c Request changes  → Report")
-	}
-	if w.page == 3 {
-		help = tr("Enter 阅读  l 日志  n 新建", "Enter Read  l Logs  n New")
-	}
-	if w.page == 1 && w.tabs[1] != 0 {
-		help = tr("d 差异  → 详情  l 日志", "d Diff  → Details  l Logs")
+	read := tr("→/Enter 阅读", "→/Enter Read")
+	back := tr("←/Esc 返回", "←/Esc Back")
+	help := read + tr("  n 新建  l 日志  p 暂停/恢复", "  n New  l Logs  p Pause/resume")
+	switch w.page {
+	case 1:
+		help = read + tr("  d 差异  l 日志", "  d Diff  l Logs")
 		if w.tabs[1] == 2 {
-			help = tr("d 差异  w 遗留/全部  → 详情", "d Diff  w Leftovers/all  → Details")
+			help = read + tr("  d 差异  w 遗留/全部", "  d Diff  w Leftovers/all")
+		}
+	case 2:
+		if w.tabs[2] == 0 {
+			help = read + tr("  d 差异  m 合并  x 拒绝  c 返工", "  d Diff  m Merge  x Reject  c Request changes")
+		}
+	case 3:
+		help = read + tr("  l 日志  n 新建", "  l Logs  n New")
+		if len(w.rows) > 0 && w.rows[w.pos].group != "" {
+			help = read + tr("  空格 展开/折叠", "  Space Expand/fold")
 		}
 	}
 	if w.focus {
-		help = tr("Esc 返回  j/k 滚动  l 日志/报告", "Esc Back  j/k Scroll  l Logs/report")
+		help = back + tr("  j/k 滚动  l 日志/报告", "  j/k Scroll  l Logs/report")
 	}
 	if w.logs {
-		help = tr("f 跟随/暂停滚动  l 报告  j/k 滚动  Esc 返回", "f Follow/pause  l Report  j/k Scroll  Esc Back")
+		help = back + tr("  f 跟随/暂停滚动  l 报告  j/k 滚动", "  f Follow/pause  l Report  j/k Scroll")
 	}
 	help += tr("  [ ] 标签  / 搜索  ? 帮助  q 退出", "  [ ] Tabs  / Search  ? Help  q Quit")
 	if w.patch != "" {
-		help = tr("j/k 滚动  g/G 首尾  + 放大  q / Esc 返回", "j/k Scroll  g/G Top/bottom  + Zoom  q / Esc Back")
+		help = back + tr("  j/k 滚动  g/G 首尾  + 放大", "  j/k Scroll  g/G Top/bottom  + Zoom")
 	}
 	if w.query[w.page] != "" && !w.focus {
 		help = tr("Esc 清除  ", "Esc Clear  ") + help
 	}
 	if w.graphOpen() {
-		help = tr("方向键 选择  Enter 报告  l 日志  + 全屏  z 紧凑  t 历史  [ ] 标签  ? 帮助", "Arrows Select  Enter Report  l Logs  + Fullscreen  z Compact  t History  [ ] Tabs  ? Help")
-		if width < 68 {
-			help = tr("方向键  Enter 报告  z 紧凑  ? 帮助", "Arrows  Enter Report  z Compact  ? Help")
-		}
+		help = read + tr("  ↑↓ 选择  Shift+←/→ 横移  l 日志  + 全屏  z 紧凑  t 历史  [ ] 标签  ? 帮助", "  ↑↓ Select  Shift+←/→ Navigate  l Logs  + Fullscreen  z Compact  t History  [ ] Tabs  ? Help")
 	}
 	if w.graphOpen() && w.freshBoard() {
 		help = tr("F1 入门  n 新建  ? 帮助  q 退出", "F1 Guide  n New  ? Help  q Quit")
@@ -413,7 +480,11 @@ func (w Workspace) screen() string {
 		help = fmt.Sprintf(tr("跳过 %d 个无法连接的项目  ", "Skipped %d unavailable project(s)  "), w.SkippedProjects) + help
 	}
 	if w.team != nil {
-		help = blue.Render("F5 "+tr("团队", "Team")+" · "+w.team.label()) + "  " + help
+		teamKey := "F5 "
+		if w.compactTerminal() {
+			teamKey = "6 "
+		}
+		help = blue.Render(teamKey+tr("团队", "Team")+" · "+w.team.label()) + "  " + help
 	}
 	if n := len(w.incidents()); n > 0 {
 		help = warnStyle.Render(fmt.Sprintf(tr("F8 关注 %d  ", "F8 Alerts %d  "), n)) + help
@@ -437,6 +508,14 @@ func (w Workspace) screen() string {
 	if w.searching {
 		help = "/ " + w.query[w.page] + tr("▏  Enter 保留  Esc 取消", "▏  Enter Keep  Esc Cancel")
 	}
-	out = append(out, blue.Render(fill(shortcutHints(help), width-8))+muted.Render("  "+noodle.ShortVersion()))
+	if w.studio.on && w.statusLine == "" && w.err == nil && !w.searching && !w.quitPending && !w.deletePending && w.patch == "" {
+		help = "^P " + tr("命令", "Menu") + "  " + help
+	}
+	footer := blue.Render(fill(shortcutHints(help), width-8)) + muted.Render("  "+noodle.ShortVersion())
+	if w.showPhoneBar() {
+		footer = w.phoneFooter()
+	}
+	out = append(w.navigation(), out...)
+	out = append(out, footer)
 	return strings.Join(out, "\n")
 }

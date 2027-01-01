@@ -270,6 +270,22 @@ func (w Workspace) teamScreen() string {
 	if t.Phase < finished && (w.err != nil || w.snapshot.Mode != "supervised" || (w.snapshot.LoopState != "running" && w.snapshot.LoopState != "idle")) {
 		footer = tr("需连接运行中的监督模式调度器  Esc 返回", "Requires live supervised scheduler  Esc Back")
 	}
+	if w.compactTerminal() {
+		footer = w.teamTouchFooter()
+		top = " " + t.label() + " "
+		switch {
+		case t.Phase < finished && (w.err != nil || w.snapshot.Mode != "supervised" || (w.snapshot.LoopState != "running" && w.snapshot.LoopState != "idle")):
+			top = tr(" 需运行中的监督模式 ", " Live supervised mode required ")
+		case t.Phase == proposed:
+			top = tr(" Enter 请求规划 ", " Enter Request plan ")
+		case t.Phase == preview && t.budgetReached(w.snapshot.History):
+			top = tr(" 达到费用阈值 ", " Budget reached ")
+		case t.Phase == preview:
+			top = tr(" 分工 · Enter 确认派发 ", " Enter Dispatch team ")
+		case t.Phase < finished:
+			top += tr("· X 停止后续派发", "· X Stop dispatch")
+		}
+	}
 	w.teamOpen = false
 	return w.overlay(panelFrame(top, fmt.Sprintf("%d/%d", end, len(lines)), lines[start:end], width, h+2, true), width, footer)
 }

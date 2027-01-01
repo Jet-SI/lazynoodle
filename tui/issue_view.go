@@ -17,7 +17,7 @@ func (w *Workspace) issueKey(key string) {
 	}
 	if m.detail != nil {
 		switch key {
-		case "esc", "h":
+		case "esc", "left", "h":
 			m.detail = nil
 			m.offset = 0
 		case "down", "j":
@@ -44,13 +44,13 @@ func (w *Workspace) issueKey(key string) {
 	rows := historicalIssues(w.snapshot)
 	m.pos = min(m.pos, max(0, len(rows)-1))
 	switch key {
-	case "esc", "h":
+	case "esc", "left", "h":
 		*m = monitor{}
 	case "down", "j":
 		m.pos = min(m.pos+1, max(0, len(rows)-1))
 	case "up", "k":
 		m.pos = max(0, m.pos-1)
-	case "enter":
+	case "enter", "right":
 		if len(rows) > 0 {
 			r := rows[m.pos]
 			m.detail = &r
@@ -59,6 +59,9 @@ func (w *Workspace) issueKey(key string) {
 }
 
 func (w Workspace) issueLayout() (int, int) {
+	if w.compactTerminal() {
+		return max(4, w.width-2), max(1, w.height-5)
+	}
 	return max(4, min(w.width-2, 94)), max(1, min(w.height-5, 18))
 }
 func (w Workspace) issueReport() []string {
@@ -79,7 +82,7 @@ func (w Workspace) issueScreen() string {
 	m := w.monitor
 	width, h := w.issueLayout()
 	title := tr(" F8 历史问题 ", " F8 Past issues ")
-	hint := tr("j/k 选择  Enter 报告  Esc 监控", "j/k Select  Enter Report  Esc Monitor")
+	hint := tr("→/Enter 阅读  ←/Esc 返回  j/k 选择", "→/Enter Read  ←/Esc Back  j/k Select")
 	var lines []string
 	count := ""
 	if r := m.detail; r != nil {
@@ -88,7 +91,7 @@ func (w Workspace) issueScreen() string {
 		start := min(m.offset, max(0, len(lines)-h))
 		count = fmt.Sprintf("%d/%d", min(len(lines), start+h), len(lines))
 		lines = lines[start:min(len(lines), start+h)]
-		hint = tr("j/k 滚动  Esc 列表", "j/k Scroll  Esc List")
+		hint = tr("←/Esc 返回  j/k 滚动", "←/Esc Back  j/k Scroll")
 		if choices := w.replacements(incident{agent: r.Agent}); len(choices) > 0 {
 			hint = tr("n 空白任务 → ", "n Blank task → ") + choices[0] + "  " + hint
 		} else {
@@ -115,6 +118,10 @@ func (w Workspace) issueScreen() string {
 				lines = append(lines, line)
 			}
 		}
+	}
+	if w.compactTerminal() {
+		hint = w.alertFooter()
+		title = strings.Replace(title, " F8 ", " 8 ", 1)
 	}
 	w.monitor = nil
 	return w.overlay(panelFrame(title, count, lines, width, len(lines)+2, true), width, hint)

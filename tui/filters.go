@@ -198,6 +198,9 @@ func (w *Workspace) filterInput(msg tea.Msg) bool {
 }
 func (w Workspace) panelViews(a part) []string {
 	labels := views(a.page)
+	if w.studio.on && w.compactTerminal() && a.page == 3 {
+		labels = []string{tr("全部", "All"), tr("成功", "Passed"), tr("失败", "Failed")}
+	}
 	s := w.snapshot
 	if a.page == 0 && w.tabs[0] == 0 && w.query[0] == "" && len(s.Active)+len(s.Orders)+len(s.PendingReviews) == 0 && len(a.list) > 0 {
 		labels[0] = tr("最近", "Recent")
@@ -207,6 +210,26 @@ func (w Workspace) panelViews(a part) []string {
 
 func (w Workspace) panelTitle(p int, width int, labels []string) string {
 	current := labels[w.tabs[p]]
+	if w.studio.on {
+		if p == 4 {
+			current = tr("项目与报告", "Project & reports")
+		}
+		if w.query[p] != "" {
+			return current + " /" + one(w.query[p])
+		}
+		if len(labels) == 1 {
+			return current
+		}
+		if w.compactTerminal() && p != 1 {
+			parts := slices.Clone(labels)
+			parts[w.tabs[p]] = "[" + current + "]"
+			tabs := strings.Join(parts, "  ")
+			if ansi.StringWidth(tabs) <= width-4 {
+				return tabs
+			}
+		}
+		return fmt.Sprintf("%s ‹%d/%d›", current, w.tabs[p]+1, len(labels))
+	}
 	if w.query[p] != "" {
 		return fmt.Sprintf("[%d] %s /%s", (p+1)%5+1, current, one(w.query[p]))
 	}

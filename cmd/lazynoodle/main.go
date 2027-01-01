@@ -47,6 +47,7 @@ func run() error {
 	if doctor || guide {
 		args = args[1:]
 	}
+	studio := flag.Bool("v2", false, "Five workspaces / 五工作区布局")
 	lang := flag.String("lang", os.Getenv("LAZYNOODLE_LANG"), "UI language / 界面语言 (auto, en, zh)")
 	worker := flag.String("team-worker", "", "Internal team worker ID")
 	var projects []string
@@ -152,7 +153,9 @@ func run() error {
 		return tui.RunTeamWorker(filepath.Join(projects[0], ".noodle"), *worker, cfg.Server.Port)
 	}
 	drafts := tui.Drafts{}
-	return cycleProjects(projects, func(root string, skipped int) (string, error) { return attach(root, en, skipped, drafts, projects) })
+	return cycleProjects(projects, func(root string, skipped int) (string, error) {
+		return attach(root, en, skipped, drafts, projects, *studio)
+	})
 }
 
 // Always start on the requested project. Only an explicit switch may skip
@@ -199,7 +202,7 @@ func cycleProjects(projects []string, open func(string, int) (string, error)) er
 	}
 }
 
-func attach(root string, en bool, skipped int, drafts tui.Drafts, projects []string) (string, error) {
+func attach(root string, en bool, skipped int, drafts tui.Drafts, projects []string, studio bool) (string, error) {
 	var err error
 	var cfg struct {
 		Server  struct{ Port int }
@@ -226,7 +229,11 @@ func attach(root string, en bool, skipped int, drafts tui.Drafts, projects []str
 	tui.Configure(cfg.Routing.Defaults.Provider, cfg.Routing.Defaults.Model)
 	board := tui.NewWorkspace(tui.Options{RuntimeDir: dir, Client: client})
 	board.ProjectRoots = projects
-	board.ShowWorkflow()
+	if studio {
+		board.EnableStudio()
+	} else {
+		board.ShowWorkflow()
+	}
 	board.SkippedProjects = skipped
 	board.LoadDraft(drafts)
 	result, err := tea.NewProgram(board).Run()

@@ -1,5 +1,29 @@
 # Operator guide · 操作指南
 
+## Reading and navigation · 阅读与导航
+
+In both layouts, **→ or Enter** reads the selected item, including pending reviews, worktrees and history summaries. **← or Esc** returns. Use **d** for diffs and **Space** to fold or expand groups. Use **j/k** to move by row or **Shift+←/→** to follow siblings and dependencies in the graph. Forms and confirmation dialogs keep their own Enter actions.
+
+两套布局中，**→ 或 Enter** 都能阅读选中项，包括待审报告、工作树详情和历史分组摘要。**← 或 Esc** 返回。按 **d** 查看差异，按**空格**展开或折叠分组。按 **j/k** 逐行选择，在拓扑里按 **Shift+←/→** 切换同层节点或沿依赖关系移动。表单和确认弹窗里的 Enter 仍按提示执行。
+
+## Narrow terminals and optional workspaces · 手机布局与可选工作区
+
+At 28–67 columns with at least 10 rows, or 68–96 columns with 10–20 rows, the standard workflow tree stacks above a report preview. From the scheduler, Enter opens the failed node shown in the preview. Press 8 for alerts. The bottom bar supports taps when the terminal forwards mouse clicks. Below 28 columns or 10 rows, input pauses until the terminal grows. Hide the keyboard or reduce the font size to resume.
+
+在 28–67 列且至少 10 行，或 68–96 列且 10–20 行的终端中，普通工作流树和报告预览上下排列。选中调度器时，回车可打开预览中的失败报告。按 8 查看告警。终端转发鼠标点击时，可点底栏选择节点、阅读或返回、新建任务。少于 28 列或 10 行时暂停输入，收起软键盘或缩小字号即可恢复。
+
+In alerts, tap Past → Read to inspect a recorded failure. Use the arrows or scroll wheel to navigate. Check opens a takeover preview when a replacement is available. Only pressing Enter in the confirmation screen dispatches the task.
+
+告警底栏点「历史」再点「报告」可查看历史失败记录。用上下箭头或滚轮浏览。有可用的替代执行者时，点「预览」可检查原任务和目标执行者。只有在确认页按 Enter 才会派发。
+
+On narrow terminals, tap a task field and use ‹ › to cycle values. Team opens the plan request for the current goal. The team footer changes by phase. Press 6 from the board to reopen an existing team. Enter requests a plan, applies local assignment edits, or confirms dispatch according to the title. No footer tap dispatches a task.
+
+窄屏新建任务时，可点选字段并用 ‹ › 切换选项。填好目标后点「团队」预览规划请求。团队底栏随阶段切换，在看板按 6 可重新打开已有团队。按标题提示使用 Enter 请求规划、应用分工修改或确认派发。点按底栏不会派发任务。
+
+Try `lazynoodle --v2` for Board, Workflow, Lab, Knowledge and Review (1–5). Ctrl+P opens commands. Use n for single tasks, team plans or read-only audit plans. Lab shows recorded durations and reported usage. Knowledge includes archived reports and up to 64 KiB per project document at startup (AGENTS.md, README.md, wiki/index.md, docs/README.md).
+
+使用 `lazynoodle --v2 --lang zh` 试用五个工作区。按 1–5 切换工作台、工作流、实验室、知识库和审核。Ctrl+P 打开命令菜单，n 可选择单任务、团队规划或只读审计规划。实验室显示历史耗时和已上报用量。知识库展示归档报告和启动时读取的上述项目文档，每份最多 64 KiB。
+
 ## Preferences · 个性化
 
 Create `~/.config/lazynoodle/tui.toml` or use `$XDG_CONFIG_HOME/lazynoodle/tui.toml`. These settings apply to this client across projects. Enable only providers supported and authorized by your scheduler.

@@ -7,6 +7,7 @@ import (
 )
 
 type row struct {
+	promptOnly   bool
 	group        string
 	deps         []int
 	audit        delivery
@@ -84,6 +85,7 @@ func rowsFor(s Snapshot, page int) []row {
 			x.Step = q.TaskKey
 			if x.Body == "" {
 				x.Body = plain(q.Prompt)
+				x.promptOnly = x.Body != ""
 			}
 		}
 		if page == 0 {
@@ -123,7 +125,8 @@ func rowsFor(s Snapshot, page int) []row {
 			r.State = st.Status
 			r.Agent = nonEmpty(r.Agent, st.Provider)
 			r.Model = nonEmpty(r.Model, st.Model)
-			if r.Body == "" {
+			promptOnly := r.Body == "" && st.Prompt != ""
+			if promptOnly {
 				r.Body = plain(st.Prompt)
 			}
 			for _, p := range pending {
@@ -135,6 +138,7 @@ func rowsFor(s Snapshot, page int) []row {
 				r.Title += " · " + r.Agent
 			}
 			y := entry(r)
+			y.promptOnly = promptOnly
 			y.key = fmt.Sprintf("%s:%d", x.key, j)
 			add(y, x.key)
 		}

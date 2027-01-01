@@ -13,6 +13,8 @@ import (
 )
 
 type Workspace struct {
+	sizeKnown          bool
+	studio             studioState
 	attemptedTakeovers map[string]bool
 	monitor            *monitor
 	editor             *assignmentEditor
@@ -145,6 +147,24 @@ func (w Workspace) scheduleAnimation(cmd tea.Cmd) (tea.Model, tea.Cmd) {
 	return w, cmd
 }
 func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if _, ok := msg.(tea.WindowSizeMsg); ok {
+		w.sizeKnown = true
+	}
+	// Keep updates flowing while an invisible dialog cannot accept user input.
+	if (w.sizeKnown || w.width > 0 && w.height > 0) && w.tooSmall() {
+		switch v := msg.(type) {
+		case tea.KeyPressMsg:
+			if v.String() == "ctrl+c" {
+				return w, tea.Quit
+			}
+			return w, nil
+		case tea.PasteMsg, tea.MouseClickMsg, tea.MouseWheelMsg:
+			return w, nil
+		}
+	}
+	if w.studio.menu != "" && w.menuInput(msg) {
+		return w, nil
+	}
 	switch v := msg.(type) {
 	case projectResult:
 		cmd := w.applyProject(v)
@@ -182,10 +202,14 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return w, cmd
 	case tea.KeyPressMsg:
 		if w.monitor != nil {
-			cmd := w.monitorKey(v.String())
+			key := v.String()
+			if key == "8" && w.compactTerminal() {
+				key = "f8"
+			}
+			cmd := w.monitorKey(key)
 			return w, cmd
 		}
-		if v.Code == tea.KeyF8 && !w.picker.open && !w.taskEditor.open && !w.teamOpen && !w.help && !w.searching && !w.steerOpen && w.confirm == "" && w.patch == "" {
+		if (v.Code == tea.KeyF8 || (v.String() == "8" && w.compactTerminal())) && !w.picker.open && !w.taskEditor.open && !w.teamOpen && !w.help && !w.searching && !w.steerOpen && w.confirm == "" && w.patch == "" {
 			w.monitor = &monitor{}
 			return w, nil
 		}
@@ -207,6 +231,18 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			w.applyAdvice()
 			return w, nil
 		}
+		if w.taskEditor.open && w.taskEditor.plan != "" && v.Code == tea.KeyTab {
+			return w, nil
+		}
+		if w.taskEditor.open && w.taskEditor.plan != "" && v.Code == tea.KeyEnter {
+			if strings.TrimSpace(w.taskEditor.prompt) == "" {
+				return w, nil
+			}
+			v.Code = tea.KeyF5
+		}
+		if w.compactTerminal() && v.String() == "6" && !w.taskEditor.open && w.team != nil {
+			v.Code = tea.KeyF5
+		}
 		if v.Code == tea.KeyF5 && !w.help && !w.searching && !w.steerOpen && w.confirm == "" && w.patch == "" {
 			if w.team != nil && w.team.Phase >= finished && w.taskEditor.open && !w.taskEditor.edit && strings.TrimSpace(w.taskEditor.prompt) != "" {
 				w.lastTeam = w.team
@@ -214,6 +250,9 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			if w.team == nil && w.taskEditor.open && !w.taskEditor.edit && strings.TrimSpace(w.taskEditor.prompt) != "" {
 				w.team = newTeam(strings.TrimSpace(w.taskEditor.prompt))
+				if w.taskEditor.plan == "audit" {
+					w.team.Template = 2
+				}
 			}
 			if w.team != nil {
 				w.teamOpen = true
@@ -224,7 +263,23 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return w, nil
 		}
 	case tea.PasteMsg, tea.MouseClickMsg, tea.MouseWheelMsg:
-		if w.monitor != nil || w.picker.open || w.teamOpen {
+		if w.monitor != nil {
+			w.alertPointer(msg)
+			return w, nil
+		}
+		if w.taskEditor.open && !w.teamOpen && !w.picker.open && !w.tooSmall() && w.compactTerminal() {
+			if m, ok := msg.(tea.MouseClickMsg); ok {
+				if code := w.taskTouchKey(m.Mouse()); code != 0 {
+					return w.update(tea.KeyPressMsg{Code: code})
+				}
+				return w, nil
+			}
+		}
+		if w.teamOpen && !w.picker.open {
+			w.teamTouch(msg)
+			return w, nil
+		}
+		if w.picker.open {
 			return w, nil
 		}
 	}
@@ -347,7 +402,7 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if w.logs && (key == "up" || key == "k" || key == "pgup" || key == "g") {
 		w.pauseLog()
 	}
-	if w.page == 3 && !w.focus && len(w.rows) > 0 && (key == "space" || key == " " || key == "enter") && w.rows[w.pos].group != "" {
+	if w.page == 3 && !w.focus && len(w.rows) > 0 && (key == "space" || key == " ") && w.rows[w.pos].group != "" {
 		if w.expanded == nil {
 			w.expanded = map[string]bool{}
 		}
@@ -365,6 +420,9 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		w.rows = nil
 		w.pos = 0
 		w.rebuild()
+		return w, nil
+	}
+	if w.studio.on && w.patch == "" && w.studioKey(key) {
 		return w, nil
 	}
 	if key == "3" {
@@ -456,11 +514,7 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	switch key {
 	case "esc", "left", "h":
-		w.zoom = false
-		w.focus = false
-		w.logs = false
-		w.detailSession = ""
-		w.scroll = 0
+		w.leaveReading()
 	case "j", "down", "k", "up":
 		delta := 1
 		if key == "k" || key == "up" {
@@ -511,12 +565,7 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if len(w.rows) == 0 {
 			return w, nil
 		}
-		if key == "enter" && !w.focus && (w.rows[w.pos].review >= 0 || w.page == 1 && w.tabs[1] == 2) {
-			cmd := w.openPatch()
-			return w, cmd
-		}
-		w.focus = true
-		w.scroll = 0
+		w.readSelection()
 	case "m", "x", "c":
 		if w.page == 2 && !w.focus && len(w.rows) > 0 && w.rows[w.pos].review >= 0 {
 			w.detailSession = ""
@@ -530,7 +579,7 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return w.delegate(msg)
 		}
 	case "n":
-		w.taskEditor.OpenNew()
+		w.openTask()
 		return w, nil
 	case "p", "`", "ctrl+c":
 		w.logs = false
@@ -553,6 +602,8 @@ func fill(s string, n int) string {
 }
 func stateBadge(s string) string {
 	switch s {
+	case "doc":
+		return muted.Render(tr("只读", "Read"))
 	case "group":
 		return muted.Render(tr("组", "Group"))
 	case "waiting":
@@ -633,7 +684,12 @@ func (w Workspace) text(width int) []string {
 		meta = append(meta, durationLabel(r.Seconds))
 	}
 	add(strings.Join(meta, "  "))
-	if w.page == 4 && !w.logs {
+	if w.studio.on && w.page == 3 && !w.logs {
+		for _, line := range w.runStats(r, width) {
+			add(line)
+		}
+	}
+	if w.page == 4 && !w.logs && r.ID == "root" {
 		lines = append(lines, usageLines(w.snapshot, width)...)
 		add("")
 		add(titleStyle.Render(tr("执行者健康 · 各取最近 20 次", "Agent health · last 20 each")))
@@ -706,6 +762,9 @@ func (w Workspace) text(width int) []string {
 		add("")
 	}
 	if r.Body != "" {
+		if r.promptOnly {
+			add(muted.Render(tr("任务描述", "Task description")))
+		}
 		if w.cache == nil || w.cache.body != r.Body || w.cache.width != width {
 			c := reportCache{r.Body, width, reportLines(r.Body, width)}
 			if w.cache == nil {
@@ -738,4 +797,20 @@ func (w Workspace) View() tea.View {
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	return v
+}
+
+// Share the same read-only action between Enter, Right and the phone bar.
+func (w *Workspace) readSelection() {
+	if w.portrait() {
+		w.choose(w.phoneTarget())
+	}
+	w.focus = true
+	w.scroll = 0
+}
+func (w *Workspace) leaveReading() {
+	w.zoom = false
+	w.focus = false
+	w.logs = false
+	w.detailSession = ""
+	w.scroll = 0
 }

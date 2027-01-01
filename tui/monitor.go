@@ -117,7 +117,7 @@ func (w *Workspace) monitorKey(key string) tea.Cmd {
 	if m.confirm != nil {
 		r := *m.confirm
 		switch key {
-		case "esc", "q", "f8", "ctrl+c":
+		case "esc", "left", "q", "f8", "ctrl+c":
 			m.confirm = nil
 			m.offset = 0
 		case "j", "down":
@@ -151,7 +151,7 @@ func (w *Workspace) monitorKey(key string) tea.Cmd {
 	rows := w.incidents()
 	m.pos = min(max(0, len(rows)-1), m.pos)
 	switch key {
-	case "esc", "q", "f8", "ctrl+c":
+	case "esc", "left", "q", "f8", "ctrl+c":
 		w.monitor = nil
 	case "j", "down":
 		if m.pos+1 < len(rows) {
@@ -159,7 +159,7 @@ func (w *Workspace) monitorKey(key string) tea.Cmd {
 		}
 	case "k", "up":
 		m.pos = max(0, m.pos-1)
-	case "enter":
+	case "enter", "right":
 		if len(rows) > 0 && rows[m.pos].prompt != "" {
 			r := rows[m.pos]
 			if choices := w.replacements(r); len(choices) > 0 {
@@ -201,6 +201,9 @@ func (w Workspace) confirmLines() []string {
 	var lines []string
 	add := func(s string) { lines = append(lines, strings.Split(ansi.Hardwrap(s, width-2, true), "\n")...) }
 	add(warnStyle.Render(tr("向另一执行者发送原始任务，默认模型。可能重复修改或计费，先检查旧工作树。", "Resends the original prompt using the default model. Check prior work for duplicate effects and charges.")))
+	if w.compactTerminal() {
+		add(tr("按 Enter 确认派发 → ", "Enter to dispatch to ") + one(w.monitor.target))
+	}
 	add(r.id)
 	add(r.prompt)
 
@@ -221,7 +224,7 @@ func (w Workspace) monitorScreen() string {
 	var lines []string
 	add := func(s string) { lines = append(lines, strings.Split(ansi.Hardwrap(s, inner, true), "\n")...) }
 	title := tr(" F8 监控与接管 ", " F8 Monitor ")
-	hint := tr("h 历史问题  j/k 选择  Enter 接管  Esc 返回", "h History  j/k Select  Enter Inspect  Esc Back")
+	hint := tr("h 历史问题  j/k 选择  →/Enter 预览  ←/Esc 返回", "h History  j/k Select  →/Enter Inspect  ←/Esc Back")
 	if m.confirm != nil {
 		r := m.confirm
 		title = tr(" 接管确认 ", " Confirm takeover ") + one(r.agent) + " → " + m.target + " "
@@ -257,6 +260,10 @@ func (w Workspace) monitorScreen() string {
 				add(tr("暂无可用的替代执行者", "No alternative provider available"))
 			}
 		}
+	}
+	if w.compactTerminal() {
+		hint = w.alertFooter()
+		title = strings.Replace(title, " F8 ", " 8 ", 1)
 	}
 	w.monitor = nil
 	return w.overlay(panelFrame(title, "", lines, width, min(h, len(lines))+2, true), width, hint)

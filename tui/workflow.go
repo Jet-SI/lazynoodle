@@ -167,7 +167,13 @@ func (w Workspace) assignmentScreen() string {
 		}
 		lines = append(lines, line)
 	}
+	header := tr(" 编辑分工 · 执行 → 审核 ", " Assignments · Worker → Reviewer ")
+	footer := tr("j/k 选任务  Enter 应用到预览  Esc 放弃", "j/k Select  Enter Apply to preview  Esc Discard")
+	if w.compactTerminal() {
+		header = tr(" Enter 应用到预览 ", " Enter Apply to preview ")
+		footer = w.teamTouchFooter()
+	}
 	w.teamOpen = false
-	box := panelFrame(tr(" 编辑分工 · 执行 → 审核 ", " Assignments · Worker → Reviewer "), fmt.Sprintf("%d/%d", e.pos+1, len(e.draft.Steps)), lines, width, h+2, true)
-	return w.overlay(box, width, tr("j/k 选任务  Enter 应用到预览  Esc 放弃", "j/k Select  Enter Apply to preview  Esc Discard"))
+	box := panelFrame(header, fmt.Sprintf("%d/%d", e.pos+1, len(e.draft.Steps)), lines, width, h+2, true)
+	return w.overlay(box, width, footer)
 }
