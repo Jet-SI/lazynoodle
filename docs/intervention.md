@@ -1,25 +1,5 @@
 # F5 团队介入 / Team intervention
 
-## 主控接入 / Integration
-
-在 `Workspace.Update` 的 `if w.teamOpen` 分支中，将以下判断放在
-`cmd := w.teamKey(v)` 前。仅在 F5 面板处理大写键，编辑分工时仍由编辑器接收输入。
-
-In the F5 branch of `Workspace.Update`, insert this check before
-`cmd := w.teamKey(v)`. Keep the uppercase key string intact.
-
-```go
-if w.interventionKey(v.String()) {
-    return w, nil
-}
-```
-
-将非空的 `w.interventionHint()` 放在团队面板常驻操作提示中。暂停时保留阶段名称，
-同时展示暂停提示。无需额外启动 worker 或调用派发函数。
-
-Show a nonempty `w.interventionHint()` alongside the phase in the persistent
-team controls. No extra worker launch or dispatch call is needed.
-
 ## 操作 / Controls
 
 - **P** 在规划中或执行中暂停后续派发，再按继续。仅影响当前团队。已写入派发意图的请求和运行中的任务继续，仍记录完成、失败和审查状态。规划完成后进入预览，仍需 Enter 确认。X 停止后不能用 P 恢复。

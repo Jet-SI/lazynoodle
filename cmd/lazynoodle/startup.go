@@ -14,6 +14,7 @@ func startGuide(en bool) string {
 		return strings.TrimSpace(`
 LazyNoodle · Quick start
 
+Run lazynoodle up in a trusted Git root to initialize and connect.
 Try lazynoodle demo offline. No project, scheduler or agents required.
 Set up Noodle for a new project: https://github.com/poteto/noodle#install
 
@@ -29,6 +30,7 @@ Closing the dashboard leaves the scheduler running.`)
 	return strings.TrimSpace(`
 LazyNoodle · 快速入门
 
+在可信 Git 根目录运行 lazynoodle up 可引导初始化并连接。
 运行 lazynoodle demo 离线体验，无需项目、调度器或执行者。
 新项目请先按上游说明安装和配置 Noodle。
 https://github.com/poteto/noodle#install

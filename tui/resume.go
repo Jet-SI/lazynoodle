@@ -27,6 +27,7 @@ func LastProject() (string, bool, error) {
 }
 
 func (w *Workspace) RestoreView() {
+	w.loadTriage()
 	h, _, err := readProjects()
 	if err != nil {
 		return
@@ -35,7 +36,7 @@ func (w *Workspace) RestoreView() {
 	if !ok || b.Studio != w.studio.on || b.Page < 0 || b.Page >= len(w.tabs) || b.Tab < 0 || b.Tab >= len(views(b.Page)) {
 		return
 	}
-	if b.Split >= 15 && b.Split <= 80 {
+	if b.Split > 0 && b.Split <= 65 {
 		w.splitPercent = b.Split
 	}
 	w.graph.withHistory = b.History

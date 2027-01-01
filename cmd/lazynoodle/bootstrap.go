@@ -20,7 +20,7 @@ import (
 	"lazynoodle/tui"
 )
 
-const bootstrapConfig = "mode = \"supervised\"\n"
+const bootstrapConfig = "mode = \"supervised\"\n[server]\nenabled = true\n"
 
 type bootstrap struct {
 	root    string
@@ -129,7 +129,13 @@ func runBootstrap(args []string) error {
 			} else {
 				w.ShowWorkflow()
 			}
-			_, err := tea.NewProgram(w, tea.WithContext(ctx)).Run()
+			noteProject(b.root)
+			w.RestoreView()
+			w.UpdateNotice = cachedUpdate(b.en)
+			result, err := tea.NewProgram(w, tea.WithContext(ctx)).Run()
+			if final, ok := result.(tui.Workspace); ok && err == nil {
+				return final.SaveView()
+			}
 			return err
 		}
 	}
@@ -189,7 +195,7 @@ func (b bootstrap) run(up bool) error {
 	fi, err := os.Lstat(path)
 	switch {
 	case os.IsNotExist(err):
-		ok, err := b.confirm(b.tr("创建 .noodle.toml（仅 mode = \"supervised\"）？", "Create .noodle.toml with only mode = \"supervised\"?"))
+		ok, err := b.confirm(b.tr("创建 .noodle.toml（监督模式，启用本机服务）？", "Create .noodle.toml in supervised mode with local server enabled?"))
 		if err != nil || !ok {
 			return err
 		}
@@ -219,12 +225,17 @@ func (b bootstrap) run(up bool) error {
 	}
 	var cfg struct {
 		connectionConfig
-		Mode string
+		Mode   string
+		Server struct {
+			Port    int
+			Enabled *bool
+		}
 	}
 	meta, err := toml.Decode(string(data), &cfg)
 	if err != nil {
 		return errors.New(b.tr("配置无效，请检查 .noodle.toml", "Invalid .noodle.toml"))
 	}
+	cfg.connectionConfig.Server.Port = cfg.Server.Port
 	if err = cfg.validate(b.en); err != nil {
 		return err
 	}
@@ -245,6 +256,9 @@ func (b bootstrap) run(up bool) error {
 	}
 	if !meta.IsDefined("mode") || cfg.Mode != "supervised" {
 		return errors.New(b.tr("仅允许启动显式 mode = \"supervised\" 的项目", "Starting requires explicit mode = \"supervised\""))
+	}
+	if cfg.Server.Enabled != nil && !*cfg.Server.Enabled {
+		return errors.New(b.tr("请先启用 server.enabled", "Enable server.enabled before starting"))
 	}
 	bin := b.tool("noodle")
 	if bin == "" {

@@ -13,6 +13,8 @@ import (
 )
 
 type Workspace struct {
+	triage             triageState
+	UpdateNotice       string
 	resumeKey          string
 	splitPercent       int
 	draggingSplit      bool
@@ -180,6 +182,9 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return w, nil
 		}
 	}
+	if w.patch == "" && w.resizeInput(msg) {
+		return w, nil
+	}
 	if !w.devBlocked() {
 		switch v := msg.(type) {
 		case tea.KeyPressMsg:
@@ -266,6 +271,9 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return w, cmd
 		}
 		if w.teamOpen {
+			if w.interventionKey(v.String()) {
+				return w, nil
+			}
 			cmd := w.teamKey(v)
 			return w, cmd
 		}
@@ -435,6 +443,7 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return w.delegate(msg)
 	}
 	key := k.String()
+	w.UpdateNotice = ""
 	w.SkippedProjects = 0
 	if k.Code == tea.KeyF4 && w.patch == "" && w.draft != nil {
 		w.taskEditor = *w.draft

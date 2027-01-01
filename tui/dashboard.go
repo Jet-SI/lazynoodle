@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/charmbracelet/x/ansi"
 	"lazynoodle"
+	"slices"
 
 	"path/filepath"
 	"strings"
@@ -21,6 +22,19 @@ var order = []int{4, 0, 1, 2, 3}
 func (w Workspace) project() string { return one(filepath.Base(filepath.Dir(w.runtimeDir))) }
 func (w Workspace) allItems(p int) []row {
 	s := w.snapshot
+	filtered := len(w.triage) > 0 && (p == 0 || p == 1 && !w.graph.withHistory && w.query[1] == "")
+	if filtered {
+		s = w.visibleOrders(s)
+		// Idle graphs would otherwise redisplay the archived failure as recent history.
+		s.History.Records = slices.DeleteFunc(slices.Clone(s.History.Records), func(r record) bool { return w.triage.marked(r.Order, r.ID) })
+	}
+	list := func() []row {
+		rows := rowsFor(s, p)
+		if filtered {
+			return w.originalQueueRows(rows)
+		}
+		return rows
+	}
 	if p == 4 && w.studio.on {
 		return w.knowledge()
 	}
@@ -29,7 +43,7 @@ func (w Workspace) allItems(p int) []row {
 	}
 	if p == 0 {
 		s.History.Records = nil
-		live := rowsFor(s, p)
+		live := list()
 		out := live[:0]
 		for _, r := range live {
 			if r.review < 0 && r.State != "completed" && r.State != "cancelled" {
@@ -54,7 +68,7 @@ func (w Workspace) allItems(p int) []row {
 			s.History.Records = group
 		}
 	}
-	return rowsFor(s, p)
+	return list()
 }
 func (w *Workspace) switchTo(i int) {
 	w.statusLine = ""
@@ -510,6 +524,9 @@ func (w Workspace) screen() string {
 	if n := len(w.incidents()); n > 0 {
 		help = warnStyle.Render(fmt.Sprintf(tr("F8 关注 %d  ", "F8 Alerts %d  "), n)) + help
 	}
+	if w.UpdateNotice != "" && w.patch == "" {
+		help = w.UpdateNotice + "  " + help
+	}
 	if w.statusLine != "" && w.patch == "" {
 		help = one(w.statusLine) + "  " + help
 	}
@@ -529,7 +546,7 @@ func (w Workspace) screen() string {
 	if w.searching {
 		help = "/ " + w.query[w.page] + tr("▏  Enter 保留  Esc 取消", "▏  Enter Keep  Esc Cancel")
 	}
-	if w.studio.on && w.statusLine == "" && w.err == nil && !w.searching && !w.quitPending && !w.deletePending && w.patch == "" {
+	if w.statusLine == "" && w.err == nil && !w.searching && !w.quitPending && !w.deletePending && w.patch == "" {
 		help = "^P " + tr("命令", "Menu") + "  " + help
 	}
 	footer := blue.Render(fill(shortcutHints(help), width-8)) + muted.Render("  "+noodle.ShortVersion())

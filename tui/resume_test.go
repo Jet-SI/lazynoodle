@@ -98,3 +98,21 @@ func TestBilingualViewportMatrix(t *testing.T) {
 		}
 	}
 }
+
+func TestArchivedFailureStaysOutOfIdleGraph(t *testing.T) {
+	w := triageFixture(t)
+	w.monitorKey("a")
+	w.monitor = nil
+	w.switchTo(1)
+	if len(w.rows) != 1 || w.rows[0].ID != "root" {
+		t.Fatalf("archived failure resurfaced: %#v", w.rows)
+	}
+	w.switchTo(0)
+	if len(w.rows) != 0 {
+		t.Fatal("archived order in task list")
+	}
+	w.switchTo(3)
+	if len(w.rows) == 0 {
+		t.Fatal("lost history")
+	}
+}

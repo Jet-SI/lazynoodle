@@ -172,6 +172,9 @@ func (w Workspace) teamLines() []string {
 		}
 		add(t.Failure.Order)
 	}
+	if hint := w.interventionHint(); hint != "" {
+		add(blue.Render(hint))
+	}
 	if t.Phase == preview {
 		t.previewLines(add)
 	}
@@ -336,6 +339,9 @@ func (w Workspace) teamScreen() string {
 		case t.Phase < finished:
 			top += tr("· X 停止后续派发", "· X Stop dispatch")
 		}
+	}
+	if hint := w.interventionHint(); hint != "" && !w.compactTerminal() {
+		top += "· " + hint + " "
 	}
 	w.teamOpen = false
 	return w.overlay(panelFrame(top, fmt.Sprintf("%d/%d", end, len(lines)), lines[start:end], width, h+2, true), width, footer)

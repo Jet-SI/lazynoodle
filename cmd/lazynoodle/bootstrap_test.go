@@ -59,7 +59,7 @@ func TestBootstrapInit(t *testing.T) {
 	}
 	path := filepath.Join(b.root, ".noodle.toml")
 	data, err := os.ReadFile(path)
-	if err != nil || string(data) != "mode = \"supervised\"\n" {
+	if err != nil || string(data) != "mode = \"supervised\"\n[server]\nenabled = true\n" {
 		t.Fatal(string(data), err)
 	}
 	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0600 {

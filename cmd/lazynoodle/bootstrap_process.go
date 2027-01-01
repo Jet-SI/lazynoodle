@@ -80,6 +80,16 @@ func (b bootstrap) start(bin, dir string, cfg connectionConfig) (result error) {
 	defer cancel()
 	cmd := exec.Command(bin, "start")
 	cmd.Dir = b.root
+	for _, v := range os.Environ() {
+		key, _, _ := strings.Cut(v, "=")
+		switch key {
+		case "NOODLE_PROJECT_DIR", "NOODLE_SESSION_ID", "NOODLE_WORKTREE", "NOODLE_NO_BROWSER", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE":
+			continue
+		}
+		cmd.Env = append(cmd.Env, v)
+	}
+	cmd.Env = append(cmd.Env, "NOODLE_NO_BROWSER=1")
+
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("noodle start: %w", err)
