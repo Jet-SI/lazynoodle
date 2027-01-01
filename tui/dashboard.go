@@ -81,7 +81,7 @@ func (w Workspace) cols() (int, int, int) {
 		}
 		return width, 0, h
 	}
-	l := min(58, max(28, width*sidebarPercent/100))
+	l := w.sidebarWidth()
 	return l, width - l - 5, h
 }
 
@@ -434,9 +434,20 @@ func (w Workspace) screen() string {
 		gap := ""
 		if l > 0 {
 			gap = " "
+			if w.draggingSplit {
+				gap = blue.Render("┃")
+			}
+			hint := tr(" 拖动或 <> 调宽 ", " Drag or <> resize ")
+			if ansi.StringWidth(hint+counter) <= r+2 {
+				counter = hint + counter
+			}
 		}
 		for i, line := range panelFrame(title, counter, lines, r+4, h+2, w.focus) {
-			out[i] += gap + line
+			if l > 0 && i == (h+2)/2 {
+				out[i] += blue.Render("↔") + line
+			} else {
+				out[i] += gap + line
+			}
 		}
 	}
 	read := tr("→/Enter 阅读", "→/Enter Read")

@@ -40,21 +40,24 @@ func (w Workspace) network(width, height int) network {
 		}
 		index[r.key] = i
 	}
-	compact := w.graph.compact || height < 19
-	gap := 2
-	minW, maxW := 16, 48
-	if compact {
-		g.cardH = 4
-		minW, maxW = 12, 18
-		gap = 2
-	}
-	leaves := 0
+	const gap = 1
+	leaves, levels := 0, 0
 	for _, v := range g.nodes {
+		levels = max(levels, v.depth+1)
 		if len(v.children) == 0 {
 			leaves++
 		}
 	}
-	g.cardW = min(maxW, max(minW, (width+gap)/max(1, leaves)-gap))
+	// Keep detail rows whenever all levels fit. Narrow cards use the
+	// available columns before resorting to horizontal scrolling.
+	maxW := 48
+	if w.graph.compact || levels*(g.cardH+gap)-gap > height {
+		g.cardH = 4
+		if w.graph.compact {
+			maxW = 24
+		}
+	}
+	g.cardW = min(maxW, max(12, (width+gap)/leaves-gap))
 	pitch := g.cardW + gap
 	g.span = leaves*pitch - gap
 	col := 0
@@ -196,13 +199,13 @@ func (w Workspace) graphCard(i int, g network) []string {
 			title += " " + one(r.Step)
 		}
 	}
-	label := fill(title, g.cardW-4)
+	label := fill(title, g.cardW-2)
 	if i == w.pos {
 		label = selectedRow.Render(label)
 	}
-	body := []string{" " + label, " " + r.badge()}
+	body := []string{label, r.badge()}
 	if g.cardH == 5 {
-		body = append(body, " "+muted.Render(fill(detail, g.cardW-4)))
+		body = append(body, muted.Render(fill(detail, g.cardW-2)))
 	}
 	card := panelFrame("", "", body, g.cardW, g.cardH, i == w.pos)
 	if v.parent >= 0 {
@@ -287,7 +290,7 @@ func (w Workspace) drawGraph(width, height int) []string {
 					}
 					put(k, fork, blue.Render(mark))
 				}
-				if x == mid {
+				if x == mid && left == right {
 					for y := top; y <= fork; y++ {
 						mark := "│"
 						if w.shimmerIndex%(bottom-top+1) == y-top {
@@ -330,9 +333,9 @@ func (w Workspace) drawGraph(width, height int) []string {
 			}
 		}
 	}
-	if height-g.oy-g.high >= 6 {
+	if height-g.oy-g.high >= 3 {
 		r := w.rows[w.pos]
-		start := g.oy + g.high + 1
+		start := g.oy + g.high
 		canvas[start][0] = muted.Render(strings.Repeat("─", width))
 		canvas[start] = canvas[start][:1]
 		info := one(r.Title)
@@ -353,8 +356,8 @@ func (w Workspace) drawGraph(width, height int) []string {
 			}
 		}
 		text := strings.Split(ansi.Hardwrap(plain(body), width, false), "\n")
-		for j := 0; j < min(len(text), height-start-3, 6); j++ {
-			canvas[start+3+j] = []string{fill(text[j], width)}
+		for j := 0; j < min(len(text), height-start-2, 6); j++ {
+			canvas[start+2+j] = []string{fill(text[j], width)}
 		}
 	}
 	lines := make([]string, height)
