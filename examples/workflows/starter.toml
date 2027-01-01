@@ -1,0 +1,5 @@
+[workflows]
+"接口兼容性" = "列出范围内受影响的调用方，先补兼容性测试，再规划最小修改，最后独立复核旧接口行为。"
+"文档核对" = "对照现有实现核对文档和示例，列出差异及文件位置。仅规划用户指定范围内的文档修改。"
+"Migration rehearsal" = "Identify reversible steps, test the migration on synthetic fixtures and verify rollback. Keep production data out of scope."
+"Performance baseline" = "Plan a reproducible local benchmark first. Compare the same inputs before and after a focused change and report variability."
