@@ -148,13 +148,19 @@ type studioItem struct{ label, key string }
 func (w Workspace) menuItems() []studioItem {
 	a := []studioItem{{tr("单任务", "Single"), "single"}, {tr("团队规划", "Team"), "team"}, {tr("只读发版检查", "Release audit"), "audit"}}
 	if w.studio.menu == "commands" {
-		for i, s := range studioNames() {
+		names := studioNames()
+		if !w.studio.on {
+			for i, p := range order {
+				names[i] = views(p)[0]
+			}
+		}
+		for i, s := range names {
 			a = append(a, studioItem{s, fmt.Sprint(i + 1)})
 		}
 		a = append(a, studioItem{tr("查看告警", "Alerts"), "alerts"}, studioItem{tr("用量趋势", "Usage trends"), "trends"}, studioItem{tr("偏好设置", "Settings"), "settings"}, studioItem{tr("帮助", "Help"), "help"})
 	}
 	return slices.DeleteFunc(a, func(v studioItem) bool {
-		return !strings.Contains(strings.ToLower(v.label+" "+v.key), strings.ToLower(w.studio.filter))
+		return !matchesCommand(v.label+" "+v.key, w.studio.filter)
 	})
 }
 func (w Workspace) menuScreen() string {
@@ -202,7 +208,18 @@ func (w *Workspace) menuInput(msg tea.Msg) bool {
 				return w.menuInput(tea.KeyPressMsg{Code: tea.KeyEnter})
 			}
 			return true
-		case tea.MouseWheelMsg, tea.PasteMsg:
+		case tea.MouseWheelMsg:
+			if msg.(tea.MouseWheelMsg).Button == tea.MouseWheelUp {
+				w.studio.pos = max(0, w.studio.pos-1)
+			} else {
+				w.studio.pos = max(0, min(len(a)-1, w.studio.pos+1))
+			}
+			return true
+		case tea.PasteMsg:
+			if w.studio.menu == "commands" {
+				w.studio.filter = one(msg.(tea.PasteMsg).Content)
+				w.studio.pos = 0
+			}
 			return true
 		}
 		return false
@@ -241,7 +258,11 @@ func (w *Workspace) menuInput(msg tea.Msg) bool {
 			w.quickStart = false
 			w.helpScroll = 0
 		default:
-			w.studioKey(choice)
+			if w.studio.on {
+				w.studioKey(choice)
+			} else {
+				w.switchTo(order[choice[0]-'1'])
+			}
 		}
 	default:
 		if w.studio.menu == "new" {
@@ -342,4 +363,20 @@ func (w Workspace) runStats(r row, width int) []string {
 		out = append(out, "Tokens "+tokens+" · USD "+spend)
 	}
 	return out
+}
+
+// Match ordered runes, so both "wfl" and "工流" find Workflow.
+func matchesCommand(label, query string) bool {
+	rest := strings.ToLower(label)
+	for _, r := range strings.ToLower(strings.TrimSpace(query)) {
+		if r == ' ' {
+			continue
+		}
+		_, tail, ok := strings.Cut(rest, string(r))
+		if !ok {
+			return false
+		}
+		rest = tail
+	}
+	return true
 }

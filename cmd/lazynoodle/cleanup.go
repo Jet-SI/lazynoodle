@@ -14,6 +14,9 @@ import (
 var managedName = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9_-]*-[0-9]+-(execute|review|plan|reflect)$")
 
 func cleanMerged(root string, apply bool) error {
+	return cleanTasks(root, apply, false)
+}
+func cleanTasks(root string, apply, branches bool) error {
 	git := func(dir string, args ...string) (string, error) {
 		b, e := exec.Command("git", append([]string{"-C", dir, "--no-optional-locks", "-c", "core.fsmonitor=false"}, args...)...).Output()
 		return strings.TrimSpace(string(b)), e
@@ -58,6 +61,18 @@ func cleanMerged(root string, apply bool) error {
 		if _, err = git(root, "merge-base", "--is-ancestor", "refs/heads/"+branch, "HEAD"); err != nil {
 			continue
 		}
+		common, err := git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+		if err != nil {
+			return err
+		}
+		other, err := git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
+		if err != nil || common != other {
+			continue
+		}
+		top, err := git(path, "rev-parse", "--show-toplevel")
+		if err != nil || top != path {
+			continue
+		}
 		status, err := git(path, "status", "--porcelain", "--ignored", "--untracked-files=all")
 		if err != nil || status != "" {
 			continue
@@ -67,8 +82,20 @@ func cleanMerged(root string, apply bool) error {
 				return fmt.Errorf("cannot remove %s: %w", path, err)
 			}
 			fmt.Println("Removed", path)
+			if branches {
+				if _, err := git(root, "merge-base", "--is-ancestor", "refs/heads/"+branch, "HEAD"); err != nil {
+					return fmt.Errorf("branch changed, retained %s", branch)
+				}
+				if _, err := git(root, "branch", "-d", "--", branch); err != nil {
+					return fmt.Errorf("worktree removed but branch retained %s: %w", branch, err)
+				}
+				fmt.Println("Deleted merged branch", branch)
+			}
 		} else {
 			fmt.Println("Eligible", path)
+			if branches {
+				fmt.Println("Eligible branch", branch)
+			}
 		}
 	}
 	return nil

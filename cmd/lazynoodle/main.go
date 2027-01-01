@@ -44,6 +44,16 @@ func main() {
 func run() error {
 	doctor := len(os.Args) > 1 && os.Args[1] == "doctor"
 	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "resume" {
+		root, studio, err := tui.LastProject()
+		if err != nil {
+			return err
+		}
+		if len(args) != 1 {
+			return errors.New("usage: lazynoodle resume")
+		}
+		args = []string{"--project-dir", root, fmt.Sprintf("--v2=%t", studio)}
+	}
 	if len(args) > 0 && args[0] == "templates" {
 		return runTemplates(args[1:])
 	}
@@ -72,17 +82,21 @@ func run() error {
 		}
 		return e
 	})
+	branches := flag.Bool("branches", false, "Include merged task branches with --clean-merged / 同时清理已合并的任务分支")
 	cleanup := flag.Bool("clean-merged", false, "Preview clean merged worktrees / 预览可清理工作树")
 	apply := flag.Bool("apply", false, "Remove eligible worktrees with --clean-merged / 执行清理")
 	ver := flag.Bool("version", false, "Show version / 查看版本")
 	flag.BoolVar(&tui.RetryOnce, "retry-once", false, "Retry newly submitted failed orders once while attached")
 	flag.StringVar(&tui.Fallback, "fallback", "", "With --retry-once, send a failed prompt to codex, claude or agy")
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "lazynoodle [settings | welcome | demo | guide | doctor] [options]\n  templates list | import FILE | export FILE / 工作流模板\n  projects [DIR] Project hub / 项目中心\n  adapter  AGY transport for a custom executable / 自定义执行者\n  settings Edit defaults / 偏好设置\n  welcome Interactive setup menu / 启动向导\n  demo    Offline sample dashboard / 离线示例看板\n  guide   Offline quick start / 离线入门\n  doctor  Read-only diagnostics / 只读诊断")
+		fmt.Fprintln(flag.CommandLine.Output(), "lazynoodle [settings | welcome | demo | guide | doctor] [options]\n  resume  Reopen last project / 恢复上次项目\n  templates list | import FILE | export FILE / 工作流模板\n  projects [DIR] Project hub / 项目中心\n  adapter  AGY transport for a custom executable / 自定义执行者\n  settings Edit defaults / 偏好设置\n  welcome Interactive setup menu / 启动向导\n  demo    Offline sample dashboard / 离线示例看板\n  guide   Offline quick start / 离线入门\n  doctor  Read-only diagnostics / 只读诊断")
 		flag.PrintDefaults()
 	}
 	if err := flag.CommandLine.Parse(args); err != nil {
 		return err
+	}
+	if *branches && !*cleanup {
+		return errors.New("--branches requires --clean-merged")
 	}
 	if tui.Fallback != "" && (!tui.RetryOnce || (tui.Fallback != "codex" && tui.Fallback != "agy" && tui.Fallback != "claude")) {
 		return fmt.Errorf("--fallback requires --retry-once and codex, claude or agy")
@@ -153,7 +167,7 @@ func run() error {
 		if len(projects) != 1 {
 			return fmt.Errorf("specify exactly one project")
 		}
-		return cleanMerged(projects[0], *apply)
+		return cleanTasks(projects[0], *apply, *branches)
 	}
 	tui.MultipleProjects = len(projects) > 1
 	if err = tui.LoadPreferences(); err != nil {
@@ -323,6 +337,7 @@ func attachDraft(root string, en bool, skipped int, drafts tui.Drafts, projects 
 	} else {
 		board.ShowWorkflow()
 	}
+	board.RestoreView()
 	board.SkippedProjects = skipped
 	board.LoadDraft(drafts)
 	if url != "" {
@@ -336,6 +351,11 @@ func attachDraft(root string, en bool, skipped int, drafts tui.Drafts, projects 
 		return "", err
 	}
 	w, ok := result.(tui.Workspace)
+	if ok {
+		if e := w.SaveView(); e != nil {
+			fmt.Fprintln(os.Stderr, e)
+		}
+	}
 	if ok && w.NextProject {
 		w.SaveDraft(drafts)
 		if w.TargetProject != "" {

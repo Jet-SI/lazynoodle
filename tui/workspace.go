@@ -13,6 +13,9 @@ import (
 )
 
 type Workspace struct {
+	resumeKey          string
+	splitPercent       int
+	draggingSplit      bool
 	dev                devState
 	settings           *settings
 	sizeKnown          bool
@@ -221,6 +224,9 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		next, cmd := w.delegate(msg)
 		w = next.(Workspace)
+		if v.err == nil {
+			w.restoreSelection()
+		}
 		if v.err == nil && w.team != nil && w.client == nil {
 			phase := w.team.Phase
 			send := w.dispatchTeam()
@@ -460,6 +466,10 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		w.rows = nil
 		w.pos = 0
 		w.rebuild()
+		return w, nil
+	}
+	if key == "ctrl+p" && w.patch == "" {
+		w.openMenu("commands")
 		return w, nil
 	}
 	if w.studio.on && w.patch == "" && w.studioKey(key) {

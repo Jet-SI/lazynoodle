@@ -35,6 +35,12 @@ func TestCleanMerged(t *testing.T) {
 	}
 	write(".worktrees/dirty-0-execute/file", "keep")
 	run("-C", ".worktrees/ahead-0-execute", "commit", "--allow-empty", "-qm", "ahead")
+	run("worktree", "add", "-qb", "second-0-execute", ".worktrees/second-0-execute")
+	if err := cleanTasks(root, false, true); err != nil {
+		t.Fatal(err)
+	}
+	run("show-ref", "--verify", "refs/heads/second-0-execute")
+	write(".worktrees/second-0-execute/hold", "hold")
 	for _, apply := range []bool{false, true} {
 		if err := cleanMerged(root, apply); err != nil {
 			t.Fatal(err)
@@ -45,5 +51,19 @@ func TestCleanMerged(t *testing.T) {
 				t.Fatal(id, e)
 			}
 		}
+	}
+
+	run("show-ref", "--verify", "refs/heads/clean-0-execute")
+	if err := os.Remove(filepath.Join(root, ".worktrees/second-0-execute/hold")); err != nil {
+		t.Fatal(err)
+	}
+	if err := cleanTasks(root, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := exec.Command("git", "-C", root, "show-ref", "--verify", "refs/heads/second-0-execute").Run(); err == nil {
+		t.Fatal("merged branch still exists")
+	}
+	for _, name := range []string{"ahead", "dirty", "clean"} {
+		run("show-ref", "--verify", "refs/heads/"+name+"-0-execute")
 	}
 }

@@ -10,8 +10,9 @@ import (
 )
 
 type projectHistory struct {
-	Stars  []string `json:"stars"`
-	Recent []string `json:"recent"`
+	Views  map[string]viewBookmark `json:"views,omitempty"`
+	Stars  []string                `json:"stars"`
+	Recent []string                `json:"recent"`
 }
 
 func readProjects() (projectHistory, string, error) {

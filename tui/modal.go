@@ -123,10 +123,13 @@ func (w Workspace) helpContent() ([]string, int) {
 			sections[1].rows[0] = tr("2   ↑↓ 或 j/k 选择工作流节点", "2   Select workflow nodes with ↑↓ or j/k")
 			sections[2].rows[0] = tr("5   选择待审任务", "5   Select pending review")
 		} else {
-			sections[0].rows[1] = tr("1–5   工作台、工作流、实验室、知识库、审核", "1–5   Board, workflow, lab, knowledge, review")
+			sections[0].rows[3] = tr("1–5   工作台、工作流、实验室、知识库、审核", "1–5   Board, workflow, lab, knowledge, review")
 			sections[1].rows[0] = tr("2   打开工作流拓扑", "2   Open graph")
-			sections[0].rows = append(sections[0].rows, tr("Ctrl+P   命令面板", "Ctrl+P   Commands"))
+
 		}
+	}
+	if !w.quickStart {
+		sections[0].rows = append(sections[0].rows, tr("Ctrl+P   模糊搜索命令", "Ctrl+P   Find commands"), tr("< / >   调整侧栏，或拖动分隔线", "< / >   Resize sidebar or drag divider"))
 	}
 	for _, section := range sections {
 		if len(lines) > 0 {
