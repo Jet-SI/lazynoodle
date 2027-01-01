@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -22,13 +23,49 @@ type projectResult struct {
 type projectRefresh int
 
 func projectCounts(root string, s Snapshot) projectSummary {
-	return projectSummary{Root: root, State: one(s.LoopState), Running: len(s.Active), Orders: len(s.Orders), Reviews: len(s.PendingReviews)}
+	item := projectSummary{Root: root, State: one(s.LoopState), Running: len(s.Active), Orders: len(s.Orders), Reviews: max(len(s.PendingReviews), s.PendingReviewCount)}
+	attention := map[string]bool{}
+	for _, id := range s.ActionNeeded {
+		attention[id] = true
+	}
+	for _, o := range s.Orders {
+		if o.Status == "failed" || o.Status == "blocked" {
+			attention[o.ID] = true
+		}
+	}
+	for _, r := range s.PendingReviews {
+		delete(attention, r.OrderID)
+	}
+	delete(attention, "")
+	item.Alerts = len(attention)
+	now := time.Now()
+	for _, a := range s.Active {
+		if stallReason(a, now) != "" {
+			item.Alerts++
+		}
+	}
+	return item
+}
+
+// CheckProjectTarget rechecks paths before attachment, including F6 switches.
+func CheckProjectTarget(root string) error {
+	dir := filepath.Join(root, ".noodle")
+	if configuredProject(root) && projectDir(dir) {
+		lock, err := os.Lstat(filepath.Join(dir, "noodle.lock"))
+		if err == nil && lock.Mode().IsRegular() {
+			return nil
+		}
+	}
+	return fmt.Errorf(tr("项目或调度器不可用 %q", "Project or scheduler unavailable %q"), root)
 }
 
 func probeProject(root string) projectSummary {
 	offline := projectSummary{Root: root, Offline: true}
+	if CheckProjectTarget(root) != nil {
+		return offline
+	}
 	var cfg struct{ Server struct{ Port int } }
-	if _, err := toml.DecodeFile(filepath.Join(root, ".noodle.toml"), &cfg); err != nil {
+	if _, err := toml.DecodeFile(filepath.Join(root, ".noodle.toml"), &cfg); err != nil || cfg.Server.Port < 0 || cfg.Server.Port > 65535 {
 		return offline
 	}
 	c, err := localClient(filepath.Join(root, ".noodle"), cfg.Server.Port)
@@ -84,10 +121,14 @@ func (p *projectPicker) probes() tea.Cmd {
 }
 
 func (w *Workspace) applyProject(v projectResult) tea.Cmd {
-	p := &w.picker
+	return w.picker.apply(v)
+}
+
+func (p *projectPicker) apply(v projectResult) tea.Cmd {
 	if !p.open || p.seq != v.seq {
 		return nil
 	}
+	v.item.Starred, v.item.Recent = p.items[v.index].Starred, p.items[v.index].Recent
 	p.items[v.index] = v.item
 	p.pending--
 	return p.probes()

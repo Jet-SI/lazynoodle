@@ -2,15 +2,17 @@ package tui
 
 import (
 	"fmt"
-	"github.com/charmbracelet/x/ansi"
 	"path/filepath"
 	"strings"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 type projectSummary struct {
-	Root, State               string
-	Running, Orders, Reviews  int
-	Current, Offline, Loading bool
+	Root, State                      string
+	Running, Orders, Reviews, Alerts int
+	Starred, Recent                  bool
+	Current, Offline, Loading        bool
 }
 
 func projectPickerLines(items []projectSummary, selected, width, height int) []string {
@@ -60,4 +62,29 @@ func projectPickerLines(items []projectSummary, selected, width, height int) []s
 		detail = fmt.Sprintf(tr("运行 %d 工单 %d 待审 %d", "Run %d Jobs %d Rev %d"), item.Running, item.Orders, item.Reviews) + " · " + detail
 	}
 	return append(out, muted.Render(strings.Repeat("─", width)), fill(detail, width))
+}
+
+func projectHubRow(item projectSummary, selected bool, width int) string {
+	cursor, mark := " ", " "
+	if selected {
+		cursor = ">"
+	}
+	if item.Starred {
+		mark = "*"
+	} else if item.Recent {
+		mark = "+"
+	}
+	state := tr("在线", "Online")
+	if item.Loading {
+		state = tr("读取中", "Loading")
+	} else if item.Offline {
+		state = tr("离线", "Offline")
+	} else if n := item.Alerts; n > 0 {
+		state += fmt.Sprintf(" !%d", n)
+	}
+	line := fill(cursor+mark+" "+one(filepath.Base(item.Root)), max(1, width-12)) + " " + state
+	if selected {
+		return selectedRow.Render(fill(line, width))
+	}
+	return line
 }
