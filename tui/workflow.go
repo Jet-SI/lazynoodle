@@ -124,6 +124,10 @@ func (w *Workspace) editAssignment(k, text string) {
 		return
 	}
 	switch k {
+	case "J":
+		e.move(1)
+	case "K":
+		e.move(-1)
 	case "m":
 		e.modelInput = true
 	case "esc", "q", "f5":
@@ -194,7 +198,7 @@ func (w Workspace) assignmentScreen() string {
 		note = tr("Tab 返回  ^U 清空", "Tab Back  ^U Clear")
 	}
 	if note == "" {
-		note = tr("←/→ 执行者  r 审核者  1–6 切换前置任务", "←/→ Worker  r Reviewer  1–6 Toggle prerequisite")
+		note = tr("←/→ 执行者  r 审核者  1–6 依赖  J/K 移动", "←/→ Worker  r Reviewer  1–6 Edges  J/K Move")
 	}
 	lines = append(lines, warnStyle.Render(fill(note, width-2)))
 	details := fmt.Sprintf(tr("依赖 %v · 强制串行 %v", "After %v · Automatic %v"), x.After, x.Serialized)

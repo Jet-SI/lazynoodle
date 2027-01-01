@@ -14,6 +14,7 @@ import (
 
 var PreferredLanguage string
 var sidebarPercent = 35
+var fileKeys map[string]string
 var bindings = map[string]string{}
 var defaults = map[string]string{"new": "n", "logs": "l", "search": "/", "diff": "d", "previous": "[", "next": "]", "help": "?"}
 
@@ -97,6 +98,7 @@ func LoadPreferences() error {
 	if c.Width != 0 {
 		sidebarPercent = c.Width
 	}
+	fileKeys = keys
 	bindings = keys
 	for name, v := range c.Theme {
 		switch name {

@@ -137,3 +137,10 @@ func (w *Workspace) LoadDraft(d Drafts) {
 		w.draft = &e
 	}
 }
+
+// OpenDraft only populates an editor. Submission still uses the normal confirmation path.
+func (w *Workspace) OpenDraft(prompt string) {
+	w.taskEditor.OpenNew()
+	w.taskEditor.prompt = prompt
+	w.taskEditor.route()
+}

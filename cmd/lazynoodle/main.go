@@ -44,6 +44,10 @@ func main() {
 func run() error {
 	doctor := len(os.Args) > 1 && os.Args[1] == "doctor"
 	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "adapter" {
+		return runAdapter(args[1:], os.Stdin, os.Stdout)
+	}
+	github := flag.String("github", "", "Open an issue or pull URL as an unsent draft / 将 Issue 或 PR 链接导入草稿")
 	guide := len(args) > 0 && args[0] == "guide"
 	demo := len(args) > 0 && args[0] == "demo"
 	wizard := len(args) > 0 && args[0] == "welcome"
@@ -68,7 +72,7 @@ func run() error {
 	flag.BoolVar(&tui.RetryOnce, "retry-once", false, "Retry newly submitted failed orders once while attached")
 	flag.StringVar(&tui.Fallback, "fallback", "", "With --retry-once, send a failed prompt to codex, claude or agy")
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "lazynoodle [settings | welcome | demo | guide | doctor] [options]\n  settings Edit defaults / 偏好设置\n  welcome Interactive setup menu / 启动向导\n  demo    Offline sample dashboard / 离线示例看板\n  guide   Offline quick start / 离线入门\n  doctor  Read-only diagnostics / 只读诊断")
+		fmt.Fprintln(flag.CommandLine.Output(), "lazynoodle [settings | welcome | demo | guide | doctor] [options]\n  adapter  AGY transport for a custom executable / 自定义执行者\n  settings Edit defaults / 偏好设置\n  welcome Interactive setup menu / 启动向导\n  demo    Offline sample dashboard / 离线示例看板\n  guide   Offline quick start / 离线入门\n  doctor  Read-only diagnostics / 只读诊断")
 		flag.PrintDefaults()
 	}
 	if err := flag.CommandLine.Parse(args); err != nil {
@@ -88,6 +92,9 @@ func run() error {
 	tui.SetEnglish(en)
 	if flag.NArg() != 0 {
 		return fmt.Errorf("usage: lazynoodle [settings | welcome | demo | guide | doctor] [--lang en|zh] [--project-dir DIR]")
+	}
+	if *github != "" && (settings || demo || wizard || guide || doctor || *worker != "" || *cleanup || len(projects) > 1 || tui.RetryOnce) {
+		return errors.New("--github requires one live dashboard / GitHub 草稿仅支持单项目看板")
 	}
 	if demo {
 		if *apply || *cleanup || *worker != "" || tui.RetryOnce || len(projects) != 0 {
@@ -153,6 +160,11 @@ func run() error {
 		if err != nil {
 			return err
 		}
+		if !settings {
+			if err = prefs.ApplyAppearance(); err != nil {
+				return err
+			}
+		}
 		if prefs.Language != "" {
 			preferred = prefs.Language
 		}
@@ -216,12 +228,14 @@ func run() error {
 		}
 		return tui.RunTeamWorker(filepath.Join(projects[0], ".noodle"), *worker, cfg.Server.Port)
 	}
-	if implicitRoot && !tui.RetryOnce && interactive() && (wizard || needsWelcome(projects[0])) {
+	if *github == "" && implicitRoot && !tui.RetryOnce && interactive() && (wizard || needsWelcome(projects[0])) {
 		return runWelcome(projects[0], en, *studio, prefs)
 	}
 	drafts := tui.Drafts{}
 	return cycleProjects(projects, func(root string, skipped int) (string, error) {
-		return attach(root, en, skipped, drafts, projects, *studio, prefs)
+		url := *github
+		*github = ""
+		return attachDraft(root, en, skipped, drafts, projects, *studio, prefs, url)
 	})
 }
 
@@ -270,6 +284,9 @@ func cycleProjects(projects []string, open func(string, int) (string, error)) er
 }
 
 func attach(root string, en bool, skipped int, drafts tui.Drafts, projects []string, studio bool, prefs tui.Defaults) (string, error) {
+	return attachDraft(root, en, skipped, drafts, projects, studio, prefs, "")
+}
+func attachDraft(root string, en bool, skipped int, drafts tui.Drafts, projects []string, studio bool, prefs tui.Defaults, url string) (string, error) {
 	var err error
 	var cfg connectionConfig
 	if err = readProjectConfig(root, &cfg, en); err != nil {
@@ -299,6 +316,11 @@ func attach(root string, en bool, skipped int, drafts tui.Drafts, projects []str
 	}
 	board.SkippedProjects = skipped
 	board.LoadDraft(drafts)
+	if url != "" {
+		if err = openGitHubDraft(&board, url, en); err != nil {
+			return "", err
+		}
+	}
 	result, err := tea.NewProgram(board).Run()
 	if err != nil {
 		return "", err

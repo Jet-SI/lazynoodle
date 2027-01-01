@@ -17,10 +17,12 @@ import (
 
 // Defaults are captured at startup. Never reinterpret a running task or draft.
 type Defaults struct {
-	Language string `toml:"language"`
-	Studio   bool   `toml:"studio"`
-	Agent    string `toml:"agent"`
-	Model    string `toml:"model"`
+	Palette  string    `toml:"palette"`
+	Keys     [7]string `toml:"keys"`
+	Language string    `toml:"language"`
+	Studio   bool      `toml:"studio"`
+	Agent    string    `toml:"agent"`
+	Model    string    `toml:"model"`
 }
 
 var languages = []string{"", "auto", "zh", "en"}
@@ -28,7 +30,7 @@ var agents = []string{"", "codex", "claude", "agy"}
 var modelID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$`)
 
 func (d Defaults) valid() bool {
-	return slices.Contains(languages, d.Language) && slices.Contains(agents, d.Agent) && (d.Model == "" || d.Agent != "" && modelID.MatchString(d.Model))
+	return d.validAppearance() && slices.Contains(languages, d.Language) && slices.Contains(agents, d.Agent) && (d.Model == "" || d.Agent != "" && modelID.MatchString(d.Model))
 }
 
 func (d Defaults) Route(agent, model string) (string, string) {
@@ -53,6 +55,8 @@ func ReadDefaults() (Defaults, error) {
 }
 
 type settings struct {
+	capturing          bool
+	inherited          map[string]string
 	d                  Defaults
 	file               string
 	original           []byte
@@ -62,7 +66,7 @@ type settings struct {
 }
 
 func openSettings() (settings, error) {
-	var s settings
+	s := settings{inherited: fileKeys}
 	dir, err := configDir()
 	if err != nil {
 		return s, err
@@ -93,6 +97,9 @@ func openSettings() (settings, error) {
 }
 
 func (s *settings) save() error {
+	if _, err := s.d.mergedKeys(s.inherited); err != nil {
+		return err
+	}
 	if !s.d.valid() {
 		return errors.New(tr("请检查模型名称", "Check model ID"))
 	}
@@ -137,6 +144,10 @@ func (s *settings) change(delta int) {
 	case 2:
 		s.d.Agent = cycle(agents, s.d.Agent)
 		s.d.Model = ""
+	case 4:
+		s.d.Palette = cycle(palettes, s.d.Palette)
+	default:
+		s.capturing = true
 	case 3:
 		if s.d.Agent == "" {
 			s.notice = tr("请先选择 Agent", "Choose an agent first")
@@ -165,13 +176,16 @@ func (s *settings) input(msg tea.Msg) bool {
 		if y == 6 && x >= 11 && x < 20 {
 			key = "esc"
 		} else if y == 6 && x <= 7 {
+			if s.capturing {
+				return false
+			}
 			if s.editing {
 				key = "enter"
 			} else {
 				key = "s"
 			}
-		} else if !s.editing && y >= 0 && y < 4 {
-			s.pos = y
+		} else if !s.capturing && !s.editing && y >= 0 && y < 4 {
+			s.pos = s.offset() + y
 			key = "right"
 		} else {
 			return false
@@ -185,6 +199,10 @@ func (s *settings) input(msg tea.Msg) bool {
 		return false
 	}
 	s.notice = ""
+	if s.capturing {
+		s.captureKey(key)
+		return false
+	}
 	if s.editing {
 		switch key {
 		case "esc":
@@ -213,9 +231,9 @@ func (s *settings) input(msg tea.Msg) bool {
 	case "esc", "q", "f9":
 		return true
 	case "up", "k", "shift+tab":
-		s.pos = (s.pos + 3) % 4
+		s.pos = (s.pos + 11) % 12
 	case "down", "j", "tab":
-		s.pos = (s.pos + 1) % 4
+		s.pos = (s.pos + 1) % 12
 	case "left", "h":
 		s.change(-1)
 	case "right", "l", "enter":
@@ -253,8 +271,26 @@ func (s settings) render() ([]string, string) {
 		tips[3] = tr("Ctrl+U 清空", "Ctrl+U Clear")
 		footer = tr("Enter 确定  Esc 取消", "Enter Apply  Esc Cancel")
 	}
+	palette := s.d.Palette
+	if palette == "" {
+		palette = tr("继承", "Inherit")
+	}
+	labels = append(labels, tr("主题", "Theme"))
+	values = append(values, palette)
+	tips = append(tips, tr("←→ 切换配色", "←→ Cycle colors"))
+	for i, label := range []string{tr("新建", "New"), tr("日志", "Logs"), tr("搜索", "Search"), tr("差异", "Diff"), tr("上一页", "Previous"), tr("下一页", "Next"), tr("帮助", "Help")} {
+		labels = append(labels, label)
+		values = append(values, s.displayKey(i))
+		tips = append(tips, tr("Enter 改键", "Enter to rebind"))
+	}
+	if s.capturing {
+		values[s.pos] = "▏"
+		tips[s.pos] = tr("按键或退格还原", "Key or Backspace to reset")
+		footer = tr("Esc 取消", "Esc Cancel")
+	}
 	var lines []string
-	for i, label := range labels {
+	for i := s.offset(); i < s.offset()+4; i++ {
+		label := labels[i]
 		row := " " + fill(label, 10) + values[i]
 		if s.pos == i {
 			row = selectedRow.Render(fill(row, w-2))
@@ -269,8 +305,11 @@ func (s settings) render() ([]string, string) {
 	if s.editing {
 		action = blue.Render(tr(" Enter    Esc 取消", " Enter    Esc Cancel"))
 	}
+	if s.capturing {
+		action = "          Esc"
+	}
 	lines = append(lines, "", " "+note, action)
-	return panelFrame(tr(" 偏好设置 ", " Settings "), "", lines, w, settingsHeight, true), footer
+	return panelFrame(tr(" 偏好设置 ", " Settings "), fmt.Sprintf(" %d/12 ↓ ", s.pos+1), lines, w, settingsHeight, true), footer
 }
 
 func NewSettings() (tea.Model, error) { s, err := openSettings(); return &s, err }
