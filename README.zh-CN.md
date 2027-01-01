@@ -55,7 +55,7 @@ lazynoodle projects ~/Project --lang zh
 
 按 **s** 收藏，按 **Enter** 打开在线项目。**F5** 可预览依赖分组、逐节点指定模型、重试符合条件的失败节点。按 **F10** 查看近七天用量，在日志按 **t** 筛选工具调用，在差异中按 **/** 过滤改动。
 
-[编排、主题、GitHub 草稿和自定义执行者](docs/v1.3.md) · [工作流示例库](docs/templates.md)
+[编排、主题、GitHub 草稿和自定义执行者](docs/v1.3.md) · [模板导入导出](docs/templates.md) · [工作流示例仓库](https://github.com/Jet-SI/lazynoodle-workflows)
 
 ## 连接项目
 

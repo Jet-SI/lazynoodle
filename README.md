@@ -55,7 +55,7 @@ lazynoodle projects ~/src
 
 Star a project with **s** or open an online dashboard with **Enter**. In **F5**, preview dependency waves, edit models per step and retry eligible failed work. Use **F10** for seven days of usage, **t** in logs to isolate tool calls and **/** in diffs to filter changes.
 
-[Team controls, themes, GitHub drafts and custom agents](docs/v1.3.md) · [Workflow library](docs/templates.md)
+[Team controls, themes, GitHub drafts and custom agents](docs/v1.3.md) · [Import and export](docs/templates.md) · [Example repository](https://github.com/Jet-SI/lazynoodle-workflows)
 
 ## Connect
 
