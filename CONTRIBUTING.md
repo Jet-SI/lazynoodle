@@ -18,3 +18,12 @@ agg --font-size 16 --theme dracula demo.cast docs/demo.gif
 ```
 
 Releases use VERSION and a matching v-prefixed tag. Review the checksums, verify the downloads and update the Homebrew formula after release.
+
+## Feature contributions · 功能贡献
+
+- Use an isolated Git fixture and synthetic sessions. Include tests for cancellation and stale state when changing dispatch or recovery. Never rely on a live provider in CI.
+- Check both languages at 28×10, a portrait size and desktop width. Keep shortcuts, command menus, help and both READMEs aligned.
+- For [workflow examples](examples/workflows/starter.toml), use short, reviewable planner instructions. Exercise import and export with a temporary XDG_CONFIG_HOME. Include no private prompts, executable hooks or credentials.
+- For adapters, test stdin, error exits, malformed events, bounded output and sandbox flag forwarding. Document which provider protocol and runtime you tested.
+
+改动派发或恢复时，请使用隔离 Git 仓库和模拟会话覆盖取消、过期状态。提交前检查中英文、28×10、竖屏和桌面布局，同步按键说明与文档。工作流请在临时配置目录验证导入导出。适配器需说明协议和运行环境，测试标准输入、异常退出、畸形事件、输出限制和沙箱参数传递。

@@ -47,6 +47,16 @@ lazynoodle demo --lang zh
 
 连接真实项目之前，请单独[安装 Noodle 并配置项目](https://github.com/poteto/noodle#install)。只需安装计划使用的执行者。
 
+## 多项目管理
+
+```sh
+lazynoodle projects ~/Project --lang zh
+```
+
+按 **s** 收藏，按 **Enter** 打开在线项目。**F5** 可预览依赖分组、逐节点指定模型、重试符合条件的失败节点。按 **F10** 查看近七天用量，在日志按 **t** 筛选工具调用，在差异中按 **/** 过滤改动。
+
+[编排、主题、GitHub 草稿和自定义执行者](docs/v1.3.md) · [工作流示例库](docs/templates.md)
+
 ## 连接项目
 
 还没配置项目时，运行 `lazynoodle guide --lang zh` 查看离线入门说明。连接后按 **F1** 了解从创建任务到检查交付的步骤。

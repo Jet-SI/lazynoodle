@@ -47,6 +47,16 @@ Open settings offline or press **F9** on the dashboard (**9** on narrow terminal
 
 For a live project, [install Noodle and configure the project](https://github.com/poteto/noodle#install) separately. You only need the agents you plan to use.
 
+## Managing several projects
+
+```sh
+lazynoodle projects ~/src
+```
+
+Star a project with **s** or open an online dashboard with **Enter**. In **F5**, preview dependency waves, edit models per step and retry eligible failed work. Use **F10** for seven days of usage, **t** in logs to isolate tool calls and **/** in diffs to filter changes.
+
+[Team controls, themes, GitHub drafts and custom agents](docs/v1.3.md) · [Workflow library](docs/templates.md)
+
 ## Connect
 
 Run `lazynoodle guide --lang en` for an offline walkthrough, even without a project. On the dashboard, **F1** shows the first steps and **Tab** switches to the full shortcut list.

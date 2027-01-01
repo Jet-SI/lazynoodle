@@ -44,6 +44,9 @@ func main() {
 func run() error {
 	doctor := len(os.Args) > 1 && os.Args[1] == "doctor"
 	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "templates" {
+		return runTemplates(args[1:])
+	}
 	if len(args) > 0 && args[0] == "projects" {
 		return runProjects(args[1:])
 	}
@@ -75,7 +78,7 @@ func run() error {
 	flag.BoolVar(&tui.RetryOnce, "retry-once", false, "Retry newly submitted failed orders once while attached")
 	flag.StringVar(&tui.Fallback, "fallback", "", "With --retry-once, send a failed prompt to codex, claude or agy")
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "lazynoodle [settings | welcome | demo | guide | doctor] [options]\n  projects [DIR] Project hub / 项目中心\n  adapter  AGY transport for a custom executable / 自定义执行者\n  settings Edit defaults / 偏好设置\n  welcome Interactive setup menu / 启动向导\n  demo    Offline sample dashboard / 离线示例看板\n  guide   Offline quick start / 离线入门\n  doctor  Read-only diagnostics / 只读诊断")
+		fmt.Fprintln(flag.CommandLine.Output(), "lazynoodle [settings | welcome | demo | guide | doctor] [options]\n  templates list | import FILE | export FILE / 工作流模板\n  projects [DIR] Project hub / 项目中心\n  adapter  AGY transport for a custom executable / 自定义执行者\n  settings Edit defaults / 偏好设置\n  welcome Interactive setup menu / 启动向导\n  demo    Offline sample dashboard / 离线示例看板\n  guide   Offline quick start / 离线入门\n  doctor  Read-only diagnostics / 只读诊断")
 		flag.PrintDefaults()
 	}
 	if err := flag.CommandLine.Parse(args); err != nil {
@@ -164,6 +167,9 @@ func run() error {
 			return err
 		}
 		if !settings {
+			if err = tui.LoadTemplates(); err != nil {
+				return err
+			}
 			if err = prefs.ApplyAppearance(); err != nil {
 				return err
 			}

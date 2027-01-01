@@ -1,5 +1,7 @@
 # Operator guide · 操作指南
 
+[v1.3 controls · 编排、项目中心和开发者工具](v1.3.md)
+
 ## Reading and navigation · 阅读与导航
 
 In both layouts, **→ or Enter** reads the selected item, including pending reviews, worktrees and history summaries. **← or Esc** returns. Use **d** for diffs and **Space** to fold or expand groups. Use **j/k** to move by row or **Shift+←/→** to follow siblings and dependencies in the graph. Forms and confirmation dialogs keep their own Enter actions.
