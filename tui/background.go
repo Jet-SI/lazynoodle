@@ -138,6 +138,27 @@ func (s runStore) change(t *teamRun, from teamPhase) error {
 	}
 	return s.save(t)
 }
+
+// Compare the displayed action under the worker's admission lock. Never
+// replace newer job state (especially Sending) with the panel's snapshot.
+func (s runStore) togglePause(view *teamRun, pid string) (*teamRun, error) {
+	l, err := s.lock(".lock")
+	if err != nil {
+		return nil, err
+	}
+	defer l.Close()
+	t, err := s.load()
+	if err != nil {
+		return nil, err
+	}
+	if t == nil || t.Plan.ID != view.Plan.ID || t.Scheduler != pid || view.Scheduler != pid ||
+		t.Phase != view.Phase || (t.Phase != planning && t.Phase != executing) || t.Paused != view.Paused {
+		return nil, errors.New(tr("团队状态已变化，请刷新", "Team changed. Refresh first."))
+	}
+	t.Paused = !t.Paused
+	return t, s.save(t)
+}
+
 func (w *Workspace) persistTeam(from teamPhase) {
 	t := w.team
 	s, err := storeFor(w.runtimeDir)
@@ -306,13 +327,16 @@ func (s runStore) advance(w *Workspace, id string) (bool, error) {
 	}
 	// Do not hold the state lock over HTTP. X may stop the run while the
 	// admitted task is in flight. A late ack must never revive that run.
-	ack := cmd().(teamAck)
-	l, err = s.lock(".lock")
+	return s.acknowledge(id, cmd().(teamAck))
+}
+
+func (s runStore) acknowledge(id string, ack teamAck) (bool, error) {
+	l, err := s.lock(".lock")
 	if err != nil {
 		return false, err
 	}
 	defer l.Close()
-	t, err = s.load()
+	t, err := s.load()
 	if err != nil || t == nil || t.Plan.ID != id || t.Phase >= finished || t.Sending != ack.ID {
 		return false, err
 	}

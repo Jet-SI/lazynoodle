@@ -110,6 +110,8 @@ func (x *teamStep) setWorker(agent string) {
 }
 
 type teamRun struct {
+	Paused            bool         `json:",omitempty"`
+	ShareSummaries    bool         `json:",omitempty"`
 	Failure           *teamFailure `json:",omitempty"`
 	confirmRetry      bool
 	Custom            workflow
@@ -134,6 +136,7 @@ func newTeam(goal string) *teamRun {
 	return &teamRun{Strict: true, Goal: goal, Plan: job{ID: id, Agent: teamAgent("build"), Prompt: prompt}}
 }
 func (t *teamRun) stop(reason string) {
+	t.Paused = false
 	t.Phase = halted
 	t.Problem = reason
 	t.Failure = nil
@@ -166,6 +169,7 @@ func (t *teamRun) acceptPlan(body string) {
 	if t.Strict && t.Template != 2 {
 		t.serializeWrites()
 	}
+	t.Paused = false
 	t.Phase = preview
 }
 
@@ -220,6 +224,9 @@ func (t *teamRun) next(s Snapshot) *job {
 	}
 	if t.Phase == planning {
 		if !t.Plan.Sent {
+			if t.Paused {
+				return nil
+			}
 			return &t.Plan
 		}
 		for _, r := range s.PendingReviews {
@@ -302,7 +309,11 @@ func (t *teamRun) next(s Snapshot) *job {
 		}
 	}
 	if complete {
+		t.Paused = false
 		t.Phase = finished
+		return nil
+	}
+	if t.Paused {
 		return nil
 	}
 	if candidate != nil {
@@ -363,6 +374,9 @@ func (w *Workspace) dispatchTeam() tea.Cmd {
 	}
 	var j *job
 	if t.Phase == executing && t.Failure != nil {
+		if t.Paused || t.Sending != "" {
+			return nil
+		}
 		j = w.recoverJob()
 	} else {
 		j = t.next(w.snapshot)
@@ -381,11 +395,18 @@ func (w *Workspace) dispatchTeam() tea.Cmd {
 			continue
 		}
 		model = step.model()
-		if t.Strict && len(step.Rounds) == 0 && !strings.HasSuffix(j.ID, "-retry") {
+		if len(step.Rounds) > 0 || strings.HasSuffix(j.ID, "-retry") {
+			// Revisions and retries already carry the original handoff.
+			break
+		}
+		if t.Strict {
 			for _, n := range step.After {
 				dep := t.Steps[n-1]
 				j.Prompt += fmt.Sprintf("\nUpstream #%d · %s · %s", n, dep.Work.ID, dep.Head)
 			}
+		}
+		if t.ShareSummaries {
+			j.Prompt += t.handoff(i, w.snapshot.History)
 		}
 		break
 	}
