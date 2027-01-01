@@ -19,6 +19,7 @@ type monitor struct {
 	pos, offset int
 	confirm     *incident
 	target      string
+	notice      string
 }
 
 var singleOrder = regexp.MustCompile(`^execute-[0-9]+$`)
@@ -70,7 +71,7 @@ func failedOrder(s Snapshot, id string) (incident, bool) {
 		if a.Status != "failed" || a.TaskKey != "execute" || a.Skill != "" || a.SessionID != "" && a.SessionID != e.session || a.Provider == "" || one(a.Prompt) == "" || plain(a.Prompt) != a.Prompt {
 			return incident{}, false
 		}
-		found = incident{id: id, session: e.session, agent: a.Provider, title: one(o.Title), reason: tr("失败", "Failed"), prompt: a.Prompt}
+		found = incident{id: id, session: e.session, agent: a.Provider, title: one(o.Title), reason: sessionFailure(s, e.session), prompt: a.Prompt}
 	}
 	return found, found.id != ""
 }
@@ -86,15 +87,21 @@ func (w Workspace) incidents() []incident {
 			out = append(out, incident{id: s.ID, agent: s.Provider, title: one(nonEmpty(s.Title, s.CurrentAction)), reason: warning})
 		}
 	}
-	if !RetryOnce && w.err == nil {
-		for _, o := range w.snapshot.Orders {
-			if o.Status != "failed" || w.attemptedTakeovers[o.ID] {
-				continue
-			}
-			if r, ok := failedOrder(w.snapshot, o.ID); ok {
-				out = append(out, r)
+	for _, o := range w.snapshot.Orders {
+		a, ok := failedStage(w.snapshot, o)
+		if !ok || w.triage.marked(o.ID, a.SessionID) {
+			continue
+		}
+		r := incident{id: o.ID, session: a.SessionID, agent: a.Provider, title: one(nonEmpty(o.Title, o.ID))}
+		if !RetryOnce && w.err == nil && !w.attemptedTakeovers[o.ID] {
+			if eligible, ok := failedOrder(w.snapshot, o.ID); ok {
+				r = eligible
 			}
 		}
+		if r.reason == "" {
+			r.reason = sessionFailure(w.snapshot, a.SessionID)
+		}
+		out = append(out, r)
 	}
 	return out
 }
@@ -110,6 +117,7 @@ func (w Workspace) replacements(r incident) []string {
 
 func (w *Workspace) monitorKey(key string) tea.Cmd {
 	m := w.monitor
+	m.notice = ""
 	if m.history {
 		w.issueKey(key)
 		return nil
@@ -159,6 +167,10 @@ func (w *Workspace) monitorKey(key string) tea.Cmd {
 		}
 	case "k", "up":
 		m.pos = max(0, m.pos-1)
+	case "a", "i", "d":
+		if len(rows) > 0 && rows[m.pos].session != "" {
+			w.triageKey(key, rows[m.pos].failureRecord())
+		}
 	case "enter", "right":
 		if len(rows) > 0 && rows[m.pos].prompt != "" {
 			r := rows[m.pos]
@@ -234,8 +246,11 @@ func (w Workspace) monitorScreen() string {
 		hint = tr("Tab 换执行者  Enter 派发  j/k 滚动  Esc 返回", "Tab Provider  Enter Send  j/k Scroll  Esc Back")
 	} else {
 		rows := w.incidents()
+		if len(w.triage) > 0 && m.notice == "" {
+			lines = append(lines, fill(tr("h 历史 → r 恢复归档或忽略项", "h History → r Restore hidden"), inner))
+		}
 		if len(rows) == 0 {
-			add(tr("暂无活跃度告警或可接管的失败任务。", "No activity warnings or eligible failures."))
+			add(tr("暂无活跃度告警或失败任务。", "No activity warnings or failures."))
 		}
 		if RetryOnce {
 			add(tr("已开启自动重试，手动接管关闭。", "Automatic retry enabled. Manual takeover disabled."))
@@ -254,12 +269,18 @@ func (w Workspace) monitorScreen() string {
 		if pos >= 0 {
 			r := rows[pos]
 			lines = append(lines, muted.Render(fill(one(r.id), inner)))
-			if r.prompt == "" {
+			if r.session == "" {
 				add(tr("仍在运行。先查看日志，不会中断或重派。", "Still active. Inspect logs. No stop or takeover."))
-			} else if len(w.replacements(r)) == 0 {
-				add(tr("暂无可用的替代执行者", "No alternative provider available"))
+			} else {
+				lines = append(lines, fill(w.triageHint(r.failureRecord()), inner))
+				if r.prompt != "" && len(w.replacements(r)) == 0 {
+					add(tr("暂无可用的替代执行者", "No alternative provider available"))
+				}
 			}
 		}
+	}
+	if m.notice != "" {
+		lines = append([]string{fill(m.notice, inner)}, lines...)
 	}
 	if w.compactTerminal() {
 		hint = w.alertFooter()
@@ -268,3 +289,5 @@ func (w Workspace) monitorScreen() string {
 	w.monitor = nil
 	return w.overlay(panelFrame(title, "", lines, width, min(h, len(lines))+2, true), width, hint)
 }
+
+func (r incident) failureRecord() record { return record{ID: r.session, Order: r.id, State: "failed"} }

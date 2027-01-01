@@ -28,6 +28,8 @@ func (w *Workspace) issueKey(key string) {
 			m.offset = 0
 		case "G":
 			m.offset = w.issueMaxScroll()
+		case "a", "i", "r", "d":
+			w.triageKey(key, *m.detail)
 		case "n":
 			options := w.replacements(incident{agent: m.detail.Agent})
 			if len(options) == 0 {
@@ -41,7 +43,7 @@ func (w *Workspace) issueKey(key string) {
 		}
 		return
 	}
-	rows := historicalIssues(w.snapshot)
+	rows := w.issueRows()
 	m.pos = min(m.pos, max(0, len(rows)-1))
 	switch key {
 	case "esc", "left", "h":
@@ -50,6 +52,10 @@ func (w *Workspace) issueKey(key string) {
 		m.pos = min(m.pos+1, max(0, len(rows)-1))
 	case "up", "k":
 		m.pos = max(0, m.pos-1)
+	case "a", "i", "r", "d":
+		if len(rows) > 0 {
+			w.triageKey(key, rows[m.pos])
+		}
 	case "enter", "right":
 		if len(rows) > 0 {
 			r := rows[m.pos]
@@ -76,7 +82,10 @@ func (w Workspace) issueReport() []string {
 }
 func (w Workspace) issueMaxScroll() int {
 	_, h := w.issueLayout()
-	return max(0, len(w.issueReport())-h)
+	if w.monitor.detail != nil && w.triageHint(*w.monitor.detail) != "" {
+		h--
+	}
+	return max(0, len(w.issueReport())-max(1, h))
 }
 func (w Workspace) issueScreen() string {
 	m := w.monitor
@@ -85,6 +94,18 @@ func (w Workspace) issueScreen() string {
 	hint := tr("→/Enter 阅读  ←/Esc 返回  j/k 选择", "→/Enter Read  ←/Esc Back  j/k Select")
 	var lines []string
 	count := ""
+	rows := w.issueRows()
+	action := m.notice
+	if action == "" {
+		if m.detail != nil {
+			action = w.triageHint(*m.detail)
+		} else if len(rows) > 0 {
+			action = w.triageHint(rows[min(m.pos, len(rows)-1)])
+		}
+	}
+	if action != "" {
+		h = max(1, h-1)
+	}
 	if r := m.detail; r != nil {
 		title += one(r.Agent) + " "
 		lines = w.issueReport()
@@ -98,7 +119,6 @@ func (w Workspace) issueScreen() string {
 			hint = tr("无替代执行者  ", "No alternative  ") + hint
 		}
 	} else {
-		rows := historicalIssues(w.snapshot)
 		pos := min(m.pos, len(rows)-1)
 		if pos < 0 {
 			lines = []string{tr("暂无历史问题", "No past issues")}
@@ -107,9 +127,12 @@ func (w Workspace) issueScreen() string {
 			start := max(0, min(pos-h/2, len(rows)-h))
 			for i := start; i < min(len(rows), start+h); i++ {
 				r := rows[i]
-				label := errorStyle.Render(tr("失败", "Failed"))
-				if blockedWriteReport(r) {
-					label = warnStyle.Render(tr("疑似受阻", "Likely blocked"))
+				label := errorStyle.Render(failureLabel(w.snapshot, r))
+				if w.triage.marked(r.Order, r.ID) {
+					label = tr("已归档", "Archived")
+					if w.triage[r.ID].Ignored {
+						label = tr("已忽略", "Ignored")
+					}
 				}
 				line := fill(" "+label+" · "+one(r.Agent)+" · "+one(nonEmpty(r.Title, r.ID)), width-2)
 				if i == pos {
@@ -118,6 +141,9 @@ func (w Workspace) issueScreen() string {
 				lines = append(lines, line)
 			}
 		}
+	}
+	if action != "" {
+		lines = append([]string{fill(action, width-2)}, lines...)
 	}
 	if w.compactTerminal() {
 		hint = w.alertFooter()
