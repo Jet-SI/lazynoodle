@@ -33,6 +33,21 @@ home = "/Users/me/.config/profiles/review"
 # codex = "dev"
 ```
 
+## Project hub editor / 项目中心编辑
+
+From a trusted project root, use an existing private directory outside the project. Start with a fresh export (at most 15 minutes old). The second command reopens a saved configuration.
+
+从可信项目根目录运行。请事先在项目外准备私有目录和 15 分钟内导出的账号快照。第一次用第一条命令，保存后可用第二条重新打开。
+
+```sh
+lazynoodle projects --accounts "$HOME/.config/lazynoodle/accounts.json" --routes "$HOME/.config/lazynoodle/routes.toml"
+lazynoodle projects --routes "$HOME/.config/lazynoodle/routes.toml"
+```
+
+In **5 Usage** press **e**. Choose an account with ←/→ and press Enter to type or paste its absolute CLI home. Enter accepts the draft, Ctrl+U clears the field. Accepting an empty field removes that mapping. Use **f** to pin, **a** for automatic selection per provider and **p** for a fresh preview. **s** then **y** rewrites the TOML without comments. Esc cancels an edit or confirmation, then closes the editor and discards unsaved changes. Saving requires an eligible account for every configured provider. A running router already using this file can see changes on its next invocation. The editor never launches agents.
+
+在 **5 用量** 按 **e**。用 ←/→ 选账号，按 Enter 输入或粘贴已登录的 CLI 配置目录绝对路径，回车写入草稿。Ctrl+U 清空后回车可移除映射。**f** 固定当前账号，**a** 恢复该执行者的自动选择，**p** 重新读取快照预览。**s** 后按 **y** 重写 TOML，不保留注释。Esc 取消输入或确认，再退出编辑器时丢弃未保存的修改。每个已配置的执行者都需要可用账号才能保存。已有路由若正在使用此文件，下次调用时可读取变更。编辑器不会启动 Agent。
+
 ## Preview / 仅预览
 
 ```sh

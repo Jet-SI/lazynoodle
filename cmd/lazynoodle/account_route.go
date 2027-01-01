@@ -17,14 +17,8 @@ import (
 	"lazynoodle/tui"
 )
 
-type accountProfile struct {
-	Name, Provider, Home string
-}
-type accountRoutes struct {
-	Snapshot string
-	Profiles []accountProfile
-	Pin      map[string]string
-}
+type accountProfile = tui.RouteProfile
+type accountRoutes tui.RouteDraft
 
 var profileName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}$`)
 
@@ -70,6 +64,12 @@ func readRoutes(root, path string) (accountRoutes, error) {
 	if err != nil {
 		return cfg, bad
 	}
+	return decodeRoutes(root, data)
+}
+
+func decodeRoutes(root string, data []byte) (accountRoutes, error) {
+	var cfg accountRoutes
+	bad := errors.New("invalid routing config / 请检查名称、目录权限和重复映射")
 	meta, err := toml.Decode(string(data), &cfg)
 	if err != nil || len(meta.Undecoded()) != 0 || len(cfg.Profiles) == 0 || !trustedRoutePath(root, cfg.Snapshot, false) {
 		return cfg, bad
@@ -96,16 +96,25 @@ func readRoutes(root, path string) (accountRoutes, error) {
 }
 
 func (c accountRoutes) selectProfile(provider, pin string) (accountProfile, float64, error) {
-	var zero accountProfile
+	all, now, err := c.quotaSnapshot()
+	if err != nil {
+		return accountProfile{}, 0, err
+	}
+	return c.pickProfile(provider, pin, all, now)
+}
+
+func (c accountRoutes) quotaSnapshot() ([]ofstats.Account, time.Time, error) {
 	data, stamp, err := tui.LoadSnapshotFile(c.Snapshot)
 	now := time.Now()
 	if err != nil || stamp.After(now) || now.Sub(stamp) > 15*time.Minute {
-		return zero, 0, errors.New("need a current accounts snapshot (15 min) / 请更新额度快照")
+		return nil, now, errors.New("need a current accounts snapshot (15 min) / 请更新额度快照（15 分钟）")
 	}
 	all, err := ofstats.ParseQuota(data)
-	if err != nil {
-		return zero, 0, err
-	}
+	return all, now, err
+}
+
+func (c accountRoutes) pickProfile(provider, pin string, all []ofstats.Account, now time.Time) (accountProfile, float64, error) {
+	var zero accountProfile
 	allowed := []string{}
 	for _, p := range c.Profiles {
 		if p.Provider == provider {

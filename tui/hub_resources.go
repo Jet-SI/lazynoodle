@@ -162,7 +162,11 @@ func (h *ProjectHub) resourceView() tea.View {
 		start := min(b.scroll, max(0, len(body)-n))
 		lines = append(lines, body[start:min(len(body), start+n)]...)
 	}
-	lines = append(lines, tr("←→ 账号 ↑↓ 滚动 r 刷新 q 退", "←→ Acct ↑↓ r Reload q Quit"))
+	if h.routes != nil {
+		lines = append(lines, tr("e 路由 ←→ 账号 r 刷新 q 退", "e Routes ←→ Acct r Load q"))
+	} else {
+		lines = append(lines, tr("←→ 账号 ↑↓ 滚动 r 刷新 q 退", "←→ Acct ↑↓ r Reload q Quit"))
+	}
 	for i, s := range lines {
 		lines[i] = fill(s, h.width)
 	}

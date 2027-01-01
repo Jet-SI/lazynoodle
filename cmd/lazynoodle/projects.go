@@ -13,14 +13,15 @@ import (
 func noteProject(root string) { _ = tui.NoteProject(root) }
 
 type projectOptions struct {
-	accounts, usage     string
-	dir, lang, snapshot string
-	json                bool
+	accounts, usage, routes string
+	dir, lang, snapshot     string
+	json                    bool
 }
 
 func parseProjects(args []string) (projectOptions, error) {
 	opt := projectOptions{dir: "."}
 	flags := flag.NewFlagSet("lazynoodle projects", flag.ContinueOnError)
+	flags.StringVar(&opt.routes, "routes", "", "Edit account routes (absolute TOML path) / 编辑账号路由配置")
 	flags.StringVar(&opt.accounts, "accounts", "", "OpenFactory accounts --json snapshot / 额度快照")
 	flags.StringVar(&opt.usage, "usage", "", "OpenFactory usage --json snapshot / 用量快照")
 	flags.BoolVar(&opt.json, "json", false, "Read once / 输出项目和任务快照")
@@ -36,7 +37,7 @@ func parseProjects(args []string) (projectOptions, error) {
 			return opt, err
 		}
 		if flags.NArg() != 0 {
-			return opt, errors.New("usage: lazynoodle projects [DIR] [--json] [--openfactory FILE] [--accounts FILE] [--usage FILE] [--lang en|zh|auto]")
+			return opt, errors.New("usage: lazynoodle projects [DIR] [--json] [--openfactory FILE] [--accounts FILE] [--routes FILE] [--usage FILE] [--lang en|zh|auto]")
 		}
 	}
 	return opt, nil
@@ -86,6 +87,14 @@ func runProjects(args []string) error {
 	}
 	if opt.snapshot != "" {
 		if err = hub.ImportNeeds(opt.snapshot); err != nil {
+			return err
+		}
+	}
+	if opt.routes != "" {
+		if opt.json {
+			return errors.New("--routes requires interactive mode / 路由编辑仅供交互模式")
+		}
+		if err = configureRoutes(hub, &opt); err != nil {
 			return err
 		}
 	}

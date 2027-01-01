@@ -11,6 +11,7 @@ import (
 )
 
 type ProjectHub struct {
+	routes                *routeEditor
 	expiry                time.Time
 	imports               importState
 	resources             *resourceBook
@@ -88,8 +89,22 @@ func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if int(v) == p.seq {
 			return h, h.Init()
 		}
+	case tea.PasteMsg:
+		if h.routes != nil && h.routes.open && h.routes.edit {
+			h.routes.insert(v.Content)
+		}
 	case tea.KeyPressMsg:
 		key := v.String()
+		if h.routes != nil && h.routes.open && key != "ctrl+c" {
+			if key == "esc" || h.width >= minCols && h.height >= minRows {
+				h.routes.key(key, v.Text)
+			}
+			return h, nil
+		}
+		if h.tab == 4 && key == "e" && h.routes != nil {
+			h.openRoutes()
+			return h, nil
+		}
 		h.notice = ""
 		if key == "q" || key == "esc" || key == "ctrl+c" {
 			return h, tea.Quit
@@ -187,6 +202,9 @@ func (h *ProjectHub) View() tea.View {
 	var lines []string
 	add := func(s string) { lines = append(lines, fill(s, w)) }
 	if h.tab == 4 {
+		if h.routes != nil && h.routes.open {
+			return h.routes.view(h.width)
+		}
 		return h.resourceView()
 	}
 	if h.tab != 0 {
