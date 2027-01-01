@@ -7,6 +7,7 @@ import (
 )
 
 type row struct {
+	alert        activityAlert
 	promptOnly   bool
 	group        string
 	deps         []int

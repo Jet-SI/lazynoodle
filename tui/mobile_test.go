@@ -87,7 +87,7 @@ func TestStudioLayout(t *testing.T) {
 			if w.studio.menu != "new" {
 				t.Fatal("missing task picker")
 			}
-			w.menuInput(tea.MouseClickMsg{X: w.width / 2, Y: (w.height-6)/2 + 3, Button: tea.MouseLeft})
+			w.menuInput(tea.MouseClickMsg{X: w.width / 2, Y: (w.height-3-len(w.menuItems()))/2 + 3, Button: tea.MouseLeft})
 			if !w.taskEditor.open || w.taskEditor.plan != "audit" {
 				t.Fatal("audit choice", w.taskEditor.plan)
 			}

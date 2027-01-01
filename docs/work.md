@@ -4,6 +4,8 @@
 
 Use LazyNoodle 2.0 from an initialized project root. Press **b**, then **n**. Enter the goal, paths, acceptance criteria, optional project check names, two different providers, maximum attempts, minutes and reported spend threshold. Use **↑/↓** to change fields and **Ctrl+U** to clear. **Enter** on the last field saves a local draft. No provider runs during creation.
 
+On compact terminals, open the work pool from **n**. Tap a row to read it. Scroll to the end of a draft, then tap **Run** and **Send** in different cells to dispatch. The list warns about unreadable tickets and keeps valid entries visible. Use unique lowercase field names in imports. Duplicate and null fields are rejected.
+
 For multiple criteria or paths containing commas, use a JSON file outside the checkout. Edit the example before importing.
 
 ```sh
@@ -24,7 +26,13 @@ lazynoodle work show ID
 - Drafts and revision records live under the user's private LazyNoodle teams directory, keyed by runtime path. They include prompts and reviewer feedback. Keep credentials out of tickets.
 - `lazynoodle factory inspect factory.yaml` previews names and repositories from [Open Factory Spec 0.2.0](https://github.com/warpdotdev/open-factory-spec/blob/main/docs/factory.md). It checks a subset of metadata, ignores operational settings, rejects aliases and duplicate keys, and never follows external references or creates tickets.
 
+Before rejecting or requesting changes, save your work outside the worktree. LazyNoodle blocks these actions if it cannot verify the local tree or detects uncommitted changes, including untracked files. Git-ignored files and changes made after the final check are outside this protection.
+
 ## 中文说明
+
+窄屏可从 **n** 打开工单池。点选工单阅读，草稿滚动到底后，依次点不同位置的“派发”和“确认”才会执行。列表会提示并跳过无法读取的工单。导入时字段名须为小写，不允许重复或填入 null。
+
+拒绝或要求修改前，请先将重要内容备份到工作树之外。无法核实本地工作树或检测到未提交改动（包括未跟踪文件）时，LazyNoodle 会阻止这两项操作。Git 忽略的文件和最后一次检查之后写入的改动不在保护范围内。
 
 在已初始化项目的 2.0 看板按 **b → n**。依次填写目标、范围、验收条件、项目检查名、执行者、审核者、总轮数、分钟数和已报费用阈值。**↑↓** 切换字段，**Ctrl+U** 清空，最后一项按 **Enter** 只存草稿。多条验收条件或带逗号的文件名可用上面的 JSON 示例导入。
 

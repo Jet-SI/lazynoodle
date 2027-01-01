@@ -77,6 +77,16 @@ func (w Workspace) items(p int) []row {
 			items = append(items, x)
 		}
 	}
+	w.applyAlerts(items, p, tab)
+	if p == 0 && tab != 2 || p == 1 && tab == 1 {
+		priority := func(r row) int {
+			if r.State == "failed" || r.State == "error" {
+				return unhealthy
+			}
+			return r.alert.level
+		}
+		slices.SortStableFunc(items, func(a, b row) int { return priority(b) - priority(a) })
+	}
 	var filtered []row
 	latest := map[string]string{}
 	for _, record := range s.History.Records {
@@ -320,7 +330,7 @@ func (w Workspace) dialog() string {
 			}
 		}
 		if w.confirm == "request-changes" {
-			lines = append(lines, warnStyle.Render(tr(" 调度器可能删除原工作树，先备份改动", " Scheduler may remove this worktree. Back up edits first.")))
+			lines = append(lines, warnStyle.Render(tr(" 返工会清理工作树，Esc 保留", " Requesting changes removes the worktree. Esc keeps it.")))
 			lines = append(lines, tr(" 输入修改要求", " Describe the requested changes"))
 			text := strings.Split(ansi.Hardwrap(plain(w.feedback)+"▏", r, false), "\n")
 			lines = append(lines, text[max(0, len(text)-h+5):]...)
@@ -336,7 +346,7 @@ func (w Workspace) dialog() string {
 						break
 					}
 					if t.audit.dirty() {
-						lines[3] = warnStyle.Render(tr(" 有未提交修改，合并不包含这些文件", " Uncommitted changes will be excluded from the merge"))
+						lines[3] = warnStyle.Render(tr(" 有未提交修改，请先保存并重新审核", " Save uncommitted changes and reopen review"))
 					} else if t.audit.Problem != "" {
 						lines[3] = warnStyle.Render(tr(" Git 状态未核验", " Git status unverified"))
 					}
@@ -344,7 +354,7 @@ func (w Workspace) dialog() string {
 			}
 		}
 		if w.confirm == "reject" {
-			lines = append(lines, errorStyle.Render(tr(" 拒绝会删除工作树及未提交内容", " Rejecting deletes the worktree and all uncommitted changes")))
+			lines = append(lines, errorStyle.Render(tr(" 拒绝将删除工作树，Esc 保留", " Reject removes the worktree. Esc keeps it.")))
 		}
 	}
 	out := panelFrame("─ "+title+" ", "", lines, r+4, h+2, true)

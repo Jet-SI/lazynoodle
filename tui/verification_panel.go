@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"lazynoodle/internal/acceptance"
+	"lazynoodle/loop"
 )
 
 type verificationPanel struct {
@@ -31,19 +32,28 @@ type verificationResult struct {
 	err         error
 }
 
+func (w Workspace) queueItems() []loop.PendingReviewItem {
+	var items []loop.PendingReviewItem
+	for _, r := range w.snapshot.PendingReviews {
+		if w.snapshot.evidence[r.OrderID].State != "superseded" {
+			items = append(items, r)
+		}
+	}
+	return items
+}
 func (w *Workspace) openChecks() {
 	p := &w.checks
 	*p = verificationPanel{open: true, seq: p.seq + 1, busy: p.busy}
 	if w.pos >= 0 && w.pos < len(w.rows) {
 		p.order = w.rows[w.pos].Order
 	}
-	if p.order == "" && len(w.snapshot.PendingReviews) > 0 {
-		p.order = w.snapshot.PendingReviews[0].OrderID
+	if (p.order == "" || w.snapshot.evidence[p.order].State == "superseded") && len(w.queueItems()) > 0 {
+		p.order = w.queueItems()[0].OrderID
 	}
 }
 
 func (w Workspace) checkIndex() int {
-	for i, r := range w.snapshot.PendingReviews {
+	for i, r := range w.queueItems() {
 		if r.OrderID == w.checks.order {
 			return i
 		}
@@ -198,9 +208,9 @@ func (w *Workspace) checksKey(key string) tea.Cmd {
 		}
 		return nil
 	}
-	idx, n := w.checkIndex(), len(w.snapshot.PendingReviews)
+	idx, n := w.checkIndex(), len(w.queueItems())
 	if delta != 0 && n > 0 {
-		p.order = w.snapshot.PendingReviews[max(0, min(n-1, idx+delta))].OrderID
+		p.order = w.queueItems()[max(0, min(n-1, idx+delta))].OrderID
 		p.note = ""
 	}
 	if p.order != "" && (key == "h" || (idx < 0 && (key == "enter" || key == "right"))) {
@@ -240,7 +250,7 @@ func (w Workspace) checkBody(width int) []string {
 	if w.checkIndex() < 0 && p.order != "" {
 		lines = append(lines, titleStyle.Render(one(p.order)), tr("h 查看历史 · ↓ 进入队列", "h History · ↓ Queue"))
 	}
-	items := w.snapshot.PendingReviews
+	items := w.queueItems()
 	if len(items) == 0 {
 		return append(lines, muted.Render(tr("暂无待审工单", "No pending reviews")))
 	}
@@ -268,7 +278,7 @@ func (w Workspace) checksScreen() string {
 		lines[i] = " " + lines[i]
 	}
 	title, hint := tr("验收队列", "Review queue"), tr("↑↓ 选  ↵ 详情  h 历史  r 验收  Esc", "↑↓ Pick  ↵ Read  h History  r Run  Esc")
-	counter := fmt.Sprintf("%d/%d", w.checkIndex()+1, len(w.snapshot.PendingReviews))
+	counter := fmt.Sprintf("%d/%d", w.checkIndex()+1, len(w.queueItems()))
 	if w.width < 48 {
 		hint = tr("↵ 读 h 历史 r 验收 Esc", "↵ Read h Past r Run Esc")
 	}

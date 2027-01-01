@@ -173,6 +173,14 @@ Press **m** on a step to type or paste its worker model ID. **Ctrl+U** clears it
 
 选中节点按 **m** 输入或粘贴执行模型 ID，**Ctrl+U** 清空后使用 `default`。按 **Tab** 返回分工编辑，可继续修改其他节点。**Esc** 放弃整份草稿，**Enter** 仅应用到预览，逐项核对模型后再确认派发。规划器不能指定模型，规划和审核始终使用 `default`。确认后的模型会在后台恢复和同一执行者返工时沿用。手动、**F7** 或失败转交更换执行者时，该节点恢复为 `default`。
 
+The Tasks and Agents lists put alerts first. Red marks a stuck session or red health. Orange shows whole minutes without activity, starting at two minutes. A quiet agent may still be working. The workflow graph also highlights the affected stage and its parent order. Tap the **F8 !** count in the two-line header to inspect alerts.
+
+On macOS, start with `LAZYNOODLE_NOTIFY=1 lazynoodle up` to request desktop notifications while attached. The first snapshot is silent. Each refresh groups new incidents into one count without task text. Continuous alerts stay silent until they clear. Delivery depends on macOS notification settings.
+
+任务和 Agent 列表会把异常置顶。红色表示调度器标记卡住或健康状态为红色。连续两分钟没有活动记录时，橙色显示静默分钟数，任务仍可能正常运行。拓扑会同时标记阶段和上级工单。双行顶栏可点 **F8 !** 数字查看详情。
+
+macOS 下用 `LAZYNOODLE_NOTIFY=1 lazynoodle up` 启用本次看板的系统通知。首次加载不通知，后续每次刷新只汇总新增异常数量，不发送任务正文。持续异常在恢复前不会重复通知。能否显示取决于系统通知设置。
+
 **F8** reports red health, stuck status or at least two minutes without reported activity. It never interrupts a running process. In supervised mode, a failed single-stage execute order with a matching failure event can be handed off manually while visible in the queue. Team orders, pending reviews, rejected deliveries, named skills and prior retries are excluded. Manual takeover is disabled with automatic retry. **Enter** opens the original prompt, **Tab** changes provider and **Enter** requests a fresh order with the default model. Check the old worktree before resending. The provider receives the prompt and may repeat side effects or charges. The original failed order is retained.
 
 **F8** 提示健康状态为红色、调度器标记卡住或至少两分钟没有活动记录的会话，不会自动结束进程。监督模式下，仍在队列且有失败事件的单阶段执行任务可以手动接管。团队工单、待审核、已拒绝、指定技能或已重试的任务除外。开启自动重试时不提供手动接管。按 **Enter** 查看原始任务，**Tab** 换执行者，再按 **Enter** 用默认模型新建工单。原始失败工单保留。提交前检查旧工作树，原始任务会发送给新执行者，可能重复修改或计费。

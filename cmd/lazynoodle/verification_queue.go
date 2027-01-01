@@ -5,16 +5,14 @@ import (
 
 	"fmt"
 	"io"
-	"path/filepath"
 
-	"lazynoodle/loop"
 	"lazynoodle/tui"
 )
 
 // The scheduler owns pending review order. Do not maintain a second queue or
 // automatically dispatch tests on a different order after a concurrent merge.
 func verifyQueue(root string, out io.Writer) error {
-	items, err := loop.ReadPendingReview(filepath.Join(root, ".noodle"))
+	items, err := tui.VerificationQueue(root)
 	if err != nil {
 		return err
 	}

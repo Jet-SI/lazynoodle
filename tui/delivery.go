@@ -241,6 +241,9 @@ func (s Snapshot) auditLabel() string {
 	return note
 }
 func (r row) badge() string {
+	if r.alert.level > 0 {
+		return r.alert.badge()
+	}
 	if r.audit.Base != "" && (r.State == "tree" || r.State == "completed" || r.State == "done" || r.State == "merged") {
 		switch r.audit.state() {
 		case "conflict":
@@ -291,7 +294,7 @@ func checkReviewTree(dir string, expected gitTree) error {
 		ctx, cancel := context.WithTimeout(context.Background(), 2500*time.Millisecond)
 		defer cancel()
 		raw, err := readGit(ctx, tree.Path, "status", "--porcelain=v1", "--no-renames", "--untracked-files=all", "-z")
-		if err != nil || (raw != "" && !expected.audit.dirty()) {
+		if err != nil || raw != "" {
 			break
 		}
 		return nil

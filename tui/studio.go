@@ -64,7 +64,11 @@ func (w Workspace) navigation() []string {
 	var out []string
 	if w.navHeight() == 2 {
 		stats := fmt.Sprintf(tr(" %d运行 %d待审", " %d live %d review"), len(w.snapshot.Active), len(w.snapshot.PendingReviews))
-		out = append(out, fill(titleStyle.Render("LazyNoodle")+" "+one(w.project())+" → "+one(w.snapshot.Branch), w.width-ansi.StringWidth(stats))+blue.Render(stats))
+		badge := w.alertCount()
+		if w.width-ansi.StringWidth(badge)-ansi.StringWidth(stats) < 10 {
+			stats = ""
+		}
+		out = append(out, fill(titleStyle.Render("LazyNoodle")+" "+one(w.project())+" → "+one(w.snapshot.Branch), w.width-ansi.StringWidth(stats)-ansi.StringWidth(badge))+blue.Render(stats)+badge)
 	}
 	if w.navHeight() > 0 {
 		var s string
@@ -147,6 +151,9 @@ type studioItem struct{ label, key string }
 
 func (w Workspace) menuItems() []studioItem {
 	a := []studioItem{{tr("单任务", "Single"), "single"}, {tr("团队规划", "Team"), "team"}, {tr("只读发版检查", "Release audit"), "audit"}}
+	if w.studio.menu == "new" {
+		a = append(a, studioItem{tr("工单池 · b", "Work pool · b"), "pool"})
+	}
 	if w.studio.menu == "commands" {
 		names := studioNames()
 		if !w.studio.on {

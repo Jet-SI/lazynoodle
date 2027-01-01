@@ -27,6 +27,7 @@ type Workspace struct {
 	sizeKnown          bool
 	studio             studioState
 	attemptedTakeovers map[string]bool
+	notified           map[alertKey]bool
 	monitor            *monitor
 	editor             *assignmentEditor
 	available          map[string]bool
@@ -258,6 +259,9 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		return w, nil
+	case notificationError:
+		w.statusLine = tr("系统通知发送失败，请按 F8 查看", "Notification failed. Press F8 for details.")
+		return w, nil
 	case snapshotMsg:
 		if v.err == nil {
 			w.syncTeam()
@@ -266,6 +270,9 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		w = next.(Workspace)
 		if v.err == nil {
 			w.restoreSelection()
+			if notify := w.notifyAlerts(); notify != nil {
+				cmd = tea.Batch(cmd, notify)
+			}
 		}
 		if v.err == nil && w.team != nil && w.client == nil {
 			phase := w.team.Phase

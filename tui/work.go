@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -36,6 +37,7 @@ type workSpec struct {
 	USD      int      `json:"usd"`
 }
 
+var workField = regexp.MustCompile(`^[a-z]+$`)
 var workID = regexp.MustCompile(`^lnw-[a-z0-9]{13}$`)
 
 func (a workSpec) validate() error {
@@ -142,17 +144,22 @@ func (s runStore) tickets() ([]*teamRun, error) {
 		return nil, err
 	}
 	var list []*teamRun
+	var skipped []string
 	for _, e := range entries {
 		if !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
 		t, err := s.resolveTicket(strings.TrimSuffix(e.Name(), ".json"), active)
 		if err != nil {
-			return nil, err
+			skipped = append(skipped, one(e.Name()))
+			continue
 		}
 		list = append(list, t)
 	}
 	slices.SortFunc(list, func(a, b *teamRun) int { return b.Created.Compare(a.Created) })
+	if len(skipped) > 0 {
+		return list, fmt.Errorf(tr("已跳过无效工单 %s", "Skipped invalid tickets %s"), strings.Join(skipped, ", "))
+	}
 	return list, nil
 }
 func (s runStore) add(root string, a workSpec) (*teamRun, error) {
@@ -192,6 +199,9 @@ func (s runStore) add(root string, a workSpec) (*teamRun, error) {
 	}
 	return t, d.saveRaw(t)
 }
+
+var errSuperseded = errors.New("inactive or superseded order")
+
 func managedOrder(root, order string) (*teamRun, error) {
 	if !strings.HasPrefix(order, "lnw-") {
 		return nil, nil
@@ -207,6 +217,9 @@ func managedOrder(root, order string) (*teamRun, error) {
 	t, err := s.readTicket(m[1])
 	if err != nil {
 		return nil, err
+	}
+	if !t.Started.IsZero() && t.Steps[0].Work.ID != order && slices.ContainsFunc(t.Steps[0].Rounds, func(r previousRound) bool { return r.Work.ID == order }) {
+		return nil, errSuperseded
 	}
 	if t.Steps[0].Work.ID != order || t.Started.IsZero() {
 		return nil, errors.New("inactive or superseded order")
@@ -248,6 +261,67 @@ func (t *teamRun) workState() string {
 		return tr("执行中", "Executing")
 	}
 }
+func (t *teamRun) deliveryLabel(idx eventIndex) string {
+	x := t.Steps[0]
+	session := x.WorkSession
+	if session == "" {
+		session = idx.terminal[x.Work.ID].session
+	}
+	if session != "" {
+		switch idx.decisions["session:"+session] {
+		case "merged":
+			return tr("已合并", "Merged")
+		case "rejected":
+			return tr("已拒绝", "Rejected")
+		}
+	}
+	return t.workState()
+}
+
+// Work specs are flat. Read each key before decoding so no later field can override a limit.
+func decodeWork(r io.Reader) (workSpec, error) {
+	var a workSpec
+	b, err := io.ReadAll(io.LimitReader(r, 32769))
+	if err != nil {
+		return a, err
+	}
+	if len(b) > 32768 {
+		return a, errors.New("expected JSON file <= 32 KiB")
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	if k, err := d.Token(); err != nil || k != json.Delim('{') {
+		return a, errors.New("expected work object")
+	}
+	seen := map[string]bool{}
+	for d.More() {
+		k, err := d.Token()
+		if err != nil {
+			return a, err
+		}
+		key, ok := k.(string)
+		if !ok || !workField.MatchString(key) || seen[key] {
+			return a, fmt.Errorf("duplicate or invalid ticket field %q", key)
+		}
+		seen[key] = true
+		var value json.RawMessage
+		if err = d.Decode(&value); err != nil {
+			return a, err
+		}
+		if string(value) == "null" {
+			return a, fmt.Errorf("null ticket field %q", key)
+		}
+	}
+	d = json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err = d.Decode(&a); err != nil {
+		return a, err
+	}
+	if d.Decode(new(any)) != io.EOF {
+		return a, errors.New("unexpected trailing data")
+	}
+	return a, nil
+}
+
 func WorkCommand(args []string, out io.Writer) error {
 	const help = "lazynoodle work example | add FILE | list | show ID   ·   b → Enter → y to dispatch / 看板派发"
 	if len(args) == 0 || args[0] == "--help" {
@@ -284,14 +358,9 @@ func WorkCommand(args []string, out io.Writer) error {
 		if err != nil || !info.Mode().IsRegular() || info.Size() > 32768 {
 			return errors.New("expected JSON file <= 32 KiB")
 		}
-		var a workSpec
-		d := json.NewDecoder(io.LimitReader(f, 32769))
-		d.DisallowUnknownFields()
-		if err = d.Decode(&a); err != nil {
+		a, err := decodeWork(f)
+		if err != nil {
 			return err
-		}
-		if d.Decode(new(any)) != io.EOF {
-			return errors.New("unexpected trailing data")
 		}
 		t, err := s.add(root, a)
 		if err == nil {
@@ -301,10 +370,14 @@ func WorkCommand(args []string, out io.Writer) error {
 	case len(args) == 1 && args[0] == "list":
 		list, err := s.tickets()
 		if err != nil {
-			return err
+			if len(list) == 0 {
+				return err
+			}
+			fmt.Fprintln(os.Stderr, err)
 		}
+		idx := readIndex(filepath.Join(root, ".noodle"), eventIndex{})
 		for _, t := range list {
-			fmt.Fprintln(out, t.Plan.ID, t.workState(), one(t.Goal))
+			fmt.Fprintln(out, t.Plan.ID, t.deliveryLabel(idx), one(t.Goal))
 		}
 		return nil
 	case len(args) == 2 && args[0] == "show":

@@ -7,6 +7,9 @@ import (
 )
 
 func panelFrame(title, counter string, lines []string, width, height int, focused bool) []string {
+	return alertFrame(title, counter, lines, width, height, focused, 0)
+}
+func alertFrame(title, counter string, lines []string, width, height int, focused bool, level int) []string {
 	if height <= 0 {
 		return nil
 	}
@@ -15,7 +18,11 @@ func panelFrame(title, counter string, lines []string, width, height int, focuse
 		return rows
 	}
 	style := dimStyle
-	if focused {
+	if level >= unhealthy {
+		style = errorStyle
+	} else if level == quiet {
+		style = warnStyle
+	} else if focused {
 		style = style.Foreground(theme.Success)
 	}
 	inner := max(0, width-2)

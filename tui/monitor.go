@@ -78,10 +78,7 @@ func failedOrder(s Snapshot, id string) (incident, bool) {
 
 func (w Workspace) incidents() []incident {
 	var out []incident
-	now := time.Now()
-	if w.now != nil {
-		now = w.now()
-	}
+	now := w.alertTime()
 	for _, s := range w.snapshot.Active {
 		if warning := stallReason(s, now); warning != "" {
 			out = append(out, incident{id: s.ID, agent: s.Provider, title: one(nonEmpty(s.Title, s.CurrentAction)), reason: warning})

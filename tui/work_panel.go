@@ -10,6 +10,7 @@ import (
 )
 
 type workPanel struct {
+	armed       bool
 	editor      *workEditor
 	items       []*teamRun
 	pos, offset int
@@ -40,7 +41,7 @@ func (w Workspace) workLabel(t *teamRun) string {
 			}
 		}
 	}
-	return t.workState()
+	return t.deliveryLabel(w.snapshot.History.events)
 }
 func (w Workspace) workLines() []string {
 	p := w.pool
@@ -88,6 +89,7 @@ func (w Workspace) workLines() []string {
 }
 func (w *Workspace) workKey(k string) {
 	p := w.pool
+	p.armed = false
 	if k == "esc" || k == "left" || k == "q" {
 		if p.detail {
 			p.detail = false
@@ -174,6 +176,9 @@ func (w Workspace) workScreen() string {
 			hint = tr("y 派发  Esc 返回", "y Dispatch  Esc Back")
 		}
 	}
+	if w.compactTerminal() || p.armed {
+		hint = w.workBar()
+	}
 	if p.note != "" {
 		hint = p.note
 	}
@@ -181,6 +186,14 @@ func (w Workspace) workScreen() string {
 	return w.overlay(panelFrame("─ "+tr("工单池", "Work pool")+" ", fmt.Sprintf("%d/%d", min(p.pos+1, len(p.items)), len(p.items)), lines[start:min(start+h, len(lines))], width, h+2, true), width, hint)
 }
 func (w *Workspace) workInput(msg tea.Msg) bool {
+	if v, ok := msg.(tea.MouseClickMsg); ok && (w.compactTerminal() || w.pool.armed) {
+		if w.pool.note != "" {
+			w.pool.note = ""
+			return true
+		}
+		w.workTap(v)
+		return true
+	}
 	if w.pool.editor != nil {
 		return w.editWork(msg)
 	}

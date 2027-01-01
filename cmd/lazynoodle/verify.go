@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 
 	"lazynoodle/internal/acceptance"
-	"lazynoodle/loop"
+
 	"lazynoodle/tui"
 )
 
@@ -42,7 +42,7 @@ func runVerify(args []string) error {
 		case "queue":
 			return verifyQueue(root, os.Stdout)
 		case "list":
-			items, err := loop.ReadPendingReview(filepath.Join(root, ".noodle"))
+			items, err := tui.VerificationQueue(root)
 			if err != nil {
 				return err
 			}

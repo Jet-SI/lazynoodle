@@ -32,6 +32,8 @@ An empty allow list permits any path. A trailing slash matches a directory. Othe
 
 The candidate must be a clean, registered worktree under `.worktrees/`, on its matching branch. Verification merges it into the current local integration commit from `.noodle/branch` or the main checkout’s HEAD in a temporary directory. HEAD stays at the base. The index and files contain the merge result. Conflicts block verification. A new base invalidates previous evidence. Review and rerun before merging.
 
+The verification queue skips earlier attempts only when the saved ticket confirms a replacement. The original reviews remain available for comparison. Missing or corrupt records never authorize skipping an order.
+
 For several reviews, use `lazynoodle verify queue` to inspect scheduler order, then `lazynoodle verify next ORDER` for the first item. A different ID is refused. A current pass is reused. Confirm the merge manually and inspect the queue again. This helper never merges, rebases or runs the next item automatically. Direct `verify run` is still available for individual reviews.
 
 Use `lazynoodle verify history ORDER` for previous attempts, newest first, including orders no longer pending. Only the current result can allow a merge. Results are kept beside the contract, under the user config directory keyed by canonical project path. Evidence covers the review session and stage, worktree, branch, base, candidate and exact contract bytes. External services and toolchain changes are outside this check. Rerun after changes to those inputs. An interrupted run can display as running until retried. For ordinary orders only, to opt out, move the contract away and reopen the review. A different checkout or config directory needs separate setup.
@@ -55,6 +57,8 @@ This is a local preflight. Other clients and direct Git operations can bypass it
 选中队首按 **r** 预览修改范围、提交、命令与超时。阅读到底后按 **y** 才执行。如果队首、会话、提交或配置发生变化，需要重新确认。关闭浮窗不会取消已启动的验收。通过后仍需返回审核页人工合并。要强制重跑已通过的工单或查看完整命令输出，请使用命令行。
 
 工作树须已注册、位于项目的 `.worktrees/` 下、分支同名且没有未提交改动。验收在临时目录把候选提交合入本地集成基线，优先读取 `.noodle/branch`，缺省取主工作区 HEAD。临时目录 HEAD 指向基线，索引和文件是合并结果。冲突会阻止验收。基线前进后须重新复核和验收。
+
+验收队列只跳过工单记录明确标为已被返工替代的旧稿。审核列表仍保留旧稿供对照。记录缺失或损坏时不会自动跳过。
 
 多工单时用 `lazynoodle verify queue` 查看调度器的待审顺序。用 `lazynoodle verify next ORDER` 指定队首，工单不匹配就停止，已有有效通过记录会直接复用。人工合并后再看下一单。队列不会自动合并、变基或运行后续任务，仍可用 `verify run` 单独验收。
 

@@ -799,7 +799,12 @@ func (m Model) confirmReview(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 							return controlResultMsg{action: action, err: errors.New(note)}
 						}
 					}
-					if action == "merge" || action == "reject" {
+					if action == "reject" || action == "request-changes" {
+						if !matchesTree(filepath.Dir(m.runtimeDir), cur, m.reviewTree) || m.reviewTree.audit.dirty() || m.reviewTree.audit.Problem != "" {
+							return controlResultMsg{action: action, err: errors.New(tr("已保留工作树。请先保存改动并重新审核", "Worktree preserved. Save changes and reopen review"))}
+						}
+					}
+					if action == "merge" || action == "reject" || action == "request-changes" {
 						if err := checkReviewTree(m.runtimeDir, m.reviewTree); err != nil {
 							return controlResultMsg{action: action, err: err}
 						}

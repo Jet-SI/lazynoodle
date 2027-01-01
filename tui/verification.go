@@ -183,6 +183,22 @@ func VerifyOrder(root, order string, run bool, out io.Writer) (acceptance.Eviden
 	return runCandidate(root, c, out)
 }
 
+// VerificationQueue preserves scheduler order and removes only confirmed prior attempts.
+// Missing or unreadable state must never allow a queue jump.
+func VerificationQueue(root string) ([]loop.PendingReviewItem, error) {
+	items, err := loop.ReadPendingReview(filepath.Join(root, ".noodle"))
+	if err != nil {
+		return nil, err
+	}
+	out := items[:0]
+	for _, r := range items {
+		if _, err := managedOrder(root, r.OrderID); !errors.Is(err, errSuperseded) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
 // VerifyNext never advances the queue. A TUI confirmation also pins the exact
 // candidate and policy displayed before the user approved running local code.
 func VerifyNext(root, order string, expected *acceptance.Identity, out io.Writer) (acceptance.Evidence, error) {
@@ -203,7 +219,7 @@ func VerifyNext(root, order string, expected *acceptance.Identity, out io.Writer
 	if c.policy == nil {
 		return empty, errors.New("lazynoodle verify init")
 	}
-	items, err := loop.ReadPendingReview(filepath.Join(root, ".noodle"))
+	items, err := VerificationQueue(root)
 	if err != nil {
 		return empty, err
 	}
@@ -281,7 +297,7 @@ func requireVerification(root string, r loop.PendingReviewItem, t gitTree, enabl
 }
 
 func verificationLabel(e acceptance.Evidence) string {
-	label := map[string]string{"passed": tr("通过", "Passed"), "failed": tr("失败", "Failed"), "running": tr("进行中", "Running"), "missing": tr("未运行", "Not run"), "stale": tr("已过期", "Stale")}[e.State]
+	label := map[string]string{"passed": tr("通过", "Passed"), "failed": tr("失败", "Failed"), "running": tr("进行中", "Running"), "missing": tr("未运行", "Not run"), "superseded": tr("已被返工替代", "Superseded"), "stale": tr("已过期", "Stale")}[e.State]
 	return tr("验收 · ", "Checks · ") + nonEmpty(label, tr("不可用", "Unavailable"))
 }
 
@@ -302,7 +318,9 @@ func (s *Snapshot) loadEvidence(root, ref, base string) {
 			continue
 		}
 		e := acceptance.Evidence{State: "unavailable"}
-		if err != nil {
+		if errors.Is(err, errSuperseded) {
+			e.State = "superseded"
+		} else if err != nil {
 			e.Problem = one(err.Error())
 		} else {
 			for _, t := range s.Trees {

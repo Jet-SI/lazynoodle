@@ -207,7 +207,7 @@ func (w Workspace) graphCard(i int, g network) []string {
 	if g.cardH == 5 {
 		body = append(body, muted.Render(fill(detail, g.cardW-2)))
 	}
-	card := panelFrame("", "", body, g.cardW, g.cardH, i == w.pos)
+	card := alertFrame("", "", body, g.cardW, g.cardH, i == w.pos, r.alert.level)
 	if v.parent >= 0 {
 		card[0] = strings.Replace(card[0], strings.Repeat("─", g.cardW-2), strings.Repeat("─", g.cardW/2-1)+"┴"+strings.Repeat("─", g.cardW-g.cardW/2-2), 1)
 	}

@@ -1,5 +1,23 @@
 # Release history · 版本记录
 
+## [v2.0.1](https://github.com/Jet-SI/lazynoodle/releases/tag/v2.0.1)
+
+### Agent alerts and safer reviews
+
+- Tasks and Agents surface problems first. Red marks stuck or unhealthy sessions. Orange shows minutes without activity after two minutes. The graph highlights both the stage and its order. Press **F8** or tap the alert count for details.
+- On macOS, opt in to desktop notifications with `LAZYNOODLE_NOTIFY=1 lazynoodle up`. Only new incidents after attachment trigger a notification. No task text is included.
+- Review actions recheck the local worktree before sending. Rejection and change requests stop if the tree cannot be verified or has unsaved Git changes. Back up ignored files separately and avoid concurrent writes during review.
+- Verification skips confirmed superseded attempts. The work pool reports merge decisions, isolates unreadable tickets and rejects duplicate JSON fields on import.
+- On compact screens, open the work pool from **n**, tap to read or create a draft, then use separate **Run** and **Send** controls to dispatch.
+
+### Agent 异常提醒与审核保护
+
+- 任务和 Agent 列表优先显示异常。红色表示卡住或健康状态异常，橙色显示两分钟以上的静默时长。拓扑同步标出阶段和所属工单。按 **F8** 或点顶部告警数查看详情。
+- macOS 可用 `LAZYNOODLE_NOTIFY=1 lazynoodle up` 开启系统通知。仅提醒连接后新增的异常，通知中不包含任务正文。
+- 审核操作发送前重新检查工作树。存在未提交修改或无法核实工作树时，阻止拒绝和要求修改。请单独备份 Git 忽略的文件，审核期间避免并发写入。
+- 验收队列跳过已确认被替代的旧稿。工单池显示合并结果，跳过损坏记录并提示，导入时拒绝重复 JSON 字段。
+- 窄屏可从 **n** 进入工单池，点选阅读、新建和填写草稿，分两步点“派发”和“确认”执行。
+
 ## [v2.0.0](https://github.com/Jet-SI/lazynoodle/releases/tag/v2.0.0)
 
 ### Work pool and independent review

@@ -107,7 +107,8 @@ func (w *Workspace) editWork(msg tea.Msg) bool {
 	}
 	return true
 }
-func (w Workspace) editorScreen() string {
+func (w Workspace) editorRows() ([]string, []int) {
+	var fields []int
 	p := w.pool
 	e := p.editor
 	labels := []string{tr("目标", "Goal"), tr("范围 · 逗号分隔，目录以 / 结尾", "Paths · comma-separated, folders end in /"), tr("验收条件", "Acceptance"), tr("项目检查名 · 逗号分隔，可空", "Project checks · optional, comma-separated"), tr("执行者", "Worker"), tr("独立审核者", "Reviewer"), tr("总轮数 1–3", "Attempts 1–3"), tr("分钟 1–1440", "Minutes 1–1440"), tr("已报费用上限 USD · 0 不限", "Reported USD limit · 0 unlimited")}
@@ -127,18 +128,32 @@ func (w Workspace) editorScreen() string {
 		for _, line := range strings.Split(ansi.Hardwrap(v, width-4, true), "\n") {
 			lines = append(lines, "  "+line)
 		}
+		for len(fields) < len(lines) {
+			fields = append(fields, i)
+		}
 		if i == e.field {
 			cursor = len(lines)
 		}
 	}
 	start := min(max(0, cursor-h+1), max(0, len(lines)-h))
+	end := min(start+h, len(lines))
+	return lines[start:end], fields[start:end]
+}
+func (w Workspace) editorScreen() string {
+	p := w.pool
+	e := p.editor
+	width, h := w.modalWidth(), w.checkHeight()
+	lines, _ := w.editorRows()
 	hint := tr("↑↓ 选  ↵ 下一项  ^U 清空  Esc", "↑↓ Pick  ↵ Next  ^U Clear  Esc")
-	if e.field == len(labels)-1 {
+	if e.field == len(e.values)-1 {
 		hint = tr("↵ 存草稿  ↑ 返回  Esc", "↵ Save draft  ↑ Back  Esc")
+	}
+	if w.compactTerminal() {
+		hint = w.workBar()
 	}
 	if p.note != "" {
 		hint = p.note
 	}
 	w.pool = nil
-	return w.overlay(panelFrame("─ "+tr("新工单", "New ticket")+" ", fmt.Sprintf("%d/9", e.field+1), lines[start:min(start+h, len(lines))], width, h+2, true), width, hint)
+	return w.overlay(panelFrame("─ "+tr("新工单", "New ticket")+" ", fmt.Sprintf("%d/9", e.field+1), lines, width, h+2, true), width, hint)
 }

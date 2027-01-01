@@ -63,6 +63,10 @@ func TestDeliveryAgainstIntegrationBranch(t *testing.T) {
 	git(tree, "add", "tracked")
 	put(filepath.Join(tree, "tracked"), "more changes")
 	s = scan(Snapshot{})
+	put(filepath.Join(tree, "file with space"), "new edit during confirmation")
+	if err := checkReviewTree(dir, s.Trees[0]); err == nil {
+		t.Fatal("accepted changes to dirty tree")
+	}
 	d := s.Trees[0].audit
 	if d.Tracked != 1 || d.Untracked != 2 || d.state() != "dirty" || d.Ahead != 0 {
 		t.Fatalf("%+v", d)

@@ -240,6 +240,10 @@ func (w *Workspace) point(m tea.Mouse, delta int) {
 		}
 	}
 	if m.Y < w.navHeight() {
+		if m.Y == 0 && delta == 0 && w.navHeight() == 2 && m.X >= w.width-ansi.StringWidth(w.alertCount()) && m.X < w.width {
+			w.monitor = &monitor{}
+			return
+		}
 		if delta == 0 && m.Y == w.navHeight()-1 {
 			w.navClick(m.X)
 		}
@@ -337,7 +341,7 @@ func (w Workspace) sidebar(width int) []string {
 		}
 		counter := ""
 		if p == 4 && !w.studio.on {
-			content = []string{" " + fill(w.project()+" → "+w.snapshot.Branch, width-12) + " " + stateBadge(w.snapshot.LoopState), blue.Render(fmt.Sprintf(tr(" %d 运行  %d 工单  %d 待审", " Running %d  Orders %d  Review %d"), len(w.snapshot.Active), len(w.snapshot.Orders), len(w.snapshot.PendingReviews)))}
+			content = []string{" " + fill(w.project()+" → "+w.snapshot.Branch, width-12) + " " + stateBadge(w.snapshot.LoopState), w.alertCount() + blue.Render(fmt.Sprintf(tr(" %d 运行  %d 工单  %d 待审", " Running %d  Orders %d  Review %d"), len(w.snapshot.Active), len(w.snapshot.Orders), len(w.snapshot.PendingReviews)))}
 			if w.snapshot.Leftovers > 0 || w.snapshot.Unchecked > 0 || w.snapshot.AuditError != "" {
 				info := fmt.Sprintf(tr(" w 遗留候选 %d · 待核 %d", " w Leftovers %d · Unchecked %d"), w.snapshot.Leftovers, w.snapshot.Unchecked)
 				if w.snapshot.AuditError != "" {

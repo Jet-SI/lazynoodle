@@ -3,6 +3,8 @@ package tui
 func orderLifecycle(r record, pending bool, checks string) string {
 	if pending {
 		switch checks {
+		case "superseded":
+			return tr("旧稿 · 已被返工替代", "Superseded revision")
 		case "":
 			return tr("待人工审核 · 查看差异", "Manual review pending · Inspect changes")
 		case "failed":

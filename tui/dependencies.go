@@ -307,10 +307,10 @@ func (w Workspace) drawDependencies(width, h int) []string {
 			text := ""
 			if k == 0 {
 				badge := r.badge()
-				if r.audit.state() == "clean" && r.Decision == "" {
+				if r.alert.level == 0 && r.audit.state() == "clean" && r.Decision == "" {
 					badge = stateBadge(r.State)
 				}
-				if width-rail-ansi.StringWidth(badge) < 16 {
+				if r.alert.level == 0 && width-rail-ansi.StringWidth(badge) < 16 {
 					badge = ""
 				}
 				title := fill(" "+r.Title, width-rail-ansi.StringWidth(badge)-1)
