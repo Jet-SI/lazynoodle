@@ -89,6 +89,11 @@ func (h *ProjectHub) finishImport(result importResult) {
 	status.pending = false
 	status.failed = result.err != nil
 	if status.failed {
+		if result.resources && h.resources != nil {
+			for i := range h.resources.entries {
+				h.resources.entries[i].history = nil
+			}
+		}
 		return
 	}
 	fresh := result.fresh
@@ -103,6 +108,7 @@ func (h *ProjectHub) finishImport(result importResult) {
 	// Both exports form one view. Keep the account selected at completion,
 	// even if the user moved while reading or the export changed order.
 	old, next := h.resources, fresh.resources
+	next.observe(old, fresh.imports.quotaTime, time.Now())
 	if len(old.entries) > 0 {
 		name := old.entries[old.pos].account.Name
 		for i, e := range next.entries {

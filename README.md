@@ -85,6 +85,10 @@ lazynoodle projects --accounts examples/openfactory/accounts.json --usage exampl
 
 In **3 Needs** or **5 Usage**, press **r** to reread the corresponding local exports. **w** toggles a 15-second refresh for that view, off by default. Each view keeps its own setting while you switch tabs. The time shown is the local file modification time, or the older of the two resource files. If either resource file fails validation, the entire previous resource view is retained. Refresh does not run OpenFactory. Update the exports separately.
 
+**Quota forecast.** Usage can show a local estimated exhaustion time before the next reset. The estimate uses the average change in the reported percentage, never token totals. It requires a signed-in account, a unique limit name, an RFC 3339 reset, and at least three readings spanning ten minutes with two increases. The account file's modification time stands in for observation time. Repeated reads do not create samples. Use fresh exports, not copies of old files.
+
+Only the last hour is considered, at most one reading per minute. The latest must be no more than 15 minutes old. A lower percentage, a changed plan or reset, or a resource read failure restarts sampling. History is held in memory for this session. No estimate means insufficient evidence or no exhaustion projected before reset, not a guarantee of remaining capacity.
+
 Star a project with **s** or open an online dashboard with **Enter**. In **F5**, preview dependency waves, edit models per step and retry eligible failed work. Use **F10** for seven days of usage, **t** in logs to isolate tool calls and **/** in diffs to filter changes.
 
 [Team controls, themes, GitHub drafts and custom agents](docs/v1.3.md) · [Import and export](docs/templates.md) · [Example repository](https://github.com/Jet-SI/lazynoodle-workflows)

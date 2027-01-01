@@ -15,6 +15,7 @@ type resourceBook struct {
 	pos, scroll int
 }
 type resourceEntry struct {
+	history map[string]quotaSeries
 	account ofstats.Account
 	usage   ofstats.Usage
 }
@@ -59,6 +60,7 @@ func (h *ProjectHub) ImportResources(accounts, usage string) error {
 	}
 	h.imports.accounts, h.imports.usage = accounts, usage
 	h.imports.quotaTime, h.imports.usageTime = quotaTime, usageTime
+	book.observe(nil, quotaTime, time.Now())
 	h.resources = book
 	h.tab = 4
 	return nil
@@ -97,14 +99,31 @@ func (e resourceEntry) lines(width int) []string {
 	if len(a.Limits) == 0 {
 		lines = append(lines, muted.Render(tr("暂无额度数据", "No quota data")))
 	}
+	now := time.Now()
 	for _, l := range a.Limits {
 		label := fmt.Sprintf(tr("剩余 %g%%", "%g%% left"), float64(int((100-l.Used)*100+0.5))/100)
 		if l.Used >= 95 {
 			label = warnStyle.Render(label)
 		}
 		lines = append(lines, label+"  "+one(l.Title))
+		if series, ok := e.history[l.Title]; ok {
+			if eta, ok := series.estimate(now); ok {
+				when := eta.Local().Format("01-02 15:04")
+				if eta.Sub(now) < time.Minute {
+					when = tr("不到 1 分钟", "<1 min")
+				}
+				lines = append(lines, warnStyle.Render(tr("预计用尽 ", "Est. empty ")+when))
+			} else if n := len(series.samples); n > 0 && l.Used < 100 && series.reset.After(now) {
+				span := int(series.samples[n-1].At.Sub(series.samples[0].At) / time.Minute)
+				lines = append(lines, muted.Render(fmt.Sprintf(tr("样本 %d · 跨度 %d 分钟", "Samples %d · span %d min"), n, span)))
+			}
+		}
 		if l.Resets != "" {
-			lines = append(lines, muted.Render(tr("重置 ", "Reset ")+one(l.Resets)))
+			label := one(l.Resets)
+			if at, err := time.Parse(time.RFC3339, l.Resets); err == nil {
+				label = at.Local().Format("2006-01-02 15:04")
+			}
+			lines = append(lines, muted.Render(tr("重置 ", "Reset ")+label))
 		}
 	}
 	title := tr("每日 Token · 最新在前", "Daily tokens · newest first")

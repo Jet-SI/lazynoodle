@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
 type ProjectHub struct {
+	expiry                time.Time
 	imports               importState
 	resources             *resourceBook
 	tab                   int
@@ -63,8 +65,16 @@ func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
 	case importTick:
 		return h, h.watchTick(v)
+	case forecastExpiry:
+		if v.at.Equal(h.expiry) {
+			h.expiry = time.Time{}
+			return h, h.scheduleExpiry(time.Now())
+		}
 	case importResult:
 		h.finishImport(v)
+		if v.resources {
+			return h, h.scheduleExpiry(time.Now())
+		}
 	case tea.WindowSizeMsg:
 		h.width, h.height = max(1, v.Width), max(1, v.Height)
 		h.offset = 0
