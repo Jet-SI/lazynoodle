@@ -15,7 +15,7 @@ func (t *teamRun) label() string {
 func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 	t := w.team
 	if w.editing() {
-		w.editAssignment(k.String())
+		w.editAssignment(k.String(), k.Text)
 		return nil
 	}
 	w.editor = nil
@@ -174,7 +174,7 @@ func (w Workspace) teamLines() []string {
 	add("")
 	if t.Phase == proposed {
 		add(tr("先发送需求给规划者。检查计划后再次按 Enter 才会派发任务。", "Send the request to the planner first. Inspect its plan and press Enter again to dispatch."))
-		add(tr("仅使用任务描述与团队路由，模型使用各自默认值。", "Uses the description and team routes with provider defaults."))
+		add(tr("规划和审核使用默认模型，预览时可修改执行模型。", "Planning and review use defaults. Edit worker models in preview."))
 	} else if t.Phase == planning {
 		add(tr("等待规划结果。Esc 回到看板，F5 查看进度。", "Waiting for plan. Esc returns to the board. F5 shows progress."))
 	}
@@ -192,6 +192,7 @@ func (w Workspace) teamLines() []string {
 			state = tr("已派发", "Sent")
 		}
 		add(blue.Render(fmt.Sprintf("%d · %s / %s · %s · %s", i+1, x.Role, x.Work.Agent, dep, state)))
+		add(tr("执行模型 · ", "Worker model · ") + x.model())
 		if t.Phase == preview {
 			a, b := w.stepAdvice(x)
 			if a.reason != "" {

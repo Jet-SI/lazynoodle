@@ -85,6 +85,7 @@ type job struct {
 	Sent, Done        bool
 }
 type teamStep struct {
+	WorkModel  string `json:",omitempty"` // Local override only. Planning and review always use default.
 	Serialized []int
 	Rounds     []previousRound
 	Verdict    verdict
@@ -93,6 +94,21 @@ type teamStep struct {
 	Head         string
 	WasPending   bool
 }
+
+func (x teamStep) model() string {
+	if x.WorkModel == "" {
+		return "default"
+	}
+	return x.WorkModel
+}
+
+func (x *teamStep) setWorker(agent string) {
+	if x.Work.Agent != agent {
+		x.Work.Agent = agent
+		x.WorkModel = ""
+	}
+}
+
 type teamRun struct {
 	Custom            workflow
 	BudgetUSD         int
@@ -317,14 +333,14 @@ func (t *teamRun) tryFallback(s Snapshot, x *teamStep) bool {
 			continue
 		}
 		a := o.Stages[0]
-		if a.Status != "failed" || a.TaskKey != "execute" || a.Provider != j.Agent || a.Prompt != j.Prompt || a.Model != "default" || a.Skill != "" {
+		if a.Status != "failed" || a.TaskKey != "execute" || a.Provider != j.Agent || a.Prompt != j.Prompt || a.Model != x.model() || a.Skill != "" {
 			return false
 		}
 		if ev := s.History.events.terminal[j.ID]; !ev.failed || ev.rejected {
 			return false
 		}
 		j.ID += "-retry"
-		j.Agent = Fallback
+		x.setWorker(Fallback)
 		j.Sent = false
 		x.Review.ID = j.ID + "-check"
 		x.Review.Agent = reviewer(Fallback)
@@ -351,20 +367,24 @@ func (w *Workspace) dispatchTeam() tea.Cmd {
 		t.stop(tr("已达费用上限，停止后续派发 · ", "Reported limit reached. Dispatch stopped · ") + t.budgetLine(w.snapshot.History))
 		return nil
 	}
-	if t.Strict {
-		for _, step := range t.Steps {
-			if step.Work.ID != j.ID || len(step.Rounds) > 0 || strings.HasSuffix(j.ID, "-retry") {
-				continue
-			}
+	model := "default"
+	for i := range t.Steps {
+		step := &t.Steps[i]
+		if j != &step.Work {
+			continue
+		}
+		model = step.model()
+		if t.Strict && len(step.Rounds) == 0 && !strings.HasSuffix(j.ID, "-retry") {
 			for _, n := range step.After {
 				dep := t.Steps[n-1]
 				j.Prompt += fmt.Sprintf("\nUpstream #%d · %s · %s", n, dep.Work.ID, dep.Head)
 			}
 		}
+		break
 	}
 	j.Sent = true
 	t.Sending = j.ID
-	c := loop.ControlCommand{Action: "enqueue", TaskKey: "execute", Provider: j.Agent, Model: "default", Prompt: j.Prompt, OrderID: j.ID}
+	c := loop.ControlCommand{Action: "enqueue", TaskKey: "execute", Provider: j.Agent, Model: model, Prompt: j.Prompt, OrderID: j.ID}
 	if j == &t.Plan {
 		c.Prompt = t.planPrompt()
 	}

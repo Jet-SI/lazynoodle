@@ -294,7 +294,11 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		if w.teamOpen && !w.picker.open {
-			w.teamTouch(msg)
+			if paste, ok := msg.(tea.PasteMsg); ok && w.editing() && w.editor.modelInput {
+				w.editAssignment("", paste.Content)
+			} else {
+				w.teamTouch(msg)
+			}
 			return w, nil
 		}
 		if w.picker.open {

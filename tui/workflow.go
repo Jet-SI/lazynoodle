@@ -71,10 +71,11 @@ func (t *teamRun) planPrompt() string {
 }
 
 type assignmentEditor struct {
-	id     string
-	draft  teamRun
-	pos    int
-	notice string
+	id         string
+	draft      teamRun
+	pos        int
+	notice     string
+	modelInput bool
 }
 
 func (w *Workspace) startEditing() {
@@ -94,11 +95,37 @@ func (w *Workspace) startEditing() {
 func (w *Workspace) editing() bool {
 	return w.editor != nil && w.team != nil && w.team.Plan.ID == w.editor.id && w.team.Phase == preview
 }
-func (w *Workspace) editAssignment(k string) {
+func (w *Workspace) editAssignment(k, text string) {
 	e := w.editor
 	x := &e.draft.Steps[e.pos]
 	e.notice = ""
+	if e.modelInput && k != "esc" && k != "enter" && k != "f5" {
+		switch k {
+		case "tab":
+			e.modelInput = false
+		case "ctrl+u":
+			x.WorkModel = ""
+		case "backspace", "ctrl+h":
+			if len(x.WorkModel) > 0 {
+				x.WorkModel = x.WorkModel[:len(x.WorkModel)-1]
+			}
+		default:
+			if text == "" && len(k) == 1 {
+				text = k
+			}
+			if text != "" {
+				if modelID.MatchString(x.WorkModel + text) {
+					x.WorkModel += text
+				} else {
+					e.notice = tr("模型 ID 无效", "Invalid model ID")
+				}
+			}
+		}
+		return
+	}
 	switch k {
+	case "m":
+		e.modelInput = true
 	case "esc", "q", "f5":
 		w.editor = nil
 	case "enter":
@@ -110,7 +137,7 @@ func (w *Workspace) editAssignment(k string) {
 	case "k", "up":
 		e.pos = max(e.pos-1, 0)
 	case "left", "h", "right", "l", "r":
-		agent, other := &x.Work.Agent, &x.Review.Agent
+		agent, other := x.Work.Agent, x.Review.Agent
 		if k == "r" {
 			agent, other = other, agent
 		}
@@ -118,16 +145,20 @@ func (w *Workspace) editAssignment(k string) {
 		if k == "left" || k == "h" {
 			dir = -1
 		}
-		i := slices.Index(providers, *agent)
+		i := slices.Index(providers, agent)
 		for range providers {
 			i = (i + dir + len(providers)) % len(providers)
-			if k == "r" && providers[i] == *other {
-				continue
+			if k == "r" {
+				if providers[i] == other {
+					continue
+				}
+				x.Review.Agent = providers[i]
+			} else {
+				if providers[i] == other {
+					x.Review.Agent = agent
+				}
+				x.setWorker(providers[i])
 			}
-			if providers[i] == *other {
-				*other = *agent
-			}
-			*agent = providers[i]
 			break
 		}
 	case "1", "2", "3", "4", "5", "6":
@@ -153,8 +184,15 @@ func (w Workspace) assignmentScreen() string {
 		}
 		lines = append(lines, label)
 	}
-	lines = append(lines, muted.Render(strings.Repeat("─", width-2)))
+	model := tr("m 模型 ", "m Model ") + x.model()
+	if e.modelInput {
+		model = tr("模型 ", "Model ") + ansi.TruncateLeft(x.WorkModel, max(0, len(x.WorkModel)-(width-9)), "") + "▏"
+	}
+	lines = append(lines, blue.Render(fill(model, width-2)))
 	note := e.notice
+	if note == "" && e.modelInput {
+		note = tr("Tab 返回  ^U 清空", "Tab Back  ^U Clear")
+	}
 	if note == "" {
 		note = tr("←/→ 执行者  r 审核者  1–6 切换前置任务", "←/→ Worker  r Reviewer  1–6 Toggle prerequisite")
 	}

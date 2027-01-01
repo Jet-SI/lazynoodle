@@ -48,9 +48,10 @@ func TestReviewIndependence(t *testing.T) {
 	w.team.acceptPlan(examplePlan)
 	x := &w.team.Steps[0]
 	x.Work.Agent = "claude"
+	x.WorkModel = "custom"
 	x.Review.Agent = "codex"
 	w.teamKey(tea.KeyPressMsg{Code: tea.KeyF7})
-	if x.Work.Agent != "codex" || x.Review.Agent != "agy" || w.team.Phase != preview {
+	if x.model() != "default" || x.Work.Agent != "codex" || x.Review.Agent != "agy" || w.team.Phase != preview {
 		t.Fatal(x)
 	}
 	w.team.Phase = executing

@@ -63,6 +63,9 @@ func (s runStore) load() (*teamRun, error) {
 		return nil, errors.New("invalid team state")
 	}
 	for i, x := range t.Steps {
+		if !modelID.MatchString(x.model()) {
+			return nil, errors.New(tr("团队模型 ID 无效", "Invalid team model ID"))
+		}
 		for _, n := range x.After {
 			if n < 1 || n > i {
 				return nil, errors.New("invalid team dependency")

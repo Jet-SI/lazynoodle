@@ -71,6 +71,7 @@ func TestRevisionLimit(t *testing.T) {
 			body = "not JSON"
 		}
 		s.History.Index = map[string]record{"r": {Body: body}}
+		x.WorkModel = "custom"
 		original := x.Work.ID
 		for i, suffix := range []string{"-r1", "-r2", ""} {
 			x.Work.Sent = true
@@ -86,7 +87,7 @@ func TestRevisionLimit(t *testing.T) {
 				}
 				break
 			}
-			if x.Work.ID != original+suffix || x.Review.ID != x.Work.ID+"-check" || x.Head != "" || x.Work.Sent || x.Rounds[i].Work.ID != old {
+			if x.model() != "custom" || x.Work.ID != original+suffix || x.Review.ID != x.Work.ID+"-check" || x.Head != "" || x.Work.Sent || x.Rounds[i].Work.ID != old {
 				t.Fatal(mode, i)
 			}
 			if _, blocked := a.mergeWarning(old, "abc"); !blocked {

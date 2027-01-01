@@ -101,7 +101,7 @@ func (w *Workspace) acceptAdvice() {
 		s := &w.team.Steps[i]
 		writer, review := w.stepAdvice(*s)
 		if writer.alternative != "" {
-			s.Work.Agent = writer.alternative
+			s.setWorker(writer.alternative)
 		}
 		if review.alternative != "" {
 			s.Review.Agent = review.alternative

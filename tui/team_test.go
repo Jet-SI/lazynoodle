@@ -18,6 +18,7 @@ func TestTeamSchema(t *testing.T) {
 		strings.Replace(examplePlan, `"tasks"`, `"generated_at":"yesterday","tasks"`, 1),
 		strings.Replace(examplePlan, `"build"`, `"merge"`, 1),
 		strings.Replace(examplePlan, `"build"`, `"build","provider":"other"`, 1),
+		strings.Replace(examplePlan, `"build"`, `"build","model":"custom"`, 1),
 		strings.Replace(examplePlan, `[1,2]`, `[1,3]`, 1),
 		strings.Replace(examplePlan, `[1,2]`, `[2,2]`, 1),
 		strings.Replace(examplePlan, "Add API", "Add button", 1),
@@ -143,8 +144,17 @@ func TestTeamFallback(t *testing.T) {
 		t.Fatal("retried after pending review")
 	}
 	x.WasPending = false
+	custom := *x
+	custom.WorkModel = "custom"
+	if a.tryFallback(s, &custom) {
+		t.Fatal("retried with mismatched model")
+	}
 	if !a.tryFallback(s, x) || x.Work.Agent != "agy" || x.Work.Sent || a.tryFallback(s, x) {
 		t.Fatal("bad fallback")
+	}
+	s.Orders[0].Stages[0].Model = custom.WorkModel
+	if !a.tryFallback(s, &custom) || custom.model() != "default" || custom.Work.Agent != "agy" {
+		t.Fatal("fallback inherited the previous worker's model")
 	}
 }
 

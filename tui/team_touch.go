@@ -21,6 +21,8 @@ func (w Workspace) teamTouchButtons() []teamTouchButton {
 	budget := teamTouchButton{tr("费用", "Cost"), tea.KeyF4}
 	back := teamTouchButton{tr("返回", "Back"), tea.KeyEsc}
 	switch {
+	case w.editing() && w.editor.modelInput:
+		return []teamTouchButton{{tr("退格", "Bksp"), tea.KeyBackspace}, {tr("返回分工", "Tab"), tea.KeyTab}, {tr("放弃", "Cancel"), tea.KeyEsc}}
 	case w.editing():
 		buttons = append(buttons, teamTouchButton{tr("执行", "Work"), tea.KeyRight},
 			teamTouchButton{tr("审核", "Review"), 'r'})

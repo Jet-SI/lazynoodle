@@ -144,3 +144,65 @@ func TestDependencyView(t *testing.T) {
 		t.Fatal("missing group members")
 	}
 }
+
+func TestWorkerRestoresAssignmentModels(t *testing.T) {
+	dir := t.TempDir()
+	store := runStore{filepath.Join(dir, "state.json")}
+	run := newTeam("demo")
+	run.acceptPlan(examplePlan)
+	run.Phase = executing
+	if err := store.save(run); err != nil {
+		t.Fatal(err)
+	}
+	old, err := store.load()
+	if err != nil || old.Steps[0].model() != "default" {
+		t.Fatal(old, err)
+	}
+	run.Steps[0].WorkModel = "bad name"
+	if err := store.save(run); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.load(); err == nil {
+		t.Fatal("invalid stored model")
+	}
+	run.Steps[0].WorkModel = "org/build"
+	run.Steps[1].WorkModel = "ui:beta"
+	if err := store.save(run); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "noodle.lock"), []byte("11"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan loop.ControlCommand, 3)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/api/snapshot" {
+			fmt.Fprint(w, `{"updated_at":"2026-01-01T00:00:00Z","mode":"supervised","loop_state":"idle"}`)
+			return
+		}
+		var c loop.ControlCommand
+		if err := json.NewDecoder(req.Body).Decode(&c); err != nil {
+			t.Error(err)
+			return
+		}
+		got <- c
+		json.NewEncoder(w).Encode(loop.ControlAck{ID: c.ID, Status: "ok"})
+	}))
+	defer server.Close()
+	w := NewWorkspace(Options{RuntimeDir: dir, Client: &Client{dir, "11", server.URL, server.Client()}})
+	w.snapshot = supervisedBoard()
+	x, y := run.Steps[0], run.Steps[1]
+	for i, j := range []job{x.Work, y.Work, x.Review} {
+		if i == 2 {
+			w.snapshot.PendingReviews = []loop.PendingReviewItem{{OrderID: x.Work.ID, WorktreeName: "branch"}}
+			w.snapshot.Trees = []gitTree{{Name: "branch", Head: "abc"}}
+		}
+		more, err := store.advance(&w, run.Plan.ID)
+		if err != nil || !more || len(got) != 1 {
+			t.Fatal(err, more, w.team)
+		}
+		c := <-got
+		if c.Action != "enqueue" || c.OrderID != j.ID || c.Provider != j.Agent || c.Model != []string{"org/build", "ui:beta", "default"}[i] {
+			t.Fatal(c)
+		}
+	}
+}

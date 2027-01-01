@@ -88,13 +88,13 @@ Stop the scheduler first. Run `lazynoodle --clean-merged` for a preview. Add `--
 
 In a supervised project, open **n**, describe the goal and press **F5**. **F2** cycles development, bug fix, read-only release audit, test first, refactor and personal workflows. **Enter** sends the goal to the build provider for planning. Read the proposed tasks, dependencies and providers with **j/k**. A second **Enter** authorizes dispatch, including peer reviews. **X** stops further dispatch only. **Esc** returns to the board and **F5** reopens progress.
 
-- The client accepts one to six assignments. Dependencies may reference earlier tasks only. Check scopes for overlap before dispatch. Workers receive the original request and their assignment. Team mode uses default models and the routing table, defaulting to Codex for planning/build, Claude for UI/review and AGY for tests. The single-task form's model, skill and provider overrides do not apply.
+- The client accepts one to six assignments. Dependencies may reference earlier tasks only. Check scopes for overlap before dispatch. Workers receive the original request and their assignment. Team mode starts with provider defaults and the routing table, defaulting to Codex for planning/build, Claude for UI/review and AGY for tests. The single-task form's model, skill and provider overrides do not apply.
 - Independent tasks prefer less busy providers in dispatch order. Noodle enforces concurrency. Pending local commits trigger a different reviewer when the worktree is available. Read the report and diff before manually merging. A completed review means the session ended, not that the change passed. Read-only instructions require runtime enforcement.
 - A local worker continues when the board closes or changes projects. Planning pauses for approval. Keep the scheduler running. Dependencies wait for scheduler completion events and any dispatched review. Errors halt dispatch. With `--retry-once --fallback agy`, an unchanged, inactive, visibly failed worker can be sent once to the fallback provider before review. This can repeat side effects. Team costs use positive amounts reported by archived sessions only.
 
 监督模式下按 **n** 输入需求，按 **F5** 打开团队模式。**F2** 切换开发、修复、只读发版检查、测试先行、重构和个人模板。首次按 **Enter** 只请求规划，使用 **j/k** 检查分工、依赖和文件范围，再按 **Enter** 允许派发及交叉审核。**Esc** 返回看板，**F5** 查看进度，**X** 停止后续派发，已提交的任务继续运行。
 
-每次规划 1–6 项，仅可依赖前面的任务。各执行者收到原始需求和自己的分工，使用团队路由和各自默认模型，不沿用单任务表单的模型、技能和执行者设置。默认由 Codex 规划和开发、Claude 负责界面和审查、AGY 测试。独立任务优先派给负载较低的已分配执行者，并发上限由 Noodle 控制。
+每次规划 1–6 项，仅可依赖前面的任务。各执行者收到原始需求和自己的分工，初始使用团队路由和各自默认模型，不沿用单任务表单的模型、技能和执行者设置。默认由 Codex 规划和开发、Claude 负责界面和审查、AGY 测试。独立任务优先派给负载较低的已分配执行者，并发上限由 Noodle 控制。
 
 本地待审提交可定位时，自动派给另一位执行者审查。审查结束不代表通过，请看报告和差异后手动合并。只读约束需由运行环境落实。下游等待调度器完成事件和已派发的审查。关闭看板或切换项目后，本地后台进程继续派发。规划完成后等待人工确认，请保持项目调度器运行。异常时停止派发。显式启用 `--retry-once --fallback agy` 后，未进入审核且未被编辑、已停止运行、失败状态仍可见的执行任务可转交一次，注意重复执行风险。费用仅汇总历史会话已上报的正数金额。
 
@@ -165,7 +165,11 @@ In **F5**, cycle templates with **F2** before requesting a plan. To extend the b
 
 In the plan preview, press **e**. Use **j/k** to select a step, **←/→** for the worker, **r** for the reviewer and **1–6** to toggle an earlier prerequisite. A worker cannot review its own delivery. Picking the current reviewer as worker swaps the pair. Overlapping writes still require serialization. **Esc** discards the edit. **Enter** applies it locally. Inspect the preview and press **Enter** again to dispatch. Unconfirmed edits do not survive a restart.
 
+Press **m** on a step to type or paste its worker model ID. **Ctrl+U** clears it to `default`. **Tab** returns to assignment controls so you can edit another step. **Esc** discards the entire draft. **Enter** applies it to preview only. Check each model before confirming dispatch. The planner cannot set models. Planning and reviews always use `default`. Confirmed choices survive worker restarts and same-worker revisions. Changing the worker manually, via **F7** or on fallback resets that step to `default`.
+
 预览分工时按 **e**。用 **j/k** 选任务，**←/→** 换执行者，**r** 换审核者，数字 **1–6** 切换前置任务。选中原审核者执行时两人互换。依赖只能指向更早的任务，写入重叠时保留串行约束。**Esc** 放弃编辑，**Enter** 应用到本地预览，复核后再次按 **Enter** 才派发。未确认的编辑在重启后丢失。
+
+选中节点按 **m** 输入或粘贴执行模型 ID，**Ctrl+U** 清空后使用 `default`。按 **Tab** 返回分工编辑，可继续修改其他节点。**Esc** 放弃整份草稿，**Enter** 仅应用到预览，逐项核对模型后再确认派发。规划器不能指定模型，规划和审核始终使用 `default`。确认后的模型会在后台恢复和同一执行者返工时沿用。手动、**F7** 或失败转交更换执行者时，该节点恢复为 `default`。
 
 **F8** reports red health, stuck status or at least two minutes without reported activity. It never interrupts a running process. In supervised mode, a failed single-stage execute order with a matching failure event can be handed off manually while visible in the queue. Team orders, pending reviews, rejected deliveries, named skills and prior retries are excluded. Manual takeover is disabled with automatic retry. **Enter** opens the original prompt, **Tab** changes provider and **Enter** requests a fresh order with the default model. Check the old worktree before resending. The provider receives the prompt and may repeat side effects or charges. The original failed order is retained.
 
