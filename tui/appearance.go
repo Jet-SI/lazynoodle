@@ -52,7 +52,7 @@ func (d Defaults) ApplyAppearance() error {
 }
 
 func (s *settings) captureKey(k string) {
-	i := s.pos - 5
+	i := s.pos - firstKeyRow
 	if k == "esc" {
 		s.capturing = false
 		return

@@ -4,11 +4,11 @@
 
 ## Reading and navigation · 阅读与导航
 
-In both layouts, **→ or Enter** reads the selected item, including pending reviews, worktrees and history summaries. **← or Esc** returns. Use **d** for diffs and **Space** to fold or expand groups. Use **j/k** to move by row or **Shift+←/→** to follow siblings and dependencies in the graph. Forms and confirmation dialogs keep their own Enter actions.
+**→ or Enter** reads the selected item, including pending reviews, worktrees and history summaries. **← or Esc** returns. Use **d** for diffs and **Space** to fold or expand groups. Use **j/k** to move by row or **Shift+←/→** to follow siblings and dependencies in the graph. Forms and confirmation dialogs keep their own Enter actions.
 
-两套布局中，**→ 或 Enter** 都能阅读选中项，包括待审报告、工作树详情和历史分组摘要。**← 或 Esc** 返回。按 **d** 查看差异，按**空格**展开或折叠分组。按 **j/k** 逐行选择，在拓扑里按 **Shift+←/→** 切换同层节点或沿依赖关系移动。表单和确认弹窗里的 Enter 仍按提示执行。
+**→ 或 Enter** 都能阅读选中项，包括待审报告、工作树详情和历史分组摘要。**← 或 Esc** 返回。按 **d** 查看差异，按**空格**展开或折叠分组。按 **j/k** 逐行选择，在拓扑里按 **Shift+←/→** 切换同层节点或沿依赖关系移动。表单和确认弹窗里的 Enter 仍按提示执行。
 
-## Narrow terminals and optional workspaces · 手机布局与可选工作区
+## Narrow terminals and workspaces · 手机布局与工作区
 
 At 28–67 columns with at least 10 rows, or 68–96 columns with 10–20 rows, the standard workflow tree stacks above a report preview. From the scheduler, Enter opens the failed node shown in the preview. Press 8 for alerts. The bottom bar supports taps when the terminal forwards mouse clicks. Below 28 columns or 10 rows, input pauses until the terminal grows. Hide the keyboard or reduce the font size to resume.
 
@@ -22,19 +22,19 @@ On narrow terminals, tap a task field and use ‹ › to cycle values. Team open
 
 窄屏新建任务时，可点选字段并用 ‹ › 切换选项。填好目标后点「团队」预览规划请求。团队底栏随阶段切换，在看板按 6 可重新打开已有团队。按标题提示使用 Enter 请求规划、应用分工修改或确认派发。点按底栏不会派发任务。
 
-Try `lazynoodle --v2` for Board, Workflow, Lab, Knowledge and Review (1–5). Ctrl+P opens commands. Use n for single tasks, team plans or read-only audit plans. Lab shows recorded durations and reported usage. Knowledge includes archived reports and up to 64 KiB per project document at startup (AGENTS.md, README.md, wiki/index.md, docs/README.md).
+Use keys 1–5 for Board, Workflow, Lab, Knowledge and Review. Ctrl+P opens commands. Use n for single tasks, team plans or read-only audit plans. Lab shows recorded durations and reported usage. Knowledge includes archived reports and up to 64 KiB per project document at startup (AGENTS.md, README.md, wiki/index.md, docs/README.md).
 
-使用 `lazynoodle --v2 --lang zh` 试用五个工作区。按 1–5 切换工作台、工作流、实验室、知识库和审核。Ctrl+P 打开命令菜单，n 可选择单任务、团队规划或只读审计规划。实验室显示历史耗时和已上报用量。知识库展示归档报告和启动时读取的上述项目文档，每份最多 64 KiB。
+按 1–5 切换工作台、工作流、实验室、知识库和审核。Ctrl+P 打开命令菜单，n 可选择单任务、团队规划或只读审计规划。实验室显示历史耗时和已上报用量。知识库展示归档报告和启动时读取的上述项目文档，每份最多 64 KiB。
 
 ## Preferences · 个性化
 
-Run `lazynoodle settings` offline or press **F9** on the dashboard (**9** on narrow screens). In Studio, **Ctrl+P** also lists Settings. Move with ↑↓ and change with ←→. Select an agent before entering a model ID. Changing the agent clears the model field. Press Enter to accept the ID, **s** to save for the next launch, or Esc to cancel editing or close the panel. Use a model supported by your provider.
+Run `lazynoodle settings` offline or press **F9** on the dashboard (**9** on narrow screens). **Ctrl+P** also lists Settings. Move with ↑↓ and change with ←→. Select an agent before entering a model ID. Changing the agent clears the model field. Press Enter to accept the ID, **s** to save for the next launch, or Esc to cancel editing or close the panel. Use a model supported by your provider.
 
-The panel manages `defaults.toml` alongside `tui.toml`. It leaves hand-written preferences and project files untouched. Language priority is `--lang`, `LAZYNOODLE_LANG`, panel, then `tui.toml` and locale. Choose Inherit to defer to the file or Auto for locale. Override the layout with `--v2` or `--v2=false`. Project routing takes precedence. The fallback agent applies when the project specifies neither agent nor model. A saved model fills a missing model only for the matching agent. Task routes and manual selection still apply.
+The panel manages `defaults.toml` alongside `tui.toml`. It leaves hand-written preferences and project files untouched. Language priority is `--lang`, `LAZYNOODLE_LANG`, panel, then `tui.toml` and locale. Choose Inherit to defer to the file or Auto for locale. Project routing takes precedence. The fallback agent applies when the project specifies neither agent nor model. A saved model fills a missing model only for the matching agent. Task routes and manual selection still apply.
 
-离线运行 `lazynoodle settings`，或在看板按 **F9**（窄屏按 **9**）。五工作区还可按 **Ctrl+P** 选择偏好设置。用 ↑↓ 移动、←→ 切换。先选 Agent，再输入它支持的模型 ID，切换 Agent 会清空模型。Enter 确认模型，**s** 保存，下次启动生效。Esc 取消编辑或关闭面板。
+离线运行 `lazynoodle settings`，或在看板按 **F9**（窄屏按 **9**）。也可按 **Ctrl+P** 选择偏好设置。用 ↑↓ 移动、←→ 切换。先选 Agent，再输入它支持的模型 ID，切换 Agent 会清空模型。Enter 确认模型，**s** 保存，下次启动生效。Esc 取消编辑或关闭面板。
 
-面板只写入与 `tui.toml` 同目录的 `defaults.toml`，保留手写配置和项目文件。语言依次优先使用 `--lang`、`LAZYNOODLE_LANG`、面板、`tui.toml` 和系统语言。选「继承」沿用手写配置，选 auto 跟随系统。用 `--v2` 或 `--v2=false` 临时覆盖布局。只有项目未指定执行者和模型时才使用备用 Agent。项目缺少模型且 Agent 匹配时才补入保存的模型。任务路由和手动选择仍然有效。
+面板只写入与 `tui.toml` 同目录的 `defaults.toml`，保留手写配置和项目文件。语言依次优先使用 `--lang`、`LAZYNOODLE_LANG`、面板、`tui.toml` 和系统语言。选「继承」沿用手写配置，选 auto 跟随系统。只有项目未指定执行者和模型时才使用备用 Agent。项目缺少模型且 Agent 匹配时才补入保存的模型。任务路由和手动选择仍然有效。
 
 Create `~/.config/lazynoodle/tui.toml` or use `$XDG_CONFIG_HOME/lazynoodle/tui.toml`. These settings apply to this client across projects. Enable only providers supported and authorized by your scheduler.
 
@@ -105,11 +105,11 @@ In a supervised project, open **n**, describe the goal and press **F5**. **F2** 
 
 One team per project. The latest team, including prompts, is saved under `~/.local/state/lazynoodle/teams/` with user-only permissions. Reopen the board to recover a stopped worker on the same scheduler. A changed scheduler or unconfirmed send stops the run. Check the queue before resubmitting. **X** stops future dispatch in **F5**. Work already sent continues.
 
-**3** shows approved dependencies, including dispatched reviews. Use up/down to browse, left/right for the first prerequisite or successor. Outside team mode the graph shows scheduler ownership, defaulting to the most recent order when idle. **t** toggles all history. In **5**, use Space to expand groups. **In history** means the same Git tree appeared within the latest 4,096 integration commits. This does not authorize cleanup.
+**2** shows approved dependencies, including dispatched reviews. Use up/down to browse, left/right for the first prerequisite or successor. Outside team mode the graph shows scheduler ownership, defaulting to the most recent order when idle. **t** toggles all history. In **3**, use Space to expand groups. **In history** means the same Git tree appeared within the latest 4,096 integration commits. This does not authorize cleanup.
 
 每个项目同时支持一组团队任务。最近一次计划和任务描述仅保存在本机用户私有目录 `~/.local/state/lazynoodle/teams/`。后台进程意外退出后，重开看板可在同一调度器上恢复。若调度器更换或发送未确认，派发会停止，请先查队列。按 **F5** 再按 **X** 停止后续派发，已发出的任务会继续。
 
-**3** 显示已确认的任务依赖和派出的交叉审核。上下选择节点，左右跳到首个前置或后续节点。普通模式显示调度器的任务归属，空闲时默认显示最近一组。按 **t** 切换全部历史，在 **5** 按空格展开分组。“已收录”表示最近 4096 个集成提交中出现过相同完整文件树，不改变清理资格。
+**2** 显示已确认的任务依赖和派出的交叉审核。上下选择节点，左右跳到首个前置或后续节点。普通模式显示调度器的任务归属，空闲时默认显示最近一组。按 **t** 切换全部历史，在 **3** 按空格展开分组。“已收录”表示最近 4096 个集成提交中出现过相同完整文件树，不改变清理资格。
 
 ## Team review policy · 团队审核策略
 
@@ -133,11 +133,11 @@ lazynoodle --project-dir ~/src/a --project-dir ~/src/b
 
 Start on a running project. **F6** lists only the roots passed at launch. It reads local scheduler snapshots while open, with up to four concurrent probes and a five-second pause between batches. Select with **j/k**, press **Enter** to switch or **Esc** to stay. **r** refreshes when idle. Offline projects cannot be selected for switching. **Ctrl+O** still cycles projects. The overview never starts a scheduler.
 
-In **3**, follow each team's original work, review, revision and re-review. Select a node to see its commit and review summary when available. Press Enter to read the original report. Downstream links follow the latest round.
+In **2**, follow each team's original work, review, revision and re-review. Select a node to see its commit and review summary when available. Press Enter to read the original report. Downstream links follow the latest round.
 
 第一个项目需已启动调度器。**F6** 只列出启动时指定的项目。打开浮窗期间每批最多并发查询四个本机调度器，查询结束五秒后刷新。**j/k** 选择，**Enter** 切换，**Esc** 返回，空闲时按 **r** 刷新。离线项目无法切入，浮窗不会启动调度器。**Ctrl+O** 仍可轮换项目。
 
-按 **3** 查看团队拓扑，逐轮跟踪原稿、审核、返工与复审。选择节点查看已有的提交号和审核摘要，按 Enter 阅读原报告。下游依赖指向最新轮次。
+按 **2** 查看团队拓扑，逐轮跟踪原稿、审核、返工与复审。选择节点查看已有的提交号和审核摘要，按 Enter 阅读原报告。下游依赖指向最新轮次。
 
 ## Provider checks and team spend · 执行者预检与费用
 

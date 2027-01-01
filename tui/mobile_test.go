@@ -74,7 +74,7 @@ func TestStudioLayout(t *testing.T) {
 		for _, size := range [][2]int{{34, 10}, {45, 39}, {67, 20}, {68, 20}, {100, 32}, {140, 40}} {
 			w := phoneFixture(t)
 			w.width, w.height = size[0], size[1]
-			w.EnableStudio()
+
 			for i, p := range studioPages {
 				press12(&w, string(rune('1'+i)))
 				if w.page != p {

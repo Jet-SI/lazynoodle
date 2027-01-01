@@ -15,7 +15,7 @@ func TestFloatingPanels(t *testing.T) {
 		w.switchTo(1)
 		parts := w.panes()
 		last := parts[len(parts)-1]
-		if last.y+last.h != w.height-1 || len(parts) == 5 && parts[3].h != 3 {
+		if last.y+last.h != w.height-1-w.navHeight() || len(parts) != 1 {
 			t.Fatal(parts)
 		}
 		before := w.screen()
@@ -30,7 +30,7 @@ func TestFloatingPanels(t *testing.T) {
 					t.Fatalf("%v %d %q", size, i, line)
 				}
 			}
-			if w.width > 68 && w.height > 27 && !strings.HasPrefix(lines[0], "╭─[1]") {
+			if w.width > 68 && w.height > 27 && !strings.HasPrefix(lines[0], "LazyNoodle") {
 				t.Fatal("lost background")
 			}
 			if key == "?" {

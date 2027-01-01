@@ -6,7 +6,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -16,23 +15,18 @@ import (
 var studioPages = []int{0, 1, 3, 4, 2}
 
 type studioState struct {
-	on           bool
 	menu, filter string
 	pos          int
 	docs         []row
 }
 
-func (w *Workspace) EnableStudio() {
-	w.studio = studioState{on: true, docs: projectDocs(filepath.Dir(w.runtimeDir))}
-	w.switchTo(0)
-}
 func (w Workspace) showPhoneBar() bool {
 	return w.compactTerminal() && !w.tooSmall() && !w.searching && w.patch == "" &&
 		w.err == nil && w.statusLine == "" && !w.deletePending && !w.quitPending &&
 		w.confirm == "" && !w.steerOpen && !(w.graphOpen() && w.freshBoard())
 }
 func (w Workspace) navHeight() int {
-	if !w.studio.on || w.height < 12 || w.confirm != "" || w.steerOpen {
+	if w.height < 12 || w.confirm != "" || w.steerOpen {
 		return 0
 	}
 	if w.height < 18 {
@@ -94,11 +88,7 @@ func (w *Workspace) navClick(x int) {
 	}
 }
 func (w *Workspace) openTask() {
-	if w.studio.on {
-		w.openMenu("new")
-		return
-	}
-	w.taskEditor.OpenNew()
+	w.openMenu("new")
 }
 func (w *Workspace) studioKey(key string) bool {
 	i := slices.Index(studioPages, w.page)
@@ -156,11 +146,6 @@ func (w Workspace) menuItems() []studioItem {
 	}
 	if w.studio.menu == "commands" {
 		names := studioNames()
-		if !w.studio.on {
-			for i, p := range order {
-				names[i] = views(p)[0]
-			}
-		}
 		for i, s := range names {
 			a = append(a, studioItem{s, fmt.Sprint(i + 1)})
 		}
@@ -269,11 +254,7 @@ func (w *Workspace) menuInput(msg tea.Msg) bool {
 			w.quickStart = false
 			w.helpScroll = 0
 		default:
-			if w.studio.on {
-				w.studioKey(choice)
-			} else {
-				w.switchTo(order[choice[0]-'1'])
-			}
+			w.studioKey(choice)
 		}
 	default:
 		if w.studio.menu == "new" {
@@ -327,10 +308,8 @@ func projectDocs(dir string) []row {
 	}
 	return out
 }
-func (w Workspace) knowledge() []row {
-	original := w
-	original.studio.on = false
-	out := append(original.allItems(4), w.studio.docs...)
+func (w Workspace) knowledge(project []row) []row {
+	out := append(project, w.studio.docs...)
 	for _, r := range w.snapshot.History.Records {
 		if strings.TrimSpace(r.Body) == "" {
 			continue

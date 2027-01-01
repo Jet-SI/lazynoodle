@@ -16,7 +16,7 @@ func TestAppearancePanel(t *testing.T) {
 	s.width = 28
 	s.height = 10
 	press := func(k rune) { s.input(tea.KeyPressMsg{Code: k}) }
-	for _, k := range "jjjjljlq" {
+	for _, k := range "jjjljlq" {
 		press(k)
 	}
 	if s.d.Palette != "ocean" || !s.capturing || s.d.Keys[0] != "" {
@@ -26,7 +26,7 @@ func TestAppearancePanel(t *testing.T) {
 	if s.capturing || s.d.Keys[0] != "N" {
 		t.Fatal(s)
 	}
-	for i := 0; i < 12; i++ {
+	for i := 0; i < 11; i++ {
 		for _, line := range strings.Split(s.View().Content, "\n") {
 			if ansi.StringWidth(line) > 28 {
 				t.Fatal(line)

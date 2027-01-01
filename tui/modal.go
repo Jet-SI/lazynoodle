@@ -50,7 +50,7 @@ func (w Workspace) helpContent() ([]string, int) {
 			tr("F1   快速入门", "F1   Quick start"),
 			tr("F10   用量趋势  日志 t 只看工具", "F10   Usage trends  t in logs for tools"),
 			tr("F9   偏好设置，窄屏按 9", "F9   Settings, 9 on narrow screens"),
-			tr("1–5   项目、任务、工作流、审核、历史", "1–5   Projects, tasks, workflows, reviews, history"),
+			tr("1–5   工作台、工作流、实验室、知识库、审核", "1–5   Board, workflow, lab, knowledge, review"),
 			tr("0   聚焦详情", "0   Focus details"),
 			tr("F6   总览，Ctrl+O 轮换项目", "F6   Overview, Ctrl+O cycle projects"),
 			tr("F2 / F3   切换模板 / 恢复自动分配", "F2 / F3   Templates / restore automatic routing"),
@@ -70,7 +70,7 @@ func (w Workspace) helpContent() ([]string, int) {
 			tr("/   搜索当前列表，Esc 清除", "/   Search list, Esc to clear"),
 		}},
 		{tr("工作流拓扑", "Workflow graph"), []string{
-			tr("3   打开工作流拓扑", "3   Open graph"),
+			tr("2   打开工作流拓扑", "2   Open graph"),
 			tr("↑ / ↓   父子节点，手机列表逐行选择", "↑ / ↓   Parent/child, by row on mobile"),
 			tr("Shift+←/→   同层或依赖节点", "Shift+←/→   Siblings or dependencies"),
 			tr("z / t   紧凑布局或显示历史", "z / t   Compact layout / show history"),
@@ -108,26 +108,16 @@ func (w Workspace) helpContent() ([]string, int) {
 				tr("F5   在新任务中规划团队分工", "F5   Plan a team in the task editor"),
 			}},
 			{tr("2  跟踪执行", "2  Track progress"), []string{
-				tr("3   ↑↓ 或 j/k 选择工作流节点", "3   Select workflow nodes with ↑↓ or j/k"),
+				tr("2   ↑↓ 或 j/k 选择工作流节点", "2   Select workflow nodes with ↑↓ or j/k"),
 				tr("→/Enter 阅读报告  l 日志", "→/Enter Read report  l Logs"),
 				tr("F8   查看告警，按 h 查看历史问题", "F8   Inspect alerts, h for past issues"),
 			}},
 			{tr("3  检查交付", "3  Inspect changes"), []string{
-				tr("4   选择待审任务", "4   Select a pending review"),
+				tr("5   选择待审任务", "5   Select a pending review"),
 				tr("d   查看差异，再按 Esc 返回", "d   Inspect diff, Esc to return"),
 				tr("m   核对提交后确认合并", "m   Verify the commit before confirming"),
 				tr("q   退出看板，调度器继续运行", "q   Leave dashboard. Scheduler stays online."),
 			}},
-		}
-	}
-	if w.studio.on {
-		if w.quickStart {
-			sections[1].rows[0] = tr("2   ↑↓ 或 j/k 选择工作流节点", "2   Select workflow nodes with ↑↓ or j/k")
-			sections[2].rows[0] = tr("5   选择待审任务", "5   Select pending review")
-		} else {
-			sections[0].rows[3] = tr("1–5   工作台、工作流、实验室、知识库、审核", "1–5   Board, workflow, lab, knowledge, review")
-			sections[1].rows[0] = tr("2   打开工作流拓扑", "2   Open graph")
-
 		}
 	}
 	if !w.quickStart {

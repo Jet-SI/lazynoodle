@@ -27,7 +27,7 @@ func TestDemo(t *testing.T) {
 	w := NewWorkspace(Options{RuntimeDir: "relay/.noodle"})
 	w.width, w.height = 124, 31
 	w.snapshot.Mode = "supervised"
-	w.studio.on = true
+
 	w.snapshot.Branch = "main"
 	w.snapshot.LoopState = "running"
 	for i, id := range []string{"parser", "layout", "suite"} {

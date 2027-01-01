@@ -11,7 +11,7 @@ import (
 func TestResizeDivider(t *testing.T) {
 	w := NewWorkspace(Options{RuntimeDir: t.TempDir()})
 	w.width, w.height = 120, 32
-	w.studio.on = true
+
 	left, _, _ := w.cols()
 	click := tea.MouseClickMsg{Button: tea.MouseLeft, X: left, Y: w.navHeight()}
 	for _, m := range []tea.Msg{

@@ -104,6 +104,8 @@ func TestResumeDraftWithoutSubmitting(t *testing.T) {
 	w := NewWorkspace(Options{RuntimeDir: t.TempDir()})
 	w.width, w.height = 90, 28
 	press12(&w, "n")
+	v, _ := w.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	w = v.(Workspace)
 	w.taskEditor.prompt = "first\n第二行"
 	w.taskEditor.manual = true
 	key := func(code rune) {

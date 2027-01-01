@@ -30,49 +30,43 @@ func TestMobileResizeSequence(t *testing.T) {
 	defer SetEnglish(english)
 	for _, en := range []bool{false, true} {
 		SetEnglish(en)
-		for _, studio := range []bool{false, true} {
-			w := phoneFixture(t)
-			if studio {
-				w.EnableStudio()
-				w.ShowWorkflow()
+		w := phoneFixture(t)
+		for _, size := range [][2]int{{45, 39}, {45, 12}, {34, 10}, {28, 10}, {29, 36}, {32, 48}, {33, 11}, {39, 46}, {40, 20}, {53, 30}, {54, 42}, {67, 21}, {68, 18}, {84, 14}, {96, 20}, {120, 35}, {45, 39}} {
+			m, _ := w.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			w = m.(Workspace)
+			checkTerminalSize(t, w)
+			if size[0] < 100 && !w.showPhoneBar() {
+				t.Fatalf("lost workflow controls %v", size)
 			}
-			for _, size := range [][2]int{{45, 39}, {45, 12}, {34, 10}, {28, 10}, {29, 36}, {32, 48}, {33, 11}, {39, 46}, {40, 20}, {53, 30}, {54, 42}, {67, 21}, {68, 18}, {84, 14}, {96, 20}, {120, 35}, {45, 39}} {
-				m, _ := w.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-				w = m.(Workspace)
-				checkTerminalSize(t, w)
-				if size[0] < 100 && !w.showPhoneBar() {
-					t.Fatalf("lost workflow controls %v", size)
-				}
-				for _, page := range studioPages {
-					panel := w
-					panel.switchTo(page)
-					checkTerminalSize(t, panel)
-				}
-				for _, mode := range []string{"task", "plan", "alerts", "help", "menu", "team", "confirm"} {
-					view := w
-					switch mode {
-					case "task", "plan":
-						view.taskEditor.OpenNew()
-						if mode == "plan" {
-							view.taskEditor.plan = "team"
-						}
-						view.taskEditor.prompt = strings.Repeat("长标题 é 🎤  中文\n", 20) + "end"
-					case "alerts":
-						view.monitor = &monitor{}
-					case "help":
-						view.help = true
-					case "menu":
-						view.openMenu("new")
-					case "team":
-						view.team = newTeam("goal")
-						view.teamOpen = true
-					case "confirm":
-						view.confirm = "reject"
+			for _, page := range studioPages {
+				panel := w
+				panel.switchTo(page)
+				checkTerminalSize(t, panel)
+			}
+			for _, mode := range []string{"task", "plan", "alerts", "help", "menu", "team", "confirm"} {
+				view := w
+				switch mode {
+				case "task", "plan":
+					view.taskEditor.OpenNew()
+					if mode == "plan" {
+						view.taskEditor.plan = "team"
 					}
-					checkTerminalSize(t, view)
-					if (mode == "task" || mode == "plan") && !strings.Contains(ansi.Strip(view.screen()), "end") {
-						t.Fatalf("lost prompt tail %s %v", mode, size)
-					}
+					view.taskEditor.prompt = strings.Repeat("长标题 é 🎤  中文\n", 20) + "end"
+				case "alerts":
+					view.monitor = &monitor{}
+				case "help":
+					view.help = true
+				case "menu":
+					view.openMenu("new")
+				case "team":
+					view.team = newTeam("goal")
+					view.teamOpen = true
+				case "confirm":
+					view.confirm = "reject"
+				}
+				checkTerminalSize(t, view)
+				if (mode == "task" || mode == "plan") && !strings.Contains(ansi.Strip(view.screen()), "end") {
+					t.Fatalf("lost prompt tail %s %v", mode, size)
 				}
 			}
 		}
@@ -84,7 +78,7 @@ func TestTouchAfterRotation(t *testing.T) {
 	for _, en := range []bool{false, true} {
 		SetEnglish(en)
 		w := phoneFixture(t)
-		w.EnableStudio()
+
 		w.taskEditor.OpenNew()
 		for _, size := range [][2]int{{45, 39}, {84, 16}, {28, 10}, {68, 12}, {30, 48}, {96, 20}, {39, 12}} {
 			next, _ := w.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
@@ -140,7 +134,7 @@ func TestCompactPanelReadingAndFilters(t *testing.T) {
 		for _, size := range [][2]int{{28, 10}, {45, 39}, {84, 16}} {
 			w := phoneFixture(t)
 			w.width, w.height = size[0], size[1]
-			w.EnableStudio()
+
 			tap := func(x, y int) {
 				t.Helper()
 				m, cmd := w.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})

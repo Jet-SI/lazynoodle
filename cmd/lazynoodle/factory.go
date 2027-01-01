@@ -12,8 +12,13 @@ import (
 
 // Only project metadata is exported. Never resolve extends, secrets, hooks or tools.
 func inspectFactory(args []string, out io.Writer) error {
+	const usage = "lazynoodle factory inspect FILE"
+	if wantsHelp(args) {
+		_, err := io.WriteString(out, usage+"\n")
+		return err
+	}
 	if len(args) != 2 || args[0] != "inspect" {
-		return errors.New("lazynoodle factory inspect FILE")
+		return errors.New(usage)
 	}
 	info, err := os.Stat(args[1])
 	if err != nil {

@@ -13,7 +13,7 @@ func TestGraphInteraction(t *testing.T) {
 	w.width, w.height = 107, 55
 	w.snapshot.Orders = []snapshot.Order{{ID: "a", Title: "测试修复", Status: "active", Stages: []snapshot.Stage{{TaskKey: "execute", Provider: "codex", Status: "active", SessionID: "s1"}, {TaskKey: "review", Provider: "claude", Status: "pending"}}}, {ID: "b", Title: "第二个工单", Stages: []snapshot.Stage{{TaskKey: "test", Provider: "agy"}}}}
 	w.snapshot.History.Records = []record{{ID: "old", Order: "old", Title: "历史任务", Body: "旧报告", Step: "test"}}
-	press12(&w, "3")
+	press12(&w, "2")
 	if len(w.rows) != 6 {
 		t.Fatal("history should be hidden during active work")
 	}
@@ -61,7 +61,7 @@ func TestGraphInteraction(t *testing.T) {
 	}
 	g = w.network(width, h)
 	v := g.nodes[2]
-	w.point(tea.Mouse{X: l + 3 + v.x + g.ox + 1, Y: 1 + v.y + g.oy + 1}, 0)
+	w.point(tea.Mouse{X: l + 3 + v.x + g.ox + 1, Y: w.navHeight() + 1 + v.y + g.oy + 1}, 0)
 	if w.pos != 2 {
 		t.Fatal("click", w.pos)
 	}

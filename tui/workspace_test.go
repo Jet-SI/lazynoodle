@@ -58,6 +58,7 @@ func TestArchiveAfterRestart(t *testing.T) {
 			}
 		}
 	}
+	press12(&w, "3")
 	if !strings.Contains(w.screen(), "bad model") {
 		t.Fatal(w.screen())
 	}
@@ -82,10 +83,11 @@ func TestDashboardInteraction(t *testing.T) {
 	send := func(m tea.Msg) { v, _ := w.Update(m); w = v.(Workspace) }
 	key := func(r rune) { send(tea.KeyPressMsg{Code: r, Text: string(r)}) }
 	parts := w.panes()
-	if len(parts) != 5 || parts[3].h != 3 {
+	if len(parts) != 3 || parts[2].h != 3 {
 		t.Fatal(parts)
 	}
-	send(tea.MouseClickMsg{X: 2, Y: parts[4].y + 2, Button: tea.MouseLeft})
+	key('3')
+	send(tea.MouseClickMsg{X: 2, Y: w.navHeight() + 2, Button: tea.MouseLeft})
 	if w.page != 3 || w.pos != 1 {
 		t.Fatal("history click")
 	}
@@ -97,8 +99,8 @@ func TestDashboardInteraction(t *testing.T) {
 	if strings.Contains(w.screen(), "项目状态") || !w.zoom {
 		t.Fatal("zoom")
 	}
+	key('2')
 	key('3')
-	key('5')
 	if w.pos != 1 || w.zoom || w.focus {
 		t.Fatal("lost cursor")
 	}
@@ -134,9 +136,10 @@ func TestNewTaskStaysOnDashboard(t *testing.T) {
 		w.switchTo(3)
 		send := func(msg tea.Msg) { v, _ := w.Update(msg); w = v.(Workspace) }
 		send(tea.KeyPressMsg{Code: 'n', Text: "n"})
+		send(tea.KeyPressMsg{Code: tea.KeyEnter})
 		check := func() {
 			s := w.View().Content
-			if !strings.Contains(s, "新建任务") || strings.Contains(s, "Feed") || strings.Contains(s, "Reviews") || w.width >= 68 && !strings.Contains(s, "[5] 历史") {
+			if !strings.Contains(s, "新建任务") || strings.Contains(s, "Feed") || strings.Contains(s, "Reviews") || w.width >= 68 && !strings.Contains(s, "实验室") {
 				t.Fatal("editor replaced dashboard", s)
 			}
 			rows := strings.Split(s, "\n")

@@ -219,7 +219,7 @@ func TestBootstrapUnsafe(t *testing.T) {
 }
 
 func TestBootstrapArgs(t *testing.T) {
-	for _, args := range [][]string{nil, {"bad"}, {"up", "--lang", "other"}, {"init", "--v2"}, {"up", "--project-dir", "a", "--project-dir", "b"}, {"up", "extra"}} {
+	for _, args := range [][]string{nil, {"bad"}, {"up", "--lang", "other"}, {"init", "--v2"}, {"up", "--v2"}, {"up", "--v2=false"}, {"up", "--project-dir", "a", "--project-dir", "b"}, {"up", "extra"}} {
 		if runBootstrap(args) == nil {
 			t.Fatal(args)
 		}

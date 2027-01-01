@@ -41,7 +41,7 @@ func (b bootstrap) tr(zh, en string) string {
 
 // args includes the subcommand. Keep these flags independent of main's FlagSet.
 func runBootstrap(args []string) error {
-	usage := errors.New("usage / 用法: lazynoodle init|up [--project-dir DIR] [--lang zh|en|auto] (up: --v2)")
+	usage := errors.New("usage / 用法: lazynoodle init|up [--project-dir DIR] [--lang zh|en|auto]")
 	if len(args) == 0 || (args[0] != "init" && args[0] != "up") {
 		return usage
 	}
@@ -56,10 +56,6 @@ func runBootstrap(args []string) error {
 		root = s
 		return nil
 	})
-	studio := false
-	if up {
-		fs.BoolVar(&studio, "v2", false, "Five workspaces / 五工作区")
-	}
 	if err := fs.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -114,22 +110,11 @@ func runBootstrap(args []string) error {
 			}
 			tui.SetEnglish(b.en)
 		}
-		layout := prefs.Studio
-		fs.Visit(func(f *flag.Flag) {
-			if f.Name == "v2" {
-				layout = studio
-			}
-		})
 		b.board = func(ctx context.Context, c *tui.Client, cfg connectionConfig) error {
 			tui.Configure(prefs.Route(cfg.Routing.Defaults.Provider, cfg.Routing.Defaults.Model))
 			w := tui.NewWorkspace(tui.Options{RuntimeDir: filepath.Join(b.root, ".noodle"), Client: c})
 			w.OwnsScheduler = ctx.Done() != nil
 			w.ProjectRoots = []string{b.root}
-			if layout {
-				w.EnableStudio()
-			} else {
-				w.ShowWorkflow()
-			}
 			noteProject(b.root)
 			w.RestoreView()
 			w.UpdateNotice = cachedUpdate(b.en)

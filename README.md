@@ -47,13 +47,13 @@ Use `lazynoodle init` for configuration only, `lazynoodle resume` to return to t
 lazynoodle demo
 ```
 
-Press **4** for Review, then **d** to inspect a sample diff. Press **Esc** to return and **q** to quit. In `lazynoodle demo --v2`, Review is **5**. The demo uses sample data, runs without Noodle or agents and never dispatches work. Redirecting output prints one frame.
+Press **F8** (**8** on compact screens) to see why Codex is flagged after 2m 35s without output. Press **Esc** to return. Press **5** for Review, then **d** to inspect a sample diff. Press **Esc** to return and **q** to quit. The demo uses sample data, runs without Noodle or agents and never dispatches work. Redirecting output prints one frame.
 
 ## First launch
 
 | `lazynoodle welcome` | `lazynoodle settings` |
 | --- | --- |
-| ![Welcome menu with demo, connection and diagnostics](docs/welcome-en.png) | ![Language, layout, agent and model preferences](docs/settings-en.png) |
+| ![Welcome menu with demo, connection and diagnostics](docs/welcome-en.png) | ![Language, agent, model and theme preferences](docs/settings-en.png) |
 
 Run `lazynoodle` in an interactive terminal outside a configured project to open the menu. Use `lazynoodle welcome` to reopen it anywhere. An explicit `--project-dir` skips the menu.
 
@@ -61,7 +61,7 @@ Run `lazynoodle` in an interactive terminal outside a configured project to open
 - **2** connects to a trusted project with a running scheduler. If it fails, press **d** to check the same path.
 - **3** runs read-only diagnostics. Leave the path blank for the current directory. Press **c** to review the path, then **Enter** to connect.
 
-Open settings offline or press **F9** on the dashboard (**9** on narrow terminals). Choose a language, layout and fallback agent/model. Press **s** to save for the next launch. [How preferences interact with project settings](docs/guide.md#preferences--个性化).
+Open settings offline or press **F9** on the dashboard (**9** on narrow terminals). Choose a language, theme and fallback agent/model. Press **s** to save for the next launch. [How preferences interact with project settings](docs/guide.md#preferences--个性化).
 
 For a live project, [install Noodle and configure the project](https://github.com/poteto/noodle#install) separately. You only need the agents you plan to use.
 
@@ -89,14 +89,12 @@ lazynoodle --lang en
 
 LazyNoodle attaches to that process. The plain command never initializes a project or starts another scheduler. Use `--lang zh` or `LAZYNOODLE_LANG=zh` for Chinese. Auto mode checks LC_ALL, LC_MESSAGES and LANG. Task content stays in its original language.
 
-Run `lazynoodle --v2` to try Board, Workflow, Lab, Knowledge and Review. Use **1–5** to switch workspaces, **Ctrl+P** for commands and **n** to choose a task mode. Narrow terminals switch layouts automatically. See the [operator guide](docs/guide.md) for touch controls and screen sizes.
-
-The following shortcuts use the default layout.
+The dashboard includes Board, Workflow, Lab, Knowledge and Review. Use **1–5** to switch workspaces, **Ctrl+P** for commands and **n** to choose a task mode. Narrow terminals switch layouts automatically. See the [operator guide](docs/guide.md) for touch controls and screen sizes.
 
 | Key | Action |
 |---|---|
 | F1 / ? | Quick start / keyboard shortcuts. Tab switches between them. Esc returns to the board. |
-| 1 / 2 / 3 / 4 / 5 | Project and usage / tasks / workflow / reviews / history |
+| 1 / 2 / 3 / 4 / 5 | Board / Workflow / Lab / Knowledge / Review |
 | Tab, Shift+Tab, [ and ] | Change panel or tab |
 | → / Enter, ← / Esc | Read details or reports, return to the list. Use d for diffs. |
 | ↑↓, j/k, Shift+←/→ | Navigate vertically, step through rows, move between siblings or dependencies |

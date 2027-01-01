@@ -22,10 +22,11 @@ Set up Noodle for a new project: https://github.com/poteto/noodle#install
 2. Run lazynoodle doctor to check tools and local configuration.
 3. If offline, start Noodle in another terminal using the project's launcher
    or noodle start. This may dispatch real work. Skip if already running.
-4. Run lazynoodle here (try --v2 for five workspaces), or lazynoodle --project-dir DIR from elsewhere.
+4. Run lazynoodle here, or lazynoodle --project-dir DIR from elsewhere.
 
 F1  Quick start    ?  Keys    n  New task    Esc  Back    q  Quit
-Closing the dashboard leaves the scheduler running.`)
+Quitting stops a scheduler started by lazynoodle up.
+If you attached to an existing scheduler, it keeps running.`)
 	}
 	return strings.TrimSpace(`
 LazyNoodle · 快速入门
@@ -39,10 +40,11 @@ https://github.com/poteto/noodle#install
 2. 运行 lazynoodle doctor，检查工具和本地配置。
 3. 调度器离线时，在另一终端使用项目启动脚本或 noodle start。
    启动可能派发真实任务。调度器在线时请跳过。
-4. 在当前终端运行 lazynoodle（加 --v2 体验五工作区），或在其他目录运行 lazynoodle --project-dir DIR。
+4. 在当前终端运行 lazynoodle，或在其他目录运行 lazynoodle --project-dir DIR。
 
 F1 入门    ? 快捷键    n 新建任务    Esc 返回    q 退出
-退出看板后调度器会继续运行。`)
+退出看板时，由 lazynoodle up 启动的调度器会停止。
+如果连接的是已有调度器，它会继续运行。`)
 }
 
 func readProjectConfig(root string, dst any, en bool) error {

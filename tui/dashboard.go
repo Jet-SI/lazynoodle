@@ -17,8 +17,6 @@ type reportCache struct {
 	lines []string
 }
 
-var order = []int{4, 0, 1, 2, 3}
-
 func (w Workspace) project() string { return one(filepath.Base(filepath.Dir(w.runtimeDir))) }
 func (w Workspace) allItems(p int) []row {
 	s := w.snapshot
@@ -35,11 +33,8 @@ func (w Workspace) allItems(p int) []row {
 		}
 		return rows
 	}
-	if p == 4 && w.studio.on {
-		return w.knowledge()
-	}
 	if p == 4 {
-		return []row{entry(record{ID: "root", Title: w.project(), State: s.LoopState, Body: fmt.Sprintf(tr("## 调度器\n%d 运行中 · %d 工单 · %d 待审核\n\n项目目录\n%s\n\n%s\n按 w 查看遗留候选，按 n 新建任务，p 暂停或恢复调度。", "## Scheduler\nRunning: %d · Orders: %d · Pending review: %d\n\nProject directory\n%s\n\n%s\nw View potential leftovers · n New task · p Pause/resume scheduling"), len(s.Active), len(s.Orders), len(s.PendingReviews), one(filepath.Dir(w.runtimeDir)), s.auditLabel())})}
+		return w.knowledge([]row{entry(record{ID: "root", Title: w.project(), State: s.LoopState, Body: fmt.Sprintf(tr("## 调度器\n%d 运行中 · %d 工单 · %d 待审核\n\n项目目录\n%s\n\n%s\n按 w 查看遗留候选，按 n 新建任务，p 暂停或恢复调度。", "## Scheduler\nRunning: %d · Orders: %d · Pending review: %d\n\nProject directory\n%s\n\n%s\nw View potential leftovers · n New task · p Pause/resume scheduling"), len(s.Active), len(s.Orders), len(s.PendingReviews), one(filepath.Dir(w.runtimeDir)), s.auditLabel())})})
 	}
 	if p == 0 {
 		s.History.Records = nil
@@ -106,23 +101,17 @@ type part struct {
 
 func (w Workspace) panes() []part {
 	h := w.height - 1 - w.navHeight()
-	ids := order
-	if w.studio.on {
-		ids = []int{w.page}
-		if w.page == 0 && h >= 15 {
-			ids = []int{0, 1, 2}
-			if w.compactTerminal() && h >= 18 && len(w.snapshot.History.Records) > 0 {
-				ids = append(ids, 3)
-			}
+	ids := []int{w.page}
+	if w.page == 0 && h >= 15 {
+		ids = []int{0, 1, 2}
+		if w.compactTerminal() && h >= 18 && len(w.snapshot.History.Records) > 0 {
+			ids = append(ids, 3)
 		}
-	}
-	if h < 15 {
-		ids = []int{w.page}
 	}
 	parts := []part{}
 	for _, p := range ids {
 		list := w.rows
-		if (!w.studio.on || w.page == 0) && p == 1 && w.tabs[1] == 0 && w.query[1] == "" && !w.searching {
+		if w.page == 0 && p == 1 && w.tabs[1] == 0 && w.query[1] == "" && !w.searching {
 			agents := w
 			agents.tabs[1] = 1
 			list = agents.items(1)
@@ -132,7 +121,9 @@ func (w Workspace) panes() []part {
 		parts = append(parts, part{page: p, h: 3, list: list, pos: min(w.cursors[p], max(0, len(list)-1))})
 	}
 	// On phones, reserve space for history only after current work and reviews.
-	if w.studio.on && w.compactTerminal() && len(parts) > 1 {
+	if len(parts) == 1 {
+		parts[0].h = h
+	} else if w.compactTerminal() {
 		extra := h - 3*len(parts)
 		for _, idx := range []int{0, 2, 1} {
 			more := min(extra, max(0, len(parts[idx].list)-1))
@@ -147,47 +138,26 @@ func (w Workspace) panes() []part {
 			best, score := 0, -1
 			for i, a := range parts {
 				need := len(a.list)
-				if a.page == 4 {
-					need = 2
-					if w.snapshot.Leftovers > 0 || w.snapshot.Unchecked > 0 || w.snapshot.AuditError != "" {
-						need++
-					}
-				}
 				priority := 0
 				if a.h-2 < need {
 					priority = 1000 + min(200, need-a.h)
 					if a.page == w.page {
 						priority += 300
 					}
-					if a.page == 4 {
-						priority = 1600
-					}
 					if a.page == 2 {
 						priority += 220
 					}
-				}
-				if a.page == 3 {
-					priority += 1
-				}
-				if priority == 0 && len(parts) > 1 {
-					continue
 				}
 				if priority > score {
 					best = i
 					score = priority
 				}
 			}
-			if score <= 1 && len(parts) > 1 {
-				// Share the remaining height among task, workflow and history panes.
-				weights := [5]int{3, 5, 0, 4, 0}
-				if w.studio.on {
-					weights = [5]int{5, 2, 1, 1, 1}
-					best = 0
-				}
+			if score == 0 {
+				// Share the remaining height among task, agent and review panes.
+				weights := [3]int{5, 2, 1}
+				best = 0
 				for i, a := range parts {
-					if weights[a.page] == 0 {
-						continue
-					}
 					if weights[parts[best].page]*a.h < weights[a.page]*parts[best].h {
 						best = i
 					}
@@ -275,7 +245,7 @@ func (w *Workspace) point(m tea.Mouse, delta int) {
 		if m.Y < a.y || m.Y >= a.y+a.h {
 			continue
 		}
-		if w.studio.on && w.page == 0 && a.page == 3 && w.compactTerminal() {
+		if w.page == 0 && a.page == 3 && w.compactTerminal() {
 			idx := m.Y - a.y - 1
 			w.switchTo(3)
 			if delta == 0 && m.Y > a.y && m.Y < a.y+a.h-1 && idx >= 0 && idx < len(a.list) {
@@ -284,7 +254,7 @@ func (w *Workspace) point(m tea.Mouse, delta int) {
 			}
 			return
 		}
-		if (!w.studio.on || w.page == 0) && a.page == 1 && w.tabs[1] == 0 && m.Y > a.y && w.query[1] == "" && !w.searching {
+		if w.page == 0 && a.page == 1 && w.tabs[1] == 0 && m.Y > a.y && w.query[1] == "" && !w.searching {
 			w.tabs[1] = 1
 			w.switchTo(1)
 		}
@@ -319,37 +289,22 @@ func (w Workspace) sidebar(width int) []string {
 		active := w.page == p
 		var content []string
 		title := w.panelTitle(p, width, w.panelViews(a))
-		agentList := (!w.studio.on || w.page == 0) && p == 1 && w.tabs[1] == 0 && w.query[1] == "" && !w.searching
+		agentList := w.page == 0 && p == 1 && w.tabs[1] == 0 && w.query[1] == "" && !w.searching
 		if agentList {
-			title = tr("[3] Agent · 工作流", "[3] Agents · Workflow")
-			if w.studio.on {
-				title = tr("执行者", "Agents")
-			}
+			title = tr("执行者", "Agents")
 			a.pos = 0
 			a.start = 0
 		}
 		if p == 1 && w.leftovers {
-			title = tr("[3] 遗留工作树 · w 返回", "[3] Leftover worktrees · w Back")
-			if w.studio.on {
-				title = title[4:]
-			}
+			title = tr("遗留工作树 · w 返回", "Leftover worktrees · w Back")
 		}
-		recent := w.studio.on && w.compactTerminal() && w.page == 0 && p == 3
+		recent := w.compactTerminal() && w.page == 0 && p == 3
 		if recent {
 			title = tr("最近记录", "Recent runs")
 			a.start = 0
 		}
 		counter := ""
-		if p == 4 && !w.studio.on {
-			content = []string{" " + fill(w.project()+" → "+w.snapshot.Branch, width-12) + " " + stateBadge(w.snapshot.LoopState), w.alertCount() + blue.Render(fmt.Sprintf(tr(" %d 运行  %d 工单  %d 待审", " Running %d  Orders %d  Review %d"), len(w.snapshot.Active), len(w.snapshot.Orders), len(w.snapshot.PendingReviews)))}
-			if w.snapshot.Leftovers > 0 || w.snapshot.Unchecked > 0 || w.snapshot.AuditError != "" {
-				info := fmt.Sprintf(tr(" w 遗留候选 %d · 待核 %d", " w Leftovers %d · Unchecked %d"), w.snapshot.Leftovers, w.snapshot.Unchecked)
-				if w.snapshot.AuditError != "" {
-					info = " " + w.snapshot.AuditError
-				}
-				content = append(content, warnStyle.Render(info))
-			}
-		} else if len(a.list) == 0 {
+		if len(a.list) == 0 {
 			content = []string{muted.Render(" " + w.empty(p))}
 		} else {
 			counter = fmt.Sprintf(" %d/%d ", a.pos+1, len(a.list))
@@ -445,10 +400,10 @@ func (w Workspace) screen() string {
 		if w.page == 4 {
 			title = tr("─[0] 项目详情 ", "─[0] Project details ")
 		}
-		if w.studio.on && w.page == 4 {
+		if w.page == 4 {
 			title = tr("─ 知识库 · 只读 ", "─ Knowledge · Read only ")
 		}
-		if w.studio.on && w.page == 3 {
+		if w.page == 3 {
 			title = tr("─ 实验室 · 会话分析 ", "─ Lab · Session analysis ")
 		}
 		if w.logs {

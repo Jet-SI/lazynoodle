@@ -12,8 +12,8 @@ import (
 )
 
 func runVerify(args []string) error {
-	const usage = "lazynoodle verify init | path | list | queue | next ORDER | run ORDER | show ORDER | history ORDER\nRun only in trusted projects. Checks execute local code. / 仅在可信项目中运行，验收会执行本地代码。"
-	if len(args) == 0 || args[0] == "--help" {
+	const usage = "lazynoodle verify init | path | queue | list | next ORDER | run ORDER | show ORDER | history ORDER\n  queue  Review status and revisions / 待审状态和版本\n  list   Order IDs and titles only / 仅工单编号和标题\nRun only in trusted projects. Checks execute local code. / 仅在可信项目中运行，验收会执行本地代码。"
+	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		fmt.Println(usage)
 		return nil
 	}

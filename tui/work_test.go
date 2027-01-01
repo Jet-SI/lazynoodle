@@ -158,7 +158,7 @@ func TestTicketEditorDoesNotSend(t *testing.T) {
 	root, s, _ := workFixture(t)
 	w := NewWorkspace(Options{RuntimeDir: filepath.Join(root, ".noodle")})
 	w.width, w.height = 28, 10
-	w.EnableStudio()
+
 	w.rebuild()
 	send := func(m tea.Msg) {
 		t.Helper()

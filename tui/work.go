@@ -324,7 +324,7 @@ func decodeWork(r io.Reader) (workSpec, error) {
 
 func WorkCommand(args []string, out io.Writer) error {
 	const help = "lazynoodle work example | add FILE | list | show ID   ·   b → Enter → y to dispatch / 看板派发"
-	if len(args) == 0 || args[0] == "--help" {
+	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		fmt.Fprintln(out, help)
 		return nil
 	}

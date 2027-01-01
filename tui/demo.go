@@ -13,18 +13,23 @@ import (
 // project documents, or forwards input to the live control handlers.
 type Demo struct{ board Workspace }
 
-func NewDemo(studio bool) Demo {
+func NewDemo() Demo {
 	w := Workspace{Model: NewModel(Options{RuntimeDir: "relay/.noodle"}), cache: &reportCache{}}
 	w.width, w.height = 90, 24
-	w.studio.on = studio
 	s := &w.snapshot
 	s.Branch = "main"
 	s.LoopState = "running"
 	s.Mode = "supervised"
-	task := tr("断线重连", "Reconnect after disconnect")
-	s.Active = []Session{{ID: "stream", Provider: "codex", Title: task, Status: "running", DurationSeconds: 83, TaskKey: "execute", CurrentAction: tr("验证离线后重连能否恢复未读消息", "Checking unread messages after reconnecting")}}
-	s.ActiveOrderIDs = []string{"stream"}
-	s.Orders = []snapshot.Order{{ID: "stream", Title: task, Status: "active", Stages: []snapshot.Stage{{SessionID: "stream", Provider: "codex", TaskKey: "execute", Status: "active"}}}}
+	for _, a := range []Session{
+		{ID: "stream", Provider: "codex", Title: tr("断线重连", "Reconnect after disconnect"), DurationSeconds: 240, IdleSeconds: 155, CurrentAction: tr("检查重连后的未读消息", "Checking unread messages after reconnecting")},
+		{ID: "api", Provider: "claude", Title: tr("实现接口", "Implement API"), DurationSeconds: 133, CurrentAction: tr("添加分页支持", "Adding pagination")},
+		{ID: "tests", Provider: "agy", Title: tr("回归测试", "Regression tests"), DurationSeconds: 102, CurrentAction: tr("验证搜索筛选", "Testing search filters")},
+	} {
+		a.Status, a.TaskKey = "running", "execute"
+		s.Active = append(s.Active, a)
+		s.ActiveOrderIDs = append(s.ActiveOrderIDs, a.ID)
+		s.Orders = append(s.Orders, snapshot.Order{ID: a.ID, Title: a.Title, Status: "active", Stages: []snapshot.Stage{{SessionID: a.ID, Provider: a.Provider, TaskKey: a.TaskKey, Status: "active"}}})
+	}
 	review := record{ID: "readme", Order: "docs", Title: tr("完善安装说明", "Improve installation guide"), Agent: "claude", State: "done", Seconds: 42, Body: tr("已补充校验下载文件的步骤。按 d 检查示例差异。", "Added a download verification step. Press d for the sample diff.")}
 	s.PendingReviews = []loop.PendingReviewItem{{OrderID: review.Order, Title: review.Title, Provider: review.Agent, SessionID: review.ID}}
 	s.History.Records = []record{review, {ID: "search", Order: "search", Title: tr("搜索筛选", "Search filters"), Agent: "agy", Seconds: 65, State: "done", Decision: "merged", Body: tr("搜索结果已按状态筛选，12 项测试通过。", "Filtered results by status. All 12 tests passed.")}}
@@ -48,6 +53,20 @@ func (d Demo) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if w.tooSmall() {
 			return d, nil
 		}
+		if key == "f8" || (key == "8" && w.compactTerminal()) {
+			if w.monitor != nil {
+				w.monitor = nil
+			} else if w.patch == "" {
+				w.monitor = &monitor{}
+			}
+			return d, nil
+		}
+		if w.monitor != nil {
+			if key == "esc" || key == "left" {
+				w.monitor = nil
+			}
+			return d, nil
+		}
 		switch key {
 		case "esc", "left":
 			if w.patch != "" {
@@ -68,17 +87,7 @@ func (d Demo) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if w.patch != "" {
 				w.closePatch()
 			}
-			if w.studio.on {
-				w.studioKey(key)
-				break
-			}
-			page := (w.page + 1) % 5
-			if key == "shift+tab" {
-				page = (w.page + 4) % 5
-			} else if len(key) == 1 {
-				page = (int(key[0]-'1') + 4) % 5
-			}
-			w.switchTo(page)
+			w.studioKey(key)
 		case "enter", "right":
 			if !w.focus && len(w.rows) > 0 {
 				w.readSelection()
@@ -112,20 +121,28 @@ func (d Demo) View() tea.View {
 		if w.width < 54 {
 			hint = tr("演示", "Demo")
 		}
-		review := "4"
-		if w.studio.on {
-			review = "5"
-		}
-		action := review + tr(" 审核", " Review")
+		action := tr("5 审核", "5 Review")
 		if w.page == 2 {
 			action = tr("d 差异", "d Diff")
 		}
 		if w.focus {
 			action = tr("Esc 返回", "Esc Back")
 		}
+		if w.monitor != nil {
+			action = tr("Esc 返回", "Esc Back")
+		} else if w.patch == "" {
+			key := "F8"
+			if w.compactTerminal() {
+				key = "8"
+			}
+			action = key + tr(" 告警", " Alerts") + "  " + action
+		}
 		help := hint + "  " + action + tr("  q 退出", "  q Quit")
+		if ansi.StringWidth(help) > w.width {
+			help = hint + "  " + action + "  q"
+		}
 		more := tr("  1–5 切页  ↑↓ 选择  → 阅读", "  1–5 Pages  ↑↓ Select  → Read")
-		if ansi.StringWidth(help+more) <= w.width {
+		if w.monitor == nil && w.patch == "" && !w.focus && ansi.StringWidth(help+more) <= w.width {
 			help += more
 		}
 		lines[len(lines)-1] = warnStyle.Render(fill(help, w.width))

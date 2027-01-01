@@ -19,7 +19,7 @@ func TestSettingsPersistence(t *testing.T) {
 	}
 	s.width, s.height = 28, 10
 	key := func(k rune) { s.input(tea.KeyPressMsg{Code: k}) }
-	for _, k := range "lljljlljl" {
+	for _, k := range "lljlljl" {
 		key(k)
 	}
 	s.input(tea.PasteMsg{Content: "abc\n123"})
@@ -32,7 +32,7 @@ func TestSettingsPersistence(t *testing.T) {
 		t.Fatal("saved without s")
 	}
 	key('s')
-	want := Defaults{Language: "zh", Studio: true, Agent: "claude", Model: "model-2.0:beta"}
+	want := Defaults{Language: "zh", Agent: "claude", Model: "model-2.0:beta"}
 	if d, err := ReadDefaults(); err != nil || d != want {
 		t.Fatal(d, err, s.notice)
 	}
@@ -74,7 +74,7 @@ func TestSettingsOverlay(t *testing.T) {
 	for _, en := range []bool{true, false} {
 		SetEnglish(en)
 		for _, sz := range [][2]int{{28, 10}, {44, 39}, {110, 30}} {
-			w := NewDemo(en).board
+			w := NewDemo().board
 			w.width, w.height = sz[0], sz[1]
 			send := func(key rune) { next, _ := w.update(tea.KeyPressMsg{Code: key}); w = next.(Workspace) }
 			if w.compactTerminal() {
@@ -108,6 +108,33 @@ func TestSettingsOverlay(t *testing.T) {
 			if w.settings != nil {
 				t.Fatal("not closed")
 			}
+		}
+	}
+}
+
+func TestRetiredLayoutPreference(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	s, err := openSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.MkdirAll(filepath.Dir(s.file), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"true", "false"} {
+		if err = os.WriteFile(s.file, []byte("studio = "+value+"\nlanguage = \"zh\"\nagent = \"codex\"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		old, err := openSettings()
+		if err != nil || old.d.Language != "zh" || old.d.Agent != "codex" {
+			t.Fatal(old, err)
+		}
+		if err = old.save(); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(s.file)
+		if err != nil || strings.Contains(string(data), "studio") {
+			t.Fatal(string(data), err)
 		}
 	}
 }

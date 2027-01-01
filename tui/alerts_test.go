@@ -27,7 +27,7 @@ func TestAlertBoardAndGraph(t *testing.T) {
 		if !strings.Contains(ansi.Strip(strings.Join(w.phoneGraph(38, 30), "")), tr("异常", "Red")) {
 			t.Fatal("phone graph")
 		}
-		w.studio.on = true
+
 		for _, w.width = range []int{28, 35, 45, 80, 140} {
 			line := w.navigation()[0]
 			if ansi.StringWidth(line) != w.width || !strings.Contains(line, "!3") {

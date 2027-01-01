@@ -32,7 +32,10 @@ func templatesCommand(args []string, in io.Reader, out io.Writer) error {
 		}
 		return zh
 	}
+	usage := msg("用法", "Usage") + " lazynoodle templates [--lang en|zh|auto] list | import FILE | export FILE"
 	switch {
+	case wantsHelp(args):
+		_, err = fmt.Fprintln(out, usage)
 	case len(args) == 1 && args[0] == "list":
 		names, err := tui.ListTemplates()
 		if err != nil {
@@ -67,7 +70,7 @@ func templatesCommand(args []string, in io.Reader, out io.Writer) error {
 		}
 		_, err = fmt.Fprintln(out, msg("模板已导出", "Templates exported"))
 	default:
-		return errors.New(msg("用法", "Usage") + " lazynoodle templates [--lang en|zh|auto] list | import FILE | export FILE")
+		return errors.New(usage)
 	}
 	return err
 }

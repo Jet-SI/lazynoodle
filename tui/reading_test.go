@@ -10,54 +10,49 @@ import (
 )
 
 func TestReadingShortcuts(t *testing.T) {
-	for _, studio := range []bool{false, true} {
-		for _, width := range []int{45, 120} {
-			for _, key := range []rune{tea.KeyRight, tea.KeyEnter} {
-				for _, page := range []int{0, 1, 2, 3, 4} {
-					w := phoneFixture(t)
-					w.width = width
-					w.snapshot.PendingReviews = []loop.PendingReviewItem{{OrderID: "check", Title: "pending", WorktreePath: "tree"}}
-					w.snapshot.Trees = []gitTree{{Name: "work", Path: "tree"}}
-					r := w.snapshot.History.Records[0]
-					r.ID = "second"
-					w.snapshot.History.Records = append(w.snapshot.History.Records, r)
-					if studio {
-						w.EnableStudio()
+	for _, width := range []int{45, 120} {
+		for _, key := range []rune{tea.KeyRight, tea.KeyEnter} {
+			for _, page := range []int{0, 1, 2, 3, 4} {
+				w := phoneFixture(t)
+				w.width = width
+				w.snapshot.PendingReviews = []loop.PendingReviewItem{{OrderID: "check", Title: "pending", WorktreePath: "tree"}}
+				w.snapshot.Trees = []gitTree{{Name: "work", Path: "tree"}}
+				r := w.snapshot.History.Records[0]
+				r.ID = "second"
+				w.snapshot.History.Records = append(w.snapshot.History.Records, r)
+				if page == 1 {
+					w.tabs[1] = 2
+				}
+				w.switchTo(page)
+				if len(w.rows) == 0 || page == 3 && w.rows[0].group == "" {
+					t.Fatalf("missing fixture page %d", page)
+				}
+				before := w.rows[w.pos].key
+				model, cmd := w.Update(tea.KeyPressMsg{Code: key})
+				w = model.(Workspace)
+				if cmd != nil || !w.focus || w.patch != "" || w.confirm != "" || w.rows[w.pos].key != before || len(w.expanded) != 0 {
+					t.Fatalf("read page=%d width=%d key=%d", page, width, key)
+				}
+				checkTerminalSize(t, w)
+				back := tea.KeyLeft
+				if key == tea.KeyEnter {
+					back = tea.KeyEsc
+				}
+				model, _ = w.Update(tea.KeyPressMsg{Code: back})
+				w = model.(Workspace)
+				if w.focus || w.rows[w.pos].key != before {
+					t.Fatal("back", page)
+				}
+				if page == 2 || page == 1 {
+					model, cmd = w.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
+					if cmd == nil || model.(Workspace).patch == "" {
+						t.Fatal("diff", page)
 					}
-					if page == 1 {
-						w.tabs[1] = 2
-					}
-					w.switchTo(page)
-					if len(w.rows) == 0 || page == 3 && w.rows[0].group == "" {
-						t.Fatalf("missing fixture page %d", page)
-					}
-					before := w.rows[w.pos].key
-					model, cmd := w.Update(tea.KeyPressMsg{Code: key})
-					w = model.(Workspace)
-					if cmd != nil || !w.focus || w.patch != "" || w.confirm != "" || w.rows[w.pos].key != before || len(w.expanded) != 0 {
-						t.Fatalf("read page=%d width=%d studio=%v key=%d", page, width, studio, key)
-					}
-					checkTerminalSize(t, w)
-					back := tea.KeyLeft
-					if key == tea.KeyEnter {
-						back = tea.KeyEsc
-					}
-					model, _ = w.Update(tea.KeyPressMsg{Code: back})
-					w = model.(Workspace)
-					if w.focus || w.rows[w.pos].key != before {
-						t.Fatal("back", page)
-					}
-					if page == 2 || page == 1 {
-						model, cmd = w.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
-						if cmd == nil || model.(Workspace).patch == "" {
-							t.Fatal("diff", page)
-						}
-					}
-					if page == 3 {
-						press12(&w, " ")
-						if !w.expanded[r.Order] {
-							t.Fatal("space should expand")
-						}
+				}
+				if page == 3 {
+					press12(&w, " ")
+					if !w.expanded[r.Order] {
+						t.Fatal("space should expand")
 					}
 				}
 			}

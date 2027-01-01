@@ -13,15 +13,13 @@ import (
 func noteProject(root string) { _ = tui.NoteProject(root) }
 
 type projectOptions struct {
-	dir, lang         string
-	studio, layoutSet bool
+	dir, lang string
 }
 
 func parseProjects(args []string) (projectOptions, error) {
 	opt := projectOptions{dir: "."}
 	flags := flag.NewFlagSet("lazynoodle projects", flag.ContinueOnError)
 	flags.StringVar(&opt.lang, "lang", os.Getenv("LAZYNOODLE_LANG"), "Language / 语言 (en, zh, auto)")
-	flags.BoolVar(&opt.studio, "v2", false, "Five workspaces / 五工作区布局")
 	// FlagSet stops at DIR. Parse any remaining options separately.
 	if err := flags.Parse(args); err != nil {
 		return opt, err
@@ -32,14 +30,9 @@ func parseProjects(args []string) (projectOptions, error) {
 			return opt, err
 		}
 		if flags.NArg() != 0 {
-			return opt, errors.New("usage: lazynoodle projects [DIR] [--lang en|zh|auto] [--v2]")
+			return opt, errors.New("usage: lazynoodle projects [DIR] [--lang en|zh|auto]")
 		}
 	}
-	flags.Visit(func(f *flag.Flag) {
-		if f.Name == "v2" {
-			opt.layoutSet = true
-		}
-	})
 	return opt, nil
 }
 
@@ -69,9 +62,6 @@ func runProjects(args []string) error {
 	}
 	if err = prefs.ApplyAppearance(); err != nil {
 		return err
-	}
-	if !opt.layoutSet {
-		opt.studio = prefs.Studio
 	}
 	if opt.lang == "" {
 		preferred := prefs.Language
@@ -108,6 +98,6 @@ func runProjects(args []string) error {
 		if err := tui.CheckProjectTarget(root); err != nil {
 			return "", err
 		}
-		return attach(root, en, skipped, drafts, roots, opt.studio, prefs)
+		return attach(root, en, skipped, drafts, roots, prefs)
 	})
 }

@@ -21,7 +21,7 @@ func TestResumeProjectView(t *testing.T) {
 	if err = NoteProject(root); err != nil {
 		t.Fatal(err)
 	}
-	w := NewDemo(true).board
+	w := NewDemo().board
 	w.runtimeDir = filepath.Join(root, ".noodle")
 	w.switchTo(3)
 	w.choose(1)
@@ -29,10 +29,10 @@ func TestResumeProjectView(t *testing.T) {
 	if err = w.SaveView(); err != nil {
 		t.Fatal(err)
 	}
-	if r, on, e := LastProject(); e != nil || r != root || !on {
-		t.Fatal(r, on, e)
+	if r, e := LastProject(); e != nil || r != root {
+		t.Fatal(r, e)
 	}
-	next := NewDemo(true).board
+	next := NewDemo().board
 	next.runtimeDir = w.runtimeDir
 	next.RestoreView()
 	next.restoreSelection()
@@ -42,7 +42,7 @@ func TestResumeProjectView(t *testing.T) {
 	if err := os.Remove(filepath.Join(root, ".noodle.toml")); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, e := LastProject(); e == nil {
+	if _, e := LastProject(); e == nil {
 		t.Fatal("accepted missing project")
 	}
 }
@@ -50,24 +50,22 @@ func TestCommandPaletteLayouts(t *testing.T) {
 	if !matchesCommand("工作流", "工流") || matchesCommand("workflow", "flwz") {
 		t.Fatal("ordered match")
 	}
-	for _, studio := range []bool{true, false} {
-		w := NewDemo(studio).board
-		w.switchTo(0)
-		m, _ := w.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
-		w = m.(Workspace)
-		if w.studio.menu != "commands" {
-			t.Fatal("no commands")
-		}
-		w.studio.filter = "stngs"
-		if len(w.menuItems()) != 1 || w.menuItems()[0].key != "settings" {
-			t.Fatal(w.menuItems())
-		}
-		w.studio.filter = ""
-		w.studio.pos = 3
-		w.menuInput(tea.KeyPressMsg{Code: tea.KeyEnter})
-		if studio && w.page != 0 || !studio && w.page != 4 {
-			t.Fatal(w.page)
-		}
+	w := NewDemo().board
+	w.switchTo(0)
+	m, _ := w.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
+	w = m.(Workspace)
+	if w.studio.menu != "commands" {
+		t.Fatal("no commands")
+	}
+	w.studio.filter = "stngs"
+	if len(w.menuItems()) != 1 || w.menuItems()[0].key != "settings" {
+		t.Fatal(w.menuItems())
+	}
+	w.studio.filter = ""
+	w.studio.pos = 3
+	w.menuInput(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if w.page != 0 {
+		t.Fatal(w.page)
 	}
 }
 func TestBilingualViewportMatrix(t *testing.T) {
@@ -75,22 +73,20 @@ func TestBilingualViewportMatrix(t *testing.T) {
 	defer SetEnglish(prev)
 	for _, en := range []bool{true, false} {
 		SetEnglish(en)
-		for _, studio := range []bool{true, false} {
-			for _, dim := range [][2]int{{28, 10}, {36, 18}, {42, 40}, {48, 56}, {68, 23}, {90, 28}, {132, 38}, {200, 58}} {
-				w := NewDemo(studio).board
-				w.width, w.height = dim[0], dim[1]
-				for page := 0; page < 5; page++ {
-					w.switchTo(page)
-					for _, menu := range []string{"", "commands"} {
-						w.studio.menu = menu
-						lines := strings.Split(w.View().Content, "\n")
-						if len(lines) > w.height {
-							t.Fatalf("%v height %d", dim, len(lines))
-						}
-						for _, line := range lines {
-							if ansi.StringWidth(line) > w.width {
-								t.Fatalf("%v page %d: %s", dim, page, line)
-							}
+		for _, dim := range [][2]int{{28, 10}, {36, 18}, {42, 40}, {48, 56}, {68, 23}, {90, 28}, {132, 38}, {200, 58}} {
+			w := NewDemo().board
+			w.width, w.height = dim[0], dim[1]
+			for page := 0; page < 5; page++ {
+				w.switchTo(page)
+				for _, menu := range []string{"", "commands"} {
+					w.studio.menu = menu
+					lines := strings.Split(w.View().Content, "\n")
+					if len(lines) > w.height {
+						t.Fatalf("%v height %d", dim, len(lines))
+					}
+					for _, line := range lines {
+						if ansi.StringWidth(line) > w.width {
+							t.Fatalf("%v page %d: %s", dim, page, line)
 						}
 					}
 				}
@@ -118,7 +114,7 @@ func TestArchivedFailureStaysOutOfIdleGraph(t *testing.T) {
 }
 
 func TestBusyManagedQuit(t *testing.T) {
-	w := NewDemo(true).board
+	w := NewDemo().board
 	w.OwnsScheduler = true
 	first, _ := w.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
 	w = first.(Workspace)

@@ -60,11 +60,11 @@ func TestAnimationOnlyWhenVisible(t *testing.T) {
 		t.Fatal("idle timer")
 	}
 	w.snapshot.Active = []Session{{ID: "a", Status: "running"}}
-	press12(&w, "2")
+	press12(&w, "1")
 	if w.animationPending {
 		t.Fatal("offscreen timer")
 	}
-	press12(&w, "3")
+	press12(&w, "2")
 	if !w.animationPending {
 		t.Fatal("graph timer not started")
 	}

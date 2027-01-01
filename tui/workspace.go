@@ -67,7 +67,12 @@ type Workspace struct {
 }
 
 func NewWorkspace(opts Options) Workspace {
-	return Workspace{available: localProviders(), Model: NewModel(opts), cache: &reportCache{}}
+	w := Workspace{available: localProviders(), Model: NewModel(opts), cache: &reportCache{}}
+	if opts.Client != nil {
+		w.studio.docs = projectDocs(filepath.Dir(w.runtimeDir))
+	}
+	w.switchTo(0)
+	return w
 }
 func (w *Workspace) ShowWorkflow() { w.switchTo(1) }
 func (w *Workspace) choose(i int) {
@@ -527,19 +532,7 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		w.openChecks()
 		return w, nil
 	}
-	if key == "ctrl+p" && w.patch == "" {
-		w.openMenu("commands")
-		return w, nil
-	}
-	if w.studio.on && w.patch == "" && w.studioKey(key) {
-		return w, nil
-	}
-	if key == "3" {
-		w.tabs[1] = 0
-		w.query[1] = ""
-		w.graph.dx = 0
-		w.graph.dy = 0
-		w.switchTo(1)
+	if w.patch == "" && w.studioKey(key) {
 		return w, nil
 	}
 	if w.graphOpen() && w.graphKey(key) {
@@ -613,15 +606,6 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case "0":
 		w.focus = true
 		return w, nil
-	case "tab", "shift+tab", "1", "2", "3", "4", "5":
-		i := (w.page + 1) % 5
-		if key == "shift+tab" {
-			i = (w.page + 4) % 5
-		} else if len(key) == 1 {
-			i = (int(key[0]-'1') + 4) % 5
-		}
-		w.switchTo(i)
-		return w, nil
 	}
 	if key != "backspace" {
 		w.deletePending = false
@@ -692,9 +676,6 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			w.logs = false
 			return w.delegate(msg)
 		}
-	case "n":
-		w.openTask()
-		return w, nil
 	case "p", "`", "ctrl+c":
 		w.logs = false
 		w.detailSession = ""
@@ -801,7 +782,7 @@ func (w Workspace) text(width int) []string {
 	if !w.logs && r.Order != "" && r.group == "" {
 		add(blue.Render(orderLifecycle(r.record, r.review >= 0, w.snapshot.evidence[r.Order].State)))
 	}
-	if w.studio.on && w.page == 3 && !w.logs {
+	if w.page == 3 && !w.logs {
 		for _, line := range w.runStats(r, width) {
 			add(line)
 		}

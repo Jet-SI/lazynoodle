@@ -17,8 +17,13 @@ import (
 // The Noodle local AGY transport expects a single user event and a terminal
 // result. Only run an explicit absolute executable and forward --sandbox.
 func runAdapter(args []string, in io.Reader, out io.Writer) error {
+	const usage = "usage: lazynoodle adapter /absolute/path/to/agent --sandbox --input-format stream-json --output-format stream-json --print="
+	if wantsHelp(args) {
+		_, err := io.WriteString(out, usage+"\n")
+		return err
+	}
 	if len(args) < 1 || !filepath.IsAbs(args[0]) {
-		return errors.New("usage: lazynoodle adapter /absolute/path/to/agent --sandbox --input-format stream-json --output-format stream-json --print=")
+		return errors.New(usage)
 	}
 	want := []string{"--sandbox", "--input-format", "stream-json", "--output-format", "stream-json", "--print="}
 	flags := args[1:]

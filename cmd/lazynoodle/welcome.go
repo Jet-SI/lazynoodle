@@ -276,7 +276,7 @@ func welcomePath(root, input string) (string, error) {
 	return filepath.Clean(path), nil
 }
 
-func runWelcome(root string, en, studio bool, prefs tui.Defaults) error {
+func runWelcome(root string, en bool, prefs tui.Defaults) error {
 	w := welcome{en: en, configured: !needsWelcome(root)}
 	for {
 		model, err := tea.NewProgram(w).Run()
@@ -289,7 +289,7 @@ func runWelcome(root string, en, studio bool, prefs tui.Defaults) error {
 		}
 		switch w.choice {
 		case 0:
-			if _, err = tea.NewProgram(tui.NewDemo(studio)).Run(); err != nil {
+			if _, err = tea.NewProgram(tui.NewDemo()).Run(); err != nil {
 				return err
 			}
 			continue
@@ -302,7 +302,7 @@ func runWelcome(root string, en, studio bool, prefs tui.Defaults) error {
 				w.editing = false
 				continue
 			}
-			_, err = attach(dir, en, 0, tui.Drafts{}, []string{dir}, studio, prefs)
+			_, err = attach(dir, en, 0, tui.Drafts{}, []string{dir}, prefs)
 			if err == nil {
 				return nil
 			}

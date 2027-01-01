@@ -20,7 +20,6 @@ type Defaults struct {
 	Palette  string    `toml:"palette"`
 	Keys     [7]string `toml:"keys"`
 	Language string    `toml:"language"`
-	Studio   bool      `toml:"studio"`
 	Agent    string    `toml:"agent"`
 	Model    string    `toml:"model"`
 }
@@ -89,7 +88,13 @@ func openSettings() (settings, error) {
 	if err != nil {
 		return s, err
 	}
-	meta, err := toml.Decode(string(s.original), &s.d)
+	// Accept the retired layout field when reading older preferences.
+	var saved struct {
+		Defaults
+		Studio bool `toml:"studio"`
+	}
+	meta, err := toml.Decode(string(s.original), &saved)
+	s.d = saved.Defaults
 	if err != nil || len(meta.Undecoded()) != 0 || !s.d.valid() {
 		return s, fmt.Errorf(tr("请检查设置文件 %q", "Check settings file %q"), s.file)
 	}
@@ -140,15 +145,13 @@ func (s *settings) change(delta int) {
 	case 0:
 		s.d.Language = cycle(languages, s.d.Language)
 	case 1:
-		s.d.Studio = !s.d.Studio
-	case 2:
 		s.d.Agent = cycle(agents, s.d.Agent)
 		s.d.Model = ""
-	case 4:
+	case 3:
 		s.d.Palette = cycle(palettes, s.d.Palette)
 	default:
 		s.capturing = true
-	case 3:
+	case 2:
 		if s.d.Agent == "" {
 			s.notice = tr("请先选择 Agent", "Choose an agent first")
 			return
@@ -159,6 +162,7 @@ func (s *settings) change(delta int) {
 }
 
 const settingsHeight = 9
+const firstKeyRow = 4
 
 func (s settings) boxWidth() int { return min(s.width, 56) }
 func (s *settings) input(msg tea.Msg) bool {
@@ -227,13 +231,14 @@ func (s *settings) input(msg tea.Msg) bool {
 		}
 		return false
 	}
+	count := firstKeyRow + len(keyNames)
 	switch key {
 	case "esc", "q", "f9":
 		return true
 	case "up", "k", "shift+tab":
-		s.pos = (s.pos + 11) % 12
+		s.pos = (s.pos + count - 1) % count
 	case "down", "j", "tab":
-		s.pos = (s.pos + 1) % 12
+		s.pos = (s.pos + 1) % count
 	case "left", "h":
 		s.change(-1)
 	case "right", "l", "enter":
@@ -250,25 +255,22 @@ func (s *settings) input(msg tea.Msg) bool {
 
 func (s settings) render() ([]string, string) {
 	w := s.boxWidth()
-	labels := []string{tr("语言", "Language"), tr("布局", "Layout"), "Agent", tr("模型", "Model")}
-	values := []string{s.d.Language, tr("经典", "Classic"), s.d.Agent, s.d.Model}
-	if s.d.Studio {
-		values[1] = tr("五工作区", "Studio")
-	}
+	labels := []string{tr("语言", "Language"), "Agent", tr("模型", "Model")}
+	values := []string{s.d.Language, s.d.Agent, s.d.Model}
 	if values[0] == "" {
 		values[0] = tr("继承", "Inherit")
 	}
+	if values[1] == "" {
+		values[1] = tr("项目默认", "Project")
+	}
 	if values[2] == "" {
-		values[2] = tr("项目默认", "Project")
+		values[2] = "default"
 	}
-	if values[3] == "" {
-		values[3] = "default"
-	}
-	tips := []string{tr("命令行语言优先", "CLI language wins"), tr("--v2 可覆盖布局", "--v2 overrides layout"), tr("项目优先，切换清空模型", "Project wins. Resets ID."), tr("仅用于所选 Agent", "Only for selected agent")}
+	tips := []string{tr("命令行语言优先", "CLI language wins"), tr("项目优先，切换清空模型", "Project wins. Resets ID."), tr("仅用于所选 Agent", "Only for selected agent")}
 	footer := tr("↑↓ 选择  ←→ 修改  Esc 返回", "↑↓ Move  ←→ Edit  Esc Back")
 	if s.editing {
-		values[3] = ansi.TruncateLeft(s.draft, max(0, len(s.draft)-(w-16)), "") + "▏"
-		tips[3] = tr("Ctrl+U 清空", "Ctrl+U Clear")
+		values[2] = ansi.TruncateLeft(s.draft, max(0, len(s.draft)-(w-16)), "") + "▏"
+		tips[2] = tr("Ctrl+U 清空", "Ctrl+U Clear")
 		footer = tr("Enter 确定  Esc 取消", "Enter Apply  Esc Cancel")
 	}
 	palette := s.d.Palette
@@ -309,7 +311,7 @@ func (s settings) render() ([]string, string) {
 		action = "          Esc"
 	}
 	lines = append(lines, "", " "+note, action)
-	return panelFrame(tr(" 偏好设置 ", " Settings "), fmt.Sprintf(" %d/12 ↓ ", s.pos+1), lines, w, settingsHeight, true), footer
+	return panelFrame(tr(" 偏好设置 ", " Settings "), fmt.Sprintf(" %d/%d ↓ ", s.pos+1, len(labels)), lines, w, settingsHeight, true), footer
 }
 
 func NewSettings() (tea.Model, error) { s, err := openSettings(); return &s, err }

@@ -21,7 +21,7 @@ func TestPhoneResolvedIncident(t *testing.T) {
 		w.snapshot.History.Records[0] = r
 		w.snapshot.History.Index[r.ID] = r
 		w.monitor = nil
-		w.EnableStudio()
+
 		for _, size := range [][2]int{{28, 10}, {32, 16}, {38, 30}, {45, 39}, {49, 44}, {67, 39}, {96, 20}} {
 			w.width, w.height = size[0], size[1]
 			w.switchTo(0)

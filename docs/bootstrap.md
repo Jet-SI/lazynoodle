@@ -2,14 +2,14 @@
 
 ```sh
 lazynoodle init --lang zh
-lazynoodle up --project-dir /path/to/project --lang en --v2
+lazynoodle up --project-dir /path/to/project --lang en
 ```
 
 ## 中文
 
 在交互终端中使用可信的 Git 项目根目录。默认使用当前目录，可指定一次
 `--project-dir DIR`。语言支持 `zh`、`en`、`auto` 和环境变量
-`LAZYNOODLE_LANG`。仅 `up` 支持 `--v2`。
+`LAZYNOODLE_LANG`。
 
 - `init` 展示项目路径和 PATH 中的 noodle、codex、claude、agy。仅查找可执行文件，不验证登录或模型权限。输入 `y`、`yes` 或 `是` 并回车才会新建权限为 0600 的 `.noodle.toml`。已有文件不会被覆盖。设置 `mode = "supervised"` 和 `server.enabled = true`，在 `.noodle/skills` 下补齐 schedule 和 execute，优先选择 Codex，其次 Claude。启动前请核对执行者与模型。
 - `up` 缺少配置时先询问是否创建。取消后续启动会保留已确认创建的文件。连接需要 lsof。向导核对项目锁、进程的本机监听端口与快照，已在线时直接打开看板，按 `q` 退出后原调度器继续运行。
@@ -22,7 +22,7 @@ lazynoodle up --project-dir /path/to/project --lang en --v2
 ## English
 
 Use an interactive terminal in a trusted Git root, or pass one `--project-dir DIR`.
-Select `en`, `zh` or `auto` with `--lang` or `LAZYNOODLE_LANG`. Only `up` accepts `--v2`.
+Select `en`, `zh` or `auto` with `--lang` or `LAZYNOODLE_LANG`.
 
 - `init` lists executable paths for noodle, codex, claude and agy without running them.
   Type `y`, `yes` or `是` and press Enter to create a new private (0600) `.noodle.toml`

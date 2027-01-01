@@ -21,7 +21,7 @@ func TestFilteredApproval(t *testing.T) {
 	a, b := loop.PendingReviewItem{OrderID: "one", Title: "first"}, loop.PendingReviewItem{OrderID: "two", Title: "第二"}
 	w.snapshot.PendingReviews = []loop.PendingReviewItem{a, b}
 	w.reviewsTab.SetPendingReviews(w.snapshot.PendingReviews)
-	press12(&w, "4/第二")
+	press12(&w, "5/第二")
 	v, _ := w.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	w = v.(Workspace)
 	if len(w.rows) != 1 || w.rows[0].review != 1 {
@@ -50,7 +50,7 @@ func TestAgentAndViews(t *testing.T) {
 	w.width, w.height = 97, 28
 	w.snapshot.Active = []Session{{ID: "a", Title: "检测", Provider: "codex", WorktreeName: "job", CurrentAction: "go test", ContextWindowUsagePct: .31, Status: "running"}}
 	w.snapshot.Trees = []gitTree{{Name: "job", Path: "/path/job"}}
-	press12(&w, "3]")
+	press12(&w, "2]")
 	for _, want := range []string{"codex", "31%", "go test", "工作树 · job"} {
 		if !strings.Contains(w.screen(), want) {
 			t.Fatal(w.screen())

@@ -8,7 +8,7 @@ import (
 )
 
 func TestDeveloperInputIsolation(t *testing.T) {
-	w := NewDemo(true).board
+	w := NewDemo().board
 	w.width, w.height = 44, 16
 	send := func(m tea.Msg) { next, _ := w.update(m); w = next.(Workspace) }
 	key := func(k rune) { send(tea.KeyPressMsg{Code: k}) }

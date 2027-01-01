@@ -75,7 +75,7 @@ func TestDeliveryAgainstIntegrationBranch(t *testing.T) {
 	w.width, w.height = 107, 35
 	w.snapshot = s
 	w.snapshot.History.Records = []record{{ID: "job", Title: "任务", Tree: name, State: "done"}}
-	w.rebuild()
+	w.switchTo(3)
 	if !strings.Contains(w.screen(), "! 未提交") {
 		t.Fatal(w.screen())
 	}

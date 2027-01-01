@@ -1,5 +1,19 @@
 # Release history · 版本记录
 
+## [v2.1.0](https://github.com/Jet-SI/lazynoodle/releases/tag/v2.1.0)
+
+### One dashboard, simpler startup
+
+- **Upgrade** — Remove `--v2` from aliases and scripts. The dashboard now opens in Studio by default. Use `lazynoodle up` to start or attach, or `lazynoodle` to connect to a running scheduler. Quitting stops only a scheduler started by that invocation of `up`.
+- Try `lazynoodle demo` offline. Follow three simulated agents, press **F8** (**8** on compact screens) to inspect a quiet Codex session, then **Esc**, **5**, **d** to inspect a sample diff. No agent calls or task dispatch.
+- Demo and welcome share language and appearance preferences. Command help shows relevant options, and `resume --help` works before opening a project.
+
+### 统一看板，简化启动
+
+- **升级提示** — 请从别名和脚本中删掉 `--v2`。Studio 已成为默认界面。运行 `lazynoodle up` 启动或连接调度器，已有调度器时可直接运行 `lazynoodle`。退出时只会停止本次 `up` 启动的调度器。
+- 运行 `lazynoodle demo` 离线体验三个模拟 Agent。按 **F8**（紧凑布局可按 **8**）查看 Codex 静默告警，按 **Esc** 返回后依次按 **5** 和 **d** 查看示例差异。演示不会调用模型或派发任务。
+- 演示和欢迎页共用语言与外观偏好。子命令帮助只显示适用的选项，首次使用也能查看 `resume --help`。
+
 ## [v2.0.1](https://github.com/Jet-SI/lazynoodle/releases/tag/v2.0.1)
 
 ### Agent alerts and safer reviews
