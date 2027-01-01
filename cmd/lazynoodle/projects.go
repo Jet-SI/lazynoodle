@@ -64,6 +64,9 @@ func runProjects(args []string) error {
 	if err != nil {
 		return err
 	}
+	if err = prefs.ApplyAppearance(); err != nil {
+		return err
+	}
 	if !opt.layoutSet {
 		opt.studio = prefs.Studio
 	}
