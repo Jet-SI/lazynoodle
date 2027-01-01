@@ -23,6 +23,20 @@ go build -o bin/lazynoodle ./cmd/lazynoodle
 bin/lazynoodle --version
 ```
 
+## Start in a project
+
+Install [Noodle](https://github.com/poteto/noodle#install), Git, lsof and the agents you intend to use. From a trusted Git root, run
+
+```sh
+lazynoodle up
+```
+
+Confirm initialization if needed. Starting the scheduler requires a separate confirmation and can dispatch work and incur charges. Quitting stops a scheduler started by this command. An existing scheduler stays online. If your project requires a custom launcher, start it separately before attaching.
+
+Use `lazynoodle init` for configuration only, `lazynoodle resume` to return to the last online project and `lazynoodle check-update` to query GitHub. Normal startup reads only cached update information.
+
+[Startup guide](docs/bootstrap.md) · [Practical workflows](docs/workflows.md) · [Release history](CHANGELOG.md)
+
 ## Try it offline
 
 ```sh
@@ -69,7 +83,7 @@ Use a trusted Noodle project with Git, lsof, a root `.noodle.toml` and a running
 lazynoodle --lang en
 ```
 
-LazyNoodle attaches to that process. It does not install agents, initialize a project, or start a second scheduler. Use `--lang zh` or `LAZYNOODLE_LANG=zh` for Chinese. Auto mode checks LC_ALL, LC_MESSAGES and LANG. Task content stays in its original language.
+LazyNoodle attaches to that process. The plain command never initializes a project or starts another scheduler. Use `--lang zh` or `LAZYNOODLE_LANG=zh` for Chinese. Auto mode checks LC_ALL, LC_MESSAGES and LANG. Task content stays in its original language.
 
 Run `lazynoodle --v2` to try Board, Workflow, Lab, Knowledge and Review. Use **1–5** to switch workspaces, **Ctrl+P** for commands and **n** to choose a task mode. Narrow terminals switch layouts automatically. See the [operator guide](docs/guide.md) for touch controls and screen sizes.
 
@@ -100,7 +114,7 @@ The following shortcuts use the default layout.
 
 Open multiple running projects with `lazynoodle --project-dir ~/src/a --project-dir ~/src/b` and cycle with Ctrl+O. Outside team mode graph links show task ownership. Stage groups come from Noodle. Reviews drafted with V need Enter to submit. A peer reviewer needs access to the named local branch. Always check the actual diff before merging.
 
-Confirmed teams continue in the background after you quit. Press F5 then X to stop further dispatch. The team graph shows dependencies.
+With a separately managed scheduler, confirmed teams continue in the background after you quit. Press F5 then X to stop further dispatch. The team graph shows dependencies.
 
 [Preferences and operational details](docs/guide.md) cover task routing, retry limits, provider permissions and cleanup. Use supervised mode for human approval. Rejection can discard local edits.
 

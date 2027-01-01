@@ -98,9 +98,7 @@ func (w Workspace) incidents() []incident {
 				r = eligible
 			}
 		}
-		if r.reason == "" {
-			r.reason = sessionFailure(w.snapshot, a.SessionID)
-		}
+		r.reason = sessionFailure(w.snapshot, a.SessionID)
 		out = append(out, r)
 	}
 	return out

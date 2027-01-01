@@ -76,7 +76,7 @@ func TestBilingualViewportMatrix(t *testing.T) {
 	for _, en := range []bool{true, false} {
 		SetEnglish(en)
 		for _, studio := range []bool{true, false} {
-			for _, dim := range [][2]int{{36, 18}, {42, 40}, {48, 56}, {68, 23}, {90, 28}, {132, 38}, {200, 58}} {
+			for _, dim := range [][2]int{{28, 10}, {36, 18}, {42, 40}, {48, 56}, {68, 23}, {90, 28}, {132, 38}, {200, 58}} {
 				w := NewDemo(studio).board
 				w.width, w.height = dim[0], dim[1]
 				for page := 0; page < 5; page++ {
@@ -114,5 +114,19 @@ func TestArchivedFailureStaysOutOfIdleGraph(t *testing.T) {
 	w.switchTo(3)
 	if len(w.rows) == 0 {
 		t.Fatal("lost history")
+	}
+}
+
+func TestBusyManagedQuit(t *testing.T) {
+	w := NewDemo(true).board
+	w.OwnsScheduler = true
+	first, _ := w.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
+	w = first.(Workspace)
+	if w.stopBefore.IsZero() {
+		t.Fatal("no scheduler warning")
+	}
+	_, cmd := w.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
+	if cmd == nil {
+		t.Fatal("cannot confirm quit")
 	}
 }

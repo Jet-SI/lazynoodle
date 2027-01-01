@@ -82,9 +82,9 @@ Press **f** in live logs to freeze the visible log buffer. Press **f** again to 
 
 ## Cleanup · 工作树清理
 
-Stop the scheduler first. Run `lazynoodle --clean-merged` for a preview. Add `--apply` to remove eligible worktree directories. Local branches are retained. Only recognized task names under .worktrees on main or master with empty queues, no unique commits, and no local or ignored changes qualify. Git may refuse a locked tree. A rebased branch may still have unique commits.
+Stop the scheduler first. Run `lazynoodle --clean-merged` for a preview. Add `--apply` to remove eligible worktree directories. To also remove matching merged branches, preview with `--clean-merged --branches` and add `--apply` only after review. Branches are retained by default. Only recognized task names under .worktrees on main or master with empty queues, no unique commits, and no local or ignored changes qualify. Git may refuse a locked tree. A rebased branch may still have unique commits.
 
-先停止调度器，运行 `lazynoodle --clean-merged` 预览，再加 `--apply` 才移除工作树目录，分支保留。仅处理 main 或 master 下符合命名规则、队列为空、没有独有提交及本地或忽略文件的任务工作树。变基后的分支可能仍有独有提交。
+先停止调度器，运行 `lazynoodle --clean-merged` 预览，再加 `--apply` 才移除工作树目录，默认保留分支。若要一并删除对应的已合并分支，用 `--clean-merged --branches` 预览，核对后加 `--apply`。仅处理 main 或 master 下符合命名规则、队列为空、没有独有提交及本地或忽略文件的任务工作树。变基后的分支可能仍有独有提交。
 
 ## Team runs · 团队编排
 

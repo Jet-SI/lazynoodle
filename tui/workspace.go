@@ -13,6 +13,8 @@ import (
 )
 
 type Workspace struct {
+	OwnsScheduler      bool
+	stopBefore         time.Time
 	triage             triageState
 	UpdateNotice       string
 	resumeKey          string
@@ -524,6 +526,11 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return w, cmd
 	}
 	if key == "q" {
+		if w.OwnsScheduler && (len(w.snapshot.Active) > 0 || w.team != nil && (w.team.Phase == planning || w.team.Phase == executing)) && !w.now().Before(w.stopBefore) {
+			w.stopBefore = w.now().Add(4 * time.Second)
+			w.statusLine = tr("任务运行中，再按 q 停止本次调度器", "Busy · q again to stop this scheduler")
+			return w, nil
+		}
 		return w, tea.Quit
 	}
 	switch key {

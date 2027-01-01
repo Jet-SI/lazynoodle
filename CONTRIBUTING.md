@@ -27,3 +27,14 @@ Releases use VERSION and a matching v-prefixed tag. Review the checksums, verify
 - For adapters, test stdin, error exits, malformed events, bounded output and sandbox flag forwarding. Document which provider protocol and runtime you tested.
 
 改动派发或恢复时，请使用隔离 Git 仓库和模拟会话覆盖取消、过期状态。提交前检查中英文、28×10、竖屏和桌面布局，同步按键说明与文档。工作流请在临时配置目录验证导入导出。适配器需说明协议和运行环境，测试标准输入、异常退出、畸形事件、输出限制和沙箱参数传递。
+
+## Terminal regression checks · 终端回归
+
+```sh
+go test ./tui -run 'TestBilingualViewportMatrix|TestCommandPaletteLayouts|TestArchivedFailureStaysOutOfIdleGraph'
+go test ./cmd/lazynoodle -run 'TestBootstrap|TestCleanMerged'
+```
+
+The macOS and Linux CI jobs run these cases under the race detector. For layout changes, also inspect a real terminal at 42×40 and 124×31. Report language, layout and any remapped keys in the pull request.
+
+macOS 和 Linux CI 会在竞态检测下执行这些测试。修改布局时还请在 42×40、124×31 的实际终端检查，并在 PR 中标明语言、布局和自定义按键。

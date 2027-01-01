@@ -28,6 +28,9 @@ func (w *Workspace) resizeInput(msg tea.Msg) bool {
 		return true
 	case tea.KeyPressMsg:
 		w.draggingSplit = false
+		if bindings[m.String()] != "" {
+			return false
+		}
 		step := max(2, w.width*3/100)
 		switch m.String() {
 		case "<":

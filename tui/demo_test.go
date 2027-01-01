@@ -25,7 +25,9 @@ func TestDemo(t *testing.T) {
 	SetEnglish(true)
 	defer SetEnglish(old)
 	w := NewWorkspace(Options{RuntimeDir: "relay/.noodle"})
-	w.width, w.height = 146, 36
+	w.width, w.height = 124, 31
+	w.snapshot.Mode = "supervised"
+	w.studio.on = true
 	w.snapshot.Branch = "main"
 	w.snapshot.LoopState = "running"
 	for i, id := range []string{"parser", "layout", "suite"} {
@@ -38,7 +40,7 @@ func TestDemo(t *testing.T) {
 	}
 	w.snapshot.PendingReviews = []loop.PendingReviewItem{{OrderID: "docs", Title: "Install guide", Provider: "codex", Reason: "Ready for review", SessionID: "readme"}}
 	w.snapshot.History.Records = []record{{ID: "last", Order: "search", Title: "Search filters", State: "done", Agent: "codex", Decision: "merged"}}
-	press12(&w, "3t")
+	press12(&w, "2")
 	if err := enc.Encode(map[string]int{"version": 2, "width": w.width, "height": w.height}); err != nil {
 		t.Fatal(err)
 	}
@@ -50,16 +52,29 @@ func TestDemo(t *testing.T) {
 	}
 	frame(0)
 	w.choose(3)
-	frame(1.8)
-	press12(&w, "n")
-	w.taskEditor.prompt = "Review streaming reconnects and cover timeout cases"
-	frame(3)
-	w.taskEditor.Close()
-	press12(&w, "4")
+	frame(1.6)
+	press12(&w, "<<")
+	frame(2.8)
+	w.openMenu("commands")
+	frame(4)
+	press12(&w, "tm")
+	frame(5.2)
+	w.studio.menu = ""
+	w.team = newTeam("Ship reconnect support with offline coverage")
+	w.team.Plan.ID = "ln-demo"
+	w.team.acceptPlan(`{"tasks":[{"role":"build","prompt":"Implement reconnects"},{"role":"ui","prompt":"Show connection state"},{"role":"test","prompt":"Cover offline recovery","after":[1,2]}]}`)
+	w.teamOpen = true
+	frame(6.4)
+	press12(&w, "e")
+	frame(8.4)
+	w.editor = nil
+	w.teamOpen = false
+	w.team = nil
+	press12(&w, "5")
 	w.patchTitle = "docs"
 	w.patch = "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1,4 +1,7 @@\n # Relay\n \n-Run the installer.\n+## Install\n+\n+Download the archive for your platform.\n+Verify the checksum before installing.\n "
-	frame(5)
+	frame(10.4)
 	w.closePatch()
-	press12(&w, "3")
-	frame(7)
+	press12(&w, "2")
+	frame(12.8)
 }

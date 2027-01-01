@@ -524,6 +524,9 @@ func (w Workspace) screen() string {
 	if n := len(w.incidents()); n > 0 {
 		help = warnStyle.Render(fmt.Sprintf(tr("F8 关注 %d  ", "F8 Alerts %d  "), n)) + help
 	}
+	if w.OwnsScheduler && w.patch == "" {
+		help = tr("q 退出并停调度器  ", "q Stop & quit  ") + strings.TrimSuffix(help, tr("  q 退出", "  q Quit"))
+	}
 	if w.UpdateNotice != "" && w.patch == "" {
 		help = w.UpdateNotice + "  " + help
 	}

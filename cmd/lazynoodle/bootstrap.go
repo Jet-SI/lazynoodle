@@ -123,6 +123,7 @@ func runBootstrap(args []string) error {
 		b.board = func(ctx context.Context, c *tui.Client, cfg connectionConfig) error {
 			tui.Configure(prefs.Route(cfg.Routing.Defaults.Provider, cfg.Routing.Defaults.Model))
 			w := tui.NewWorkspace(tui.Options{RuntimeDir: filepath.Join(b.root, ".noodle"), Client: c})
+			w.OwnsScheduler = ctx.Done() != nil
 			w.ProjectRoots = []string{b.root}
 			if layout {
 				w.EnableStudio()

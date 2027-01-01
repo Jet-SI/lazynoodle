@@ -48,11 +48,11 @@ func (w Workspace) helpContent() ([]string, int) {
 	sections := []helpSection{
 		{tr("面板", "Panels"), []string{
 			tr("F1   快速入门", "F1   Quick start"),
-			tr("F10  用量趋势  日志 t 只看工具", "F10  Usage trends  t in logs for tools"),
+			tr("F10   用量趋势  日志 t 只看工具", "F10   Usage trends  t in logs for tools"),
 			tr("F9   偏好设置，窄屏按 9", "F9   Settings, 9 on narrow screens"),
 			tr("1–5   项目、任务、工作流、审核、历史", "1–5   Projects, tasks, workflows, reviews, history"),
 			tr("0   聚焦详情", "0   Focus details"),
-			tr("F6 总览  Ctrl+O 轮换项目", "F6 Overview  Ctrl+O Cycle projects"),
+			tr("F6   总览，Ctrl+O 轮换项目", "F6   Overview, Ctrl+O cycle projects"),
 			tr("F2 / F3   切换模板 / 恢复自动分配", "F2 / F3   Templates / restore automatic routing"),
 			tr("F5   新建时规划团队任务 / 查看分工", "F5   Plan a team task / view assignments"),
 			tr("F3   团队规划前切换自动返工", "F3   Toggle revisions before team planning"),
@@ -138,6 +138,9 @@ func (w Workspace) helpContent() ([]string, int) {
 		lines = append(lines, " "+titleStyle.Render(section.title))
 		for _, row := range section.rows {
 			k, v, _ := strings.Cut(row, "   ")
+			if k == "q" && w.OwnsScheduler {
+				v = tr("退出并停止本次启动的调度器", "Quit and stop the scheduler started by up")
+			}
 			k = strings.TrimSuffix(shortcutHints(k+" "), " ")
 			pad := min(18, width/2)
 			if ansi.StringWidth(k) > pad-1 {

@@ -26,7 +26,10 @@ func shortcut(k string) string {
 }
 func shortcutHints(s string) string {
 	for key, base := range bindings {
-		s = strings.ReplaceAll(s, base+" ", key+" ")
+		if strings.HasPrefix(s, base+" ") {
+			s = key + s[len(base):]
+		}
+		s = strings.ReplaceAll(s, " "+base+" ", " "+key+" ")
 	}
 	return s
 }

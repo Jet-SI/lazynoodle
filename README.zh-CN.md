@@ -23,6 +23,20 @@ go build -o bin/lazynoodle ./cmd/lazynoodle
 bin/lazynoodle --version
 ```
 
+## 在项目中启动
+
+安装 [Noodle](https://github.com/poteto/noodle#install)、Git、lsof 和计划使用的 Agent，在可信 Git 仓库根目录运行
+
+```sh
+lazynoodle up --lang zh
+```
+
+首次运行可确认创建监督模式配置。启动调度器需要单独确认，可能派发真实任务并产生费用。退出会停止本次启动的调度器，已在线的调度器继续运行。使用自定义启动脚本的项目请先自行启动服务，再连接看板。
+
+只创建配置用 `lazynoodle init`。恢复上次在线项目用 `lazynoodle resume`。运行 `lazynoodle check-update` 主动查询 GitHub，日常启动只看本机缓存。
+
+[启动说明](docs/bootstrap.md) · [实际工作流](docs/workflows.md) · [更新记录](CHANGELOG.md)
+
 ## 离线体验
 
 ```sh
@@ -96,7 +110,7 @@ lazynoodle --lang zh
 | m、c、x | 合并、要求返工、拒绝并移除工作树，操作前需确认 |
 | ?、Esc、q | 帮助、返回、退出看板 |
 
-使用 `lazynoodle --project-dir ~/src/a --project-dir ~/src/b` 连接多个项目，按 Ctrl+O 轮换。团队模式显示真实依赖，普通模式显示任务归属。确认派发后退出看板仍会后台运行，按 F5 后按 X 停止后续派发。交叉审核草稿需按 Enter 才会提交，审核者需要能读取指定分支。建议开启监督模式，合并前检查实际差异。拒绝任务可能丢弃未提交的修改。
+使用 `lazynoodle --project-dir ~/src/a --project-dir ~/src/b` 连接多个项目，按 Ctrl+O 轮换。团队模式显示真实依赖，普通模式显示任务归属。使用独立调度器时，确认派发后退出看板仍会后台运行，按 F5 后按 X 停止后续派发。交叉审核草稿需按 Enter 才会提交，审核者需要能读取指定分支。建议开启监督模式，合并前检查实际差异。拒绝任务可能丢弃未提交的修改。
 
 [配置与操作指南](docs/guide.md) 介绍自动分配、重试、权限和清理。
 
