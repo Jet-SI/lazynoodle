@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "days": 7,
+  "accounts": [
+    {"name":"demo-dev","partial":false,"days":[
+      {"day":"2026-12-29","tokens":19950},
+      {"day":"2026-12-30","tokens":60145},
+      {"day":"2026-12-31","tokens":39580},
+      {"day":"2027-01-01","tokens":82850}
+    ]},
+    {"name":"demo-review","partial":true,"days":[{"day":"2026-12-30","tokens":18440}]}
+  ]
+}

@@ -54,11 +54,20 @@ func ParseUsage(data []byte) ([]Usage, error) {
 			return nil, errors.New("duplicate usage account")
 		}
 		seen[u.Name] = true
-		if !usageField(account, "partial", &u.Partial) {
+		// Custom workers report incomplete instead of partial. A worker without a snapshot only has an empty days array.
+		flag := "partial"
+		if string(account["source"]) == `"worker"` {
+			flag = "incomplete"
+		}
+		_, present := account[flag]
+		if present && !usageField(account, flag, &u.Partial) {
 			return nil, errors.New("invalid usage partial flag")
 		}
 		var err error
 		u.Days, err = usageDays(account)
+		if !present && len(u.Days) > 0 {
+			return nil, errors.New("missing usage completeness flag")
+		}
 		if err != nil {
 			return nil, err
 		}

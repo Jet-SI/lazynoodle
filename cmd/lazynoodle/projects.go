@@ -13,12 +13,18 @@ import (
 func noteProject(root string) { _ = tui.NoteProject(root) }
 
 type projectOptions struct {
-	dir, lang string
+	accounts, usage     string
+	dir, lang, snapshot string
+	json                bool
 }
 
 func parseProjects(args []string) (projectOptions, error) {
 	opt := projectOptions{dir: "."}
 	flags := flag.NewFlagSet("lazynoodle projects", flag.ContinueOnError)
+	flags.StringVar(&opt.accounts, "accounts", "", "OpenFactory accounts --json snapshot / 额度快照")
+	flags.StringVar(&opt.usage, "usage", "", "OpenFactory usage --json snapshot / 用量快照")
+	flags.BoolVar(&opt.json, "json", false, "Read once / 输出项目和任务快照")
+	flags.StringVar(&opt.snapshot, "openfactory", "", "OpenFactory needs --json file / 待办快照文件")
 	flags.StringVar(&opt.lang, "lang", os.Getenv("LAZYNOODLE_LANG"), "Language / 语言 (en, zh, auto)")
 	// FlagSet stops at DIR. Parse any remaining options separately.
 	if err := flags.Parse(args); err != nil {
@@ -30,7 +36,7 @@ func parseProjects(args []string) (projectOptions, error) {
 			return opt, err
 		}
 		if flags.NArg() != 0 {
-			return opt, errors.New("usage: lazynoodle projects [DIR] [--lang en|zh|auto]")
+			return opt, errors.New("usage: lazynoodle projects [DIR] [--json] [--openfactory FILE] [--accounts FILE] [--usage FILE] [--lang en|zh|auto]")
 		}
 	}
 	return opt, nil
@@ -74,15 +80,31 @@ func runProjects(args []string) error {
 		}
 		tui.SetEnglish(en)
 	}
+	hub, err := tui.NewProjectHub(opt.dir)
+	if err != nil {
+		return err
+	}
+	if opt.snapshot != "" {
+		if err = hub.ImportNeeds(opt.snapshot); err != nil {
+			return err
+		}
+	}
+	if opt.accounts != "" || opt.usage != "" {
+		if opt.json {
+			return errors.New("accounts / usage require interactive mode / 账号和用量仅供交互查看")
+		}
+		if err = hub.ImportResources(opt.accounts, opt.usage); err != nil {
+			return err
+		}
+	}
+	if opt.json {
+		return hub.WriteJSON(os.Stdout)
+	}
 	if !interactive() {
 		if en {
 			return errors.New("projects requires an interactive terminal")
 		}
 		return errors.New("项目中心需要交互终端")
-	}
-	hub, err := tui.NewProjectHub(opt.dir)
-	if err != nil {
-		return err
 	}
 	if _, err = tea.NewProgram(hub).Run(); err != nil {
 		return err
@@ -94,10 +116,13 @@ func runProjects(args []string) error {
 	// F6 allows explicit selection. Never blindly cycle into a discovered directory.
 	tui.MultipleProjects = false
 	drafts := tui.Drafts{}
+	target := hub.Target()
 	return cycleProjects(roots, func(root string, skipped int) (string, error) {
 		if err := tui.CheckProjectTarget(root); err != nil {
 			return "", err
 		}
-		return attach(root, en, skipped, drafts, roots, prefs)
+		current := target
+		target = nil
+		return attachDraft(root, en, skipped, drafts, roots, prefs, "", current)
 	})
 }

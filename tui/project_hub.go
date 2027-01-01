@@ -10,6 +10,11 @@ import (
 )
 
 type ProjectHub struct {
+	resources             *resourceBook
+	tab                   int
+	cursor                hubKey
+	external              []hubTask
+	target                *HubTarget
 	picker                projectPicker
 	width, height, offset int
 	notice                string
@@ -59,7 +64,11 @@ func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		h.width, h.height = max(1, v.Width), max(1, v.Height)
 		h.offset = 0
 	case projectResult:
-		return h, p.apply(v)
+		cmd := p.apply(v)
+		if h.tab > 0 && h.tab < 4 && h.cursor == (hubKey{}) {
+			h.move(0)
+		}
+		return h, cmd
 	case projectRefresh:
 		if int(v) == p.seq {
 			return h, h.Init()
@@ -70,7 +79,39 @@ func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if key == "q" || key == "esc" || key == "ctrl+c" {
 			return h, tea.Quit
 		}
-		if h.width < minCols || h.height < minRows || len(p.items) == 0 {
+		if h.width < minCols || h.height < minRows {
+			return h, nil
+		}
+		switch key {
+		case "tab", "shift+tab", "1", "2", "3", "4", "5":
+			n := 4
+			if h.resources != nil {
+				n++
+			} else if key == "5" {
+				return h, nil
+			}
+			switch key {
+			case "tab":
+				h.tab = (h.tab + 1) % n
+			case "shift+tab":
+				h.tab = (h.tab + n - 1) % n
+			default:
+				h.tab = int(key[0] - '1')
+			}
+			h.offset = 0
+			h.move(0)
+			return h, nil
+		case "r":
+			return h, h.Init()
+		}
+		if h.tab == 4 {
+			h.resourceKey(key)
+			return h, nil
+		}
+		if h.tab != 0 {
+			return h, h.taskKey(key)
+		}
+		if len(p.items) == 0 {
 			return h, nil
 		}
 		item := &p.items[p.pos]
@@ -89,8 +130,6 @@ func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "left":
 			h.offset = max(0, h.offset-h.width/2)
 			return h, nil
-		case "r":
-			return h, h.Init()
 		case "s", "*":
 			err := updateProjects(func(history *projectHistory) {
 				history.Stars = slices.DeleteFunc(history.Stars, func(s string) bool { return s == item.Root })
@@ -124,9 +163,16 @@ func (h *ProjectHub) View() tea.View {
 	w := h.width
 	var lines []string
 	add := func(s string) { lines = append(lines, fill(s, w)) }
+	if h.tab == 4 {
+		return h.resourceView()
+	}
+	if h.tab != 0 {
+		return h.taskView()
+	}
 	if len(p.items) == 0 {
 		add(tr("项目中心", "Projects"))
 		add(tr("未发现 .noodle.toml", "No .noodle.toml found"))
+		add(h.tabs())
 		add(tr("q 退出", "q Quit"))
 	} else {
 		online, running, reviews, alerts := 0, 0, 0, 0
@@ -159,7 +205,7 @@ func (h *ProjectHub) View() tea.View {
 		} else {
 			add(tr("Enter 仅打开可信项目", "Enter only if trusted"))
 		}
-		add(tr("↑↓ 选择  ←→ 路径  + 最近", "↑↓ Pick  ←→ Path  + Recent"))
+		add(h.tabs())
 		add(tr("s 收藏  r 刷新  q 退出", "s Star  r Refresh  q Quit"))
 	}
 	v := tea.NewView(strings.Join(lines[:min(len(lines), h.height)], "\n"))

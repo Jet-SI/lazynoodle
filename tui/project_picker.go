@@ -9,6 +9,7 @@ import (
 )
 
 type projectSummary struct {
+	tasks                            []hubTask
 	Root, State                      string
 	Running, Orders, Reviews, Alerts int
 	Starred, Recent                  bool

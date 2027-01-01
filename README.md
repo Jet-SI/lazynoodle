@@ -71,6 +71,18 @@ For a live project, [install Noodle and configure the project](https://github.co
 lazynoodle projects ~/src
 ```
 
+Use **1–4** or **Tab** for projects, orders, reviews and alerts, and active agent sessions. **Enter** opens the selected Noodle item without approving it. Offline projects have no live task data. Agent activity comes from scheduler snapshots and does not verify account connectivity.
+
+`lazynoodle projects ~/src --json` reads once, including favorites and recent projects. The output contains paths and IDs but omits prompts and task text. To include [OpenFactory](https://github.com/AgentlyLabs/OpenFactory/tree/v1.35.0) tasks, save `openfactory needs --json` to a private file and pass `--openfactory FILE`. Only the version 1 `needs` array is imported (8 MiB maximum). **OF** rows are read-only and remain fixed until you reopen the hub with a fresh export.
+
+Preview quota and daily token usage with synthetic data from the repository root.
+
+```sh
+lazynoodle projects --accounts examples/openfactory/accounts.json --usage examples/openfactory/usage.json
+```
+
+**5** appears when either file is provided. Switch accounts with **←/→** and scroll with **↑/↓**. For your own data, use private exports from OpenFactory's `accounts --json` and `usage --json`. Match accounts by exact name and use exports from the same environment. Rows show reported days only. Bars are scaled to each account's peak. No login, account switching for execution or live sync is performed. Resource files are interactive only and cannot be combined with LazyNoodle's `--json`.
+
 Star a project with **s** or open an online dashboard with **Enter**. In **F5**, preview dependency waves, edit models per step and retry eligible failed work. Use **F10** for seven days of usage, **t** in logs to isolate tool calls and **/** in diffs to filter changes.
 
 [Team controls, themes, GitHub drafts and custom agents](docs/v1.3.md) · [Import and export](docs/templates.md) · [Example repository](https://github.com/Jet-SI/lazynoodle-workflows)

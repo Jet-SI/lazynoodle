@@ -33,3 +33,10 @@ func TestNoteProject(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestProjectResourceOptions(t *testing.T) {
+	opt, err := parseProjects([]string{"--usage", "daily.json", "workspace", "--accounts", "limits.json", "--openfactory", "tasks.json"})
+	if err != nil || opt.dir != "workspace" || opt.usage != "daily.json" || opt.accounts != "limits.json" || opt.snapshot != "tasks.json" {
+		t.Fatal(opt, err)
+	}
+}

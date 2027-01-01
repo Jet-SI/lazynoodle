@@ -38,11 +38,26 @@ func projectCounts(root string, s Snapshot) projectSummary {
 	}
 	delete(attention, "")
 	item.Alerts = len(attention)
+	for _, r := range s.PendingReviews {
+		item.tasks = append(item.tasks, hubTask{hubKey: hubKey{root, "review", r.OrderID, r.SessionID, r.StageIndex}, Title: one(r.Title), Provider: one(r.Provider), State: "review"})
+	}
+	for _, o := range s.Orders {
+		item.tasks = append(item.tasks, hubTask{hubKey: hubKey{root, "order", o.ID, "", 0}, Title: one(o.Title), State: one(o.Status), Alert: attention[o.ID]})
+		delete(attention, o.ID)
+	}
+	for _, id := range s.ActionNeeded {
+		if attention[id] {
+			item.tasks = append(item.tasks, hubTask{hubKey: hubKey{root, "order", id, "", 0}, State: "action", Alert: true})
+			delete(attention, id)
+		}
+	}
 	now := time.Now()
 	for _, a := range s.Active {
-		if stallReason(a, now) != "" {
+		reason := stallReason(a, now)
+		if reason != "" {
 			item.Alerts++
 		}
+		item.tasks = append(item.tasks, hubTask{hubKey: hubKey{root, "agent", "", a.ID, 0}, Title: one(nonEmpty(a.Title, a.DisplayName)), Provider: one(a.Provider), State: nonEmpty(one(a.Status), "active"), Alert: reason != "", detail: nonEmpty(reason, one(a.CurrentAction))})
 	}
 	return item
 }

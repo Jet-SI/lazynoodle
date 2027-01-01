@@ -39,7 +39,7 @@ func ParseQuota(data []byte) ([]Account, error) {
 	for _, row := range rows {
 		var a Account
 		if !quotaText(row["name"], &a.Name) || !quotaText(row["agent"], &a.Agent) ||
-			!quotaText(row["state"], &a.State) || !quotaText(row["plan"], &a.Plan) {
+			!quotaText(row["state"], &a.State) || (string(row["plan"]) != "null" && !quotaText(row["plan"], &a.Plan)) {
 			return nil, errors.New("quota: invalid account fields")
 		}
 		if seen[a.Name] {
@@ -88,7 +88,12 @@ func quotaPercent(raw json.RawMessage, dst *float64) bool {
 		return false
 	}
 	// Decimal values just outside the range can round to either endpoint.
-	if *dst == 100 || (*dst == 0 && raw[0] == '-') {
+	if *dst == 0 {
+		// Reject nonzero decimal mantissas that underflowed to zero.
+		mantissa, _, _ := strings.Cut(strings.ToLower(string(raw)), "e")
+		return !strings.ContainsAny(mantissa, "123456789")
+	}
+	if *dst == 100 {
 		n, ok := new(big.Rat).SetString(string(raw))
 		return ok && n.Sign() >= 0 && n.Cmp(big.NewRat(100, 1)) <= 0
 	}

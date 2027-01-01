@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "accounts": [
+    {"name":"demo-dev","agent":"Codex","state":"in","plan":"Plus","limits":[
+      {"title":"5h","used":96.5,"resets":"2027-01-02T05:00:00Z"},
+      {"title":"Weekly","used":52,"resets":null}
+    ]},
+    {"name":"demo-review","agent":"Claude","state":"out","plan":null,"limits":[]}
+  ]
+}

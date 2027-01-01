@@ -121,7 +121,7 @@ func run() error {
 	flags.Usage = func() {
 		out := flags.Output()
 		if command == "" {
-			fmt.Fprintln(out, "lazynoodle [command] [options]\n  init    Configure a supervised project / 初始化项目\n  up      Start or attach / 启动或连接调度器\n  factory inspect FILE  Read-only factory preview / 只读预览\n  work    Persistent work pool / 工单池\n  verify  Local acceptance checks / 项目验收\n  check-update  Check GitHub releases / 检查更新\n  resume  Reopen last project / 恢复上次项目\n  templates list | import FILE | export FILE / 工作流模板\n  projects [DIR] Project hub / 项目中心\n  adapter  AGY transport for a custom executable / 自定义执行者\n  settings Edit defaults / 偏好设置\n  welcome Interactive setup menu / 启动向导\n  demo    Offline sample dashboard / 离线示例看板\n  guide   Offline quick start / 离线入门\n  doctor  Read-only diagnostics / 只读诊断")
+			fmt.Fprintln(out, "lazynoodle [command] [options]\n  init    Configure a supervised project / 初始化项目\n  up      Start or attach / 启动或连接调度器\n  factory inspect FILE  Read-only factory preview / 只读预览\n  work    Persistent work pool / 工单池\n  verify  Local acceptance checks / 项目验收\n  check-update  Check GitHub releases / 检查更新\n  resume  Reopen last project / 恢复上次项目\n  templates list | import FILE | export FILE / 工作流模板\n  projects [DIR] [--json] [--openfactory FILE] [--accounts FILE] [--usage FILE] Project hub / 项目中心\n  adapter  AGY transport for a custom executable / 自定义执行者\n  settings Edit defaults / 偏好设置\n  welcome Interactive setup menu / 启动向导\n  demo    Offline sample dashboard / 离线示例看板\n  guide   Offline quick start / 离线入门\n  doctor  Read-only diagnostics / 只读诊断")
 		} else {
 			fmt.Fprintln(out, "lazynoodle "+command+" [options]")
 		}
@@ -276,7 +276,7 @@ func run() error {
 	return cycleProjects(projects, func(root string, skipped int) (string, error) {
 		url := github
 		github = ""
-		return attachDraft(root, en, skipped, drafts, projects, prefs, url)
+		return attachDraft(root, en, skipped, drafts, projects, prefs, url, nil)
 	})
 }
 
@@ -325,9 +325,9 @@ func cycleProjects(projects []string, open func(string, int) (string, error)) er
 }
 
 func attach(root string, en bool, skipped int, drafts tui.Drafts, projects []string, prefs tui.Defaults) (string, error) {
-	return attachDraft(root, en, skipped, drafts, projects, prefs, "")
+	return attachDraft(root, en, skipped, drafts, projects, prefs, "", nil)
 }
-func attachDraft(root string, en bool, skipped int, drafts tui.Drafts, projects []string, prefs tui.Defaults, url string) (string, error) {
+func attachDraft(root string, en bool, skipped int, drafts tui.Drafts, projects []string, prefs tui.Defaults, url string, target *tui.HubTarget) (string, error) {
 	var err error
 	var cfg connectionConfig
 	if err = readProjectConfig(root, &cfg, en); err != nil {
@@ -351,6 +351,7 @@ func attachDraft(root string, en bool, skipped int, drafts tui.Drafts, projects 
 	board := tui.NewWorkspace(tui.Options{RuntimeDir: dir, Client: client})
 	board.ProjectRoots = projects
 	board.RestoreView()
+	board.HubTarget = target
 	board.UpdateNotice = cachedUpdate(en)
 	board.SkippedProjects = skipped
 	board.LoadDraft(drafts)

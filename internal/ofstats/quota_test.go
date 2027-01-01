@@ -54,7 +54,9 @@ func TestParseQuotaRequiredFields(t *testing.T) {
 			field := `"` + key + `":`
 			quotaReject(t, strings.Replace(quotaSample, field, `"unknown":`, 1))
 			invalid := []string{"{}", "false"}
-			if key != "resets" {
+			if key == "plan" {
+				invalid = append(invalid, `""`)
+			} else if key != "resets" {
 				invalid = append(invalid, "null", `""`)
 			}
 			for _, value := range invalid {
@@ -68,7 +70,7 @@ func TestParseQuotaInvalidNumbers(t *testing.T) {
 	for _, v := range []string{"0", "2", "1.0", "1e0", `"1"`} {
 		quotaReject(t, strings.Replace(quotaSample, `"version":1`, `"version":`+v, 1))
 	}
-	for _, v := range []string{"-1", "101", "100.000000000000001", "-1e-400", "1e999", "NaN", "Infinity", `"45.5"`} {
+	for _, v := range []string{"-1", "101", "100.000000000000001", "-1e-400", "1e-400", "1e999", "NaN", "Infinity", `"45.5"`} {
 		quotaReject(t, strings.Replace(quotaSample, "45.5", v, 1))
 	}
 }

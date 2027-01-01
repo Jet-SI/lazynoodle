@@ -13,6 +13,7 @@ import (
 )
 
 type Workspace struct {
+	HubTarget          *HubTarget
 	pool               *workPanel
 	checks             verificationPanel
 	OwnsScheduler      bool
@@ -275,6 +276,7 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		w = next.(Workspace)
 		if v.err == nil {
 			w.restoreSelection()
+			w.focusTarget()
 			if notify := w.notifyAlerts(); notify != nil {
 				cmd = tea.Batch(cmd, notify)
 			}
