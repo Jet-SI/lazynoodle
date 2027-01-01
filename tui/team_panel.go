@@ -15,7 +15,9 @@ func (t *teamRun) label() string {
 func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 	t := w.team
 	if w.editing() {
-		w.editAssignment(k.String(), k.Text)
+		if !w.editor.rosterKey(k.String()) {
+			w.editAssignment(k.String(), k.Text)
+		}
 		return nil
 	}
 	w.editor = nil
@@ -28,6 +30,9 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 	case "e":
 		w.startEditing()
+		if w.editing() {
+			w.editor.notice = tr("预设 ABC 存 abc 取", "Slots ABC save abc load")
+		}
 	case "f4":
 		if t.Phase == proposed || t.Phase == preview {
 			t.cycleBudget()
