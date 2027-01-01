@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
+	"lazynoodle/internal/checkout"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -41,7 +41,7 @@ var errGitTruncated = errors.New("git output truncated")
 
 func readGit(ctx context.Context, root string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-pager", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false", "-C", root}, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(checkout.Environment(), "GIT_TERMINAL_PROMPT=0")
 	b := &boundedOutput{limit: 384 << 10}
 	cmd.Stdout = b
 	if err := cmd.Run(); err != nil {

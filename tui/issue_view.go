@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -28,7 +29,7 @@ func (w *Workspace) issueKey(key string) {
 			m.offset = 0
 		case "G":
 			m.offset = w.issueMaxScroll()
-		case "a", "i", "r", "d":
+		case "a", "i", "r", "d", "s":
 			w.triageKey(key, *m.detail)
 		case "n":
 			options := w.replacements(incident{agent: m.detail.Agent})
@@ -52,7 +53,7 @@ func (w *Workspace) issueKey(key string) {
 		m.pos = min(m.pos+1, max(0, len(rows)-1))
 	case "up", "k":
 		m.pos = max(0, m.pos-1)
-	case "a", "i", "r", "d":
+	case "a", "i", "r", "d", "s":
 		if len(rows) > 0 {
 			w.triageKey(key, rows[m.pos])
 		}
@@ -77,7 +78,20 @@ func (w Workspace) issueReport() []string {
 	if !r.Started.IsZero() {
 		when = r.Started.Local().Format("2006-01-02 15:04") + " · "
 	}
-	text := when + one(r.Title) + "\n" + one(r.ID) + "\n" + one(r.Tree) + "\n\n" + plain(nonEmpty(r.Body, tr("没有报告", "No report")))
+	if w.triage.marked(r.Order, r.ID) {
+		mark := w.triage[r.ID]
+		line := mark.label()
+		if mark.At != 0 {
+			line += " · " + time.Unix(mark.At, 0).Local().Format("2006-01-02 15:04")
+		}
+		when = line + "\n" + when
+	}
+	reason := failureLabel(w.snapshot, *r)
+	body := r.Body
+	if interrupted(body) {
+		body = reason + " · " + failureAdvice(reason)
+	}
+	text := when + one(r.Title) + "\n" + one(r.ID) + "\n" + one(r.Tree) + "\n\n" + plain(nonEmpty(body, tr("没有报告", "No report")))
 	return strings.Split(ansi.Hardwrap(text, width-2, true), "\n")
 }
 func (w Workspace) issueMaxScroll() int {
@@ -129,10 +143,7 @@ func (w Workspace) issueScreen() string {
 				r := rows[i]
 				label := errorStyle.Render(failureLabel(w.snapshot, r))
 				if w.triage.marked(r.Order, r.ID) {
-					label = tr("已归档", "Archived")
-					if w.triage[r.ID].Ignored {
-						label = tr("已忽略", "Ignored")
-					}
+					label = w.triage[r.ID].label()
 				}
 				line := fill(" "+label+" · "+one(r.Agent)+" · "+one(nonEmpty(r.Title, r.ID)), width-2)
 				if i == pos {

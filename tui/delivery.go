@@ -125,6 +125,9 @@ func inspectTree(ctx context.Context, t gitTree, base, hash string) delivery {
 }
 func auditTrees(dir string, s *Snapshot) {
 	s.AuditError = ""
+	s.evidence = nil
+	var ref, commit string
+	defer func() { s.loadEvidence(filepath.Dir(dir), ref, commit) }()
 	s.Leftovers = 0
 	s.Unchecked = 0
 	root := filepath.Dir(dir)
@@ -156,6 +159,7 @@ func auditTrees(dir string, s *Snapshot) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2500*time.Millisecond)
 	defer cancel()
 	base, hash := integration(ctx, root)
+	ref, commit = base, hash
 	owners := map[string]string{}
 	for _, a := range s.Active {
 		owners[a.WorktreeName] = tr("运行中", "Running")

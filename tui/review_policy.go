@@ -131,6 +131,14 @@ func (t *teamRun) assess(s Snapshot, x *teamStep, waiting bool) {
 		x.Review.Done = false
 		return
 	}
+	if t.Ticket != nil {
+		if !ok || e.session == "" || e.session == x.WorkSession || r.Order != x.Review.ID || r.Agent != t.Ticket.Reviewer || r.Agent == x.Work.Agent {
+			t.stop(tr("独立审核者或会话无法核实", "Independent reviewer or session could not be verified"))
+			return
+		}
+		x.ReviewedBy = r.Agent
+		x.ReviewSession = e.session
+	}
 	x.Verdict = parseVerdict(r.Body, x.Head)
 	if x.Verdict.Result == "pass" {
 		return
@@ -139,7 +147,7 @@ func (t *teamRun) assess(s Snapshot, x *teamStep, waiting bool) {
 		t.stop(tr("费用已达上限，未派发返工", "Reported limit reached before revision"))
 		return
 	}
-	if x.Verdict.Result != "changes" || !t.Rework || t.Template == 2 || !waiting || len(x.Rounds) >= 2 || len(x.Files) == 0 {
+	if x.Verdict.Result != "changes" || !t.Rework || t.Template == 2 || !waiting || len(x.Rounds) >= 2 || (t.Ticket != nil && len(x.Rounds)+1 >= t.Ticket.Attempts) || len(x.Files) == 0 {
 		t.stop(x.Work.ID + " · " + x.Verdict.label() + " · " + x.Verdict.Summary)
 		return
 	}
@@ -153,6 +161,9 @@ func (t *teamRun) assess(s Snapshot, x *teamStep, waiting bool) {
 	x.Work = job{ID: id, Agent: first.Agent, Prompt: text + "\n" + x.Verdict.Summary + "\n\n" + first.Prompt}
 	x.Review = job{ID: id + "-check", Agent: x.Review.Agent}
 	x.Head = ""
+	x.ReviewedBy = ""
+	x.ReviewSession = ""
+	x.WorkSession = ""
 	x.Verdict = verdict{}
 	x.WasPending = false
 }

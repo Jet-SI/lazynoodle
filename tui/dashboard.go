@@ -111,6 +111,9 @@ func (w Workspace) panes() []part {
 		ids = []int{w.page}
 		if w.page == 0 && h >= 15 {
 			ids = []int{0, 1, 2}
+			if w.compactTerminal() && h >= 18 && len(w.snapshot.History.Records) > 0 {
+				ids = append(ids, 3)
+			}
 		}
 	}
 	if h < 15 {
@@ -128,58 +131,71 @@ func (w Workspace) panes() []part {
 		}
 		parts = append(parts, part{page: p, h: 3, list: list, pos: min(w.cursors[p], max(0, len(list)-1))})
 	}
-	for extra := h - 3*len(parts); extra > 0; {
-		best, score := 0, -1
-		for i, a := range parts {
-			need := len(a.list)
-			if a.page == 4 {
-				need = 2
-				if w.snapshot.Leftovers > 0 || w.snapshot.Unchecked > 0 || w.snapshot.AuditError != "" {
-					need++
-				}
-			}
-			priority := 0
-			if a.h-2 < need {
-				priority = 1000 + min(200, need-a.h)
-				if a.page == w.page {
-					priority += 300
-				}
-				if a.page == 4 {
-					priority = 1600
-				}
-				if a.page == 2 {
-					priority += 220
-				}
-			}
-			if a.page == 3 {
-				priority += 1
-			}
-			if priority == 0 && len(parts) > 1 {
-				continue
-			}
-			if priority > score {
-				best = i
-				score = priority
-			}
+	// On phones, reserve space for history only after current work and reviews.
+	if w.studio.on && w.compactTerminal() && len(parts) > 1 {
+		extra := h - 3*len(parts)
+		for _, idx := range []int{0, 2, 1} {
+			more := min(extra, max(0, len(parts[idx].list)-1))
+			parts[idx].h += more
+			extra -= more
 		}
-		if score <= 1 && len(parts) > 1 {
-			// Share the remaining height among task, workflow and history panes.
-			weights := [5]int{3, 5, 0, 4, 0}
-			if w.studio.on {
-				weights = [5]int{5, 2, 1, 1, 1}
-				best = 0
-			}
+		if len(parts) == 4 {
+			parts[3].h += extra
+		}
+	} else {
+		for extra := h - 3*len(parts); extra > 0; {
+			best, score := 0, -1
 			for i, a := range parts {
-				if weights[a.page] == 0 {
+				need := len(a.list)
+				if a.page == 4 {
+					need = 2
+					if w.snapshot.Leftovers > 0 || w.snapshot.Unchecked > 0 || w.snapshot.AuditError != "" {
+						need++
+					}
+				}
+				priority := 0
+				if a.h-2 < need {
+					priority = 1000 + min(200, need-a.h)
+					if a.page == w.page {
+						priority += 300
+					}
+					if a.page == 4 {
+						priority = 1600
+					}
+					if a.page == 2 {
+						priority += 220
+					}
+				}
+				if a.page == 3 {
+					priority += 1
+				}
+				if priority == 0 && len(parts) > 1 {
 					continue
 				}
-				if weights[parts[best].page]*a.h < weights[a.page]*parts[best].h {
+				if priority > score {
 					best = i
+					score = priority
 				}
 			}
+			if score <= 1 && len(parts) > 1 {
+				// Share the remaining height among task, workflow and history panes.
+				weights := [5]int{3, 5, 0, 4, 0}
+				if w.studio.on {
+					weights = [5]int{5, 2, 1, 1, 1}
+					best = 0
+				}
+				for i, a := range parts {
+					if weights[a.page] == 0 {
+						continue
+					}
+					if weights[parts[best].page]*a.h < weights[a.page]*parts[best].h {
+						best = i
+					}
+				}
+			}
+			parts[best].h++
+			extra--
 		}
-		parts[best].h++
-		extra--
 	}
 	y := 0
 	for i, a := range parts {
@@ -255,6 +271,15 @@ func (w *Workspace) point(m tea.Mouse, delta int) {
 		if m.Y < a.y || m.Y >= a.y+a.h {
 			continue
 		}
+		if w.studio.on && w.page == 0 && a.page == 3 && w.compactTerminal() {
+			idx := m.Y - a.y - 1
+			w.switchTo(3)
+			if delta == 0 && m.Y > a.y && m.Y < a.y+a.h-1 && idx >= 0 && idx < len(a.list) {
+				w.choose(idx)
+				w.readSelection()
+			}
+			return
+		}
 		if (!w.studio.on || w.page == 0) && a.page == 1 && w.tabs[1] == 0 && m.Y > a.y && w.query[1] == "" && !w.searching {
 			w.tabs[1] = 1
 			w.switchTo(1)
@@ -305,6 +330,11 @@ func (w Workspace) sidebar(width int) []string {
 				title = title[4:]
 			}
 		}
+		recent := w.studio.on && w.compactTerminal() && w.page == 0 && p == 3
+		if recent {
+			title = tr("最近记录", "Recent runs")
+			a.start = 0
+		}
 		counter := ""
 		if p == 4 && !w.studio.on {
 			content = []string{" " + fill(w.project()+" → "+w.snapshot.Branch, width-12) + " " + stateBadge(w.snapshot.LoopState), blue.Render(fmt.Sprintf(tr(" %d 运行  %d 工单  %d 待审", " Running %d  Orders %d  Review %d"), len(w.snapshot.Active), len(w.snapshot.Orders), len(w.snapshot.PendingReviews)))}
@@ -332,6 +362,9 @@ func (w Workspace) sidebar(width int) []string {
 					label = item.Started.Local().Format("15:04") + " " + label
 				}
 				badge := item.badge()
+				if p == 3 && w.triage.marked(item.Order, item.ID) {
+					badge = muted.Render(w.triage[item.ID].label())
+				}
 				text := fill(" "+label, width-5-ansi.StringWidth(badge))
 				if active && i == a.pos && !agentList {
 					text = selectedRow.Render(text)
@@ -350,6 +383,12 @@ func (w Workspace) screen() string {
 	width := w.width
 	if w.tooSmall() {
 		return w.sizeNotice()
+	}
+	if w.pool != nil {
+		return w.workScreen()
+	}
+	if w.checks.open {
+		return w.checksScreen()
 	}
 	if content := w.devScreen(); content != "" {
 		return content
@@ -424,7 +463,7 @@ func (w Workspace) screen() string {
 			title = tr("─[0] 工作流拓扑 ", "─[0] Workflow graph ")
 			if w.dependencyGraph() {
 				title += tr("· 任务依赖 ", "· Dependencies ")
-			} else if !w.graph.withHistory && len(w.snapshot.Orders)+len(w.snapshot.Active)+len(w.snapshot.PendingReviews) == 0 {
+			} else if !w.graph.withHistory && len(w.visibleOrders(w.snapshot).Orders)+len(w.snapshot.Active)+len(w.snapshot.PendingReviews) == 0 {
 				title += tr("· 最近一次 ", "· Latest ")
 			} else if !w.graph.withHistory {
 				title += tr("· 当前 ", "· Current ")
@@ -552,7 +591,7 @@ func (w Workspace) screen() string {
 	if w.statusLine == "" && w.err == nil && !w.searching && !w.quitPending && !w.deletePending && w.patch == "" {
 		help = "^P " + tr("命令", "Menu") + "  " + help
 	}
-	footer := blue.Render(fill(shortcutHints(help), width-8)) + muted.Render("  "+noodle.ShortVersion())
+	footer := blue.Render(fill(shortcutHints(help), width-2-ansi.StringWidth(noodle.ShortVersion()))) + muted.Render("  "+noodle.ShortVersion())
 	if w.showPhoneBar() {
 		footer = w.phoneFooter()
 	}

@@ -79,6 +79,14 @@ func (s runStore) load() (*teamRun, error) {
 	return &t, nil
 }
 func (s runStore) save(t *teamRun) error {
+	// The active checkpoint is the sole source of truth until another run
+	// replaces it. A failed atomic rename must leave the draft untouched.
+	if t.Ticket != nil && !workID.MatchString(t.Plan.ID) {
+		return errors.New("invalid ticket ID")
+	}
+	return s.saveRaw(t)
+}
+func (s runStore) saveRaw(t *teamRun) error {
 	b, err := json.Marshal(t)
 	if err != nil {
 		return err
@@ -115,11 +123,36 @@ func (s runStore) change(t *teamRun, from teamPhase) error {
 		return err
 	}
 	if from == proposed {
+		if t.Ticket != nil {
+			draft, err := s.readTicket(t.Plan.ID)
+			if err != nil {
+				return err
+			}
+			if draft.Phase != preview || !draft.Started.IsZero() || t.Scheduler == "" {
+				return errors.New("ticket already started or scheduler missing")
+			}
+			draft.Phase = executing
+			draft.Scheduler = t.Scheduler
+			if !reflect.DeepEqual(draft, t) {
+				return errors.New("ticket changed")
+			}
+			t.Started = time.Now().UTC()
+		}
 		if prev != nil {
 			t.Superseded = append([]string(nil), prev.Superseded...)
 		}
 		if prev != nil && prev.Phase < finished {
 			return errors.New(tr("已有团队任务，请刷新", "Another team is active"))
+		}
+		// Archive before replacing the active checkpoint, under the admission lock.
+		// If replacement fails, both copies still describe the previous run.
+		if prev != nil && prev.Ticket != nil {
+			if !workID.MatchString(prev.Plan.ID) {
+				return errors.New("invalid previous ticket ID")
+			}
+			if err := s.ticket(prev.Plan.ID).saveRaw(prev); err != nil {
+				return err
+			}
 		}
 	} else if prev == nil || prev.Plan.ID != t.Plan.ID || prev.Phase != from {
 		return errors.New(tr("团队状态已变化，请刷新", "Team changed. Refresh first."))
@@ -164,8 +197,10 @@ func (w *Workspace) persistTeam(from teamPhase) {
 	s, err := storeFor(w.runtimeDir)
 	if from == proposed {
 		t.Scheduler = w.client.pid
-		t.Retry = RetryOnce
-		t.Backup = Fallback
+		if t.Ticket == nil {
+			t.Retry = RetryOnce
+			t.Backup = Fallback
+		}
 	}
 	if err == nil {
 		err = s.change(t, from)

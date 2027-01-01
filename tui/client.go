@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"lazynoodle/internal/acceptance"
 	"lazynoodle/internal/snapshot"
 	"lazynoodle/loop"
 	"net/http"
@@ -20,6 +21,7 @@ type QueueItem struct {
 	Plan                                                                  []string
 }
 type Snapshot struct {
+	evidence             map[string]acceptance.Evidence
 	Leftovers, Unchecked int
 	AuditError           string
 	Branch               string
@@ -147,6 +149,19 @@ func (c *Client) send(cmd loop.ControlCommand) error {
 		return err
 	}
 	return c.post(cmd, s.Mode)
+}
+func (c *Client) checkRouting(a *workSpec) error {
+	if c == nil || c.review == unknownReview {
+		return reviewError()
+	}
+	if c.review == managedReview {
+		for _, agent := range []string{a.Worker, a.Reviewer} {
+			if agent != "codex" && agent != "claude" {
+				return fmt.Errorf("%s", tr("托管模式仅支持 Codex 和 Claude", "Managed mode supports Codex and Claude only"))
+			}
+		}
+	}
+	return nil
 }
 func (c *Client) post(cmd loop.ControlCommand, mode string) error {
 	if dispatchAction(cmd.Action) && (c.review == unknownReview || mode != "supervised") {

@@ -13,6 +13,8 @@ import (
 )
 
 type Workspace struct {
+	pool               *workPanel
+	checks             verificationPanel
 	OwnsScheduler      bool
 	stopBefore         time.Time
 	triage             triageState
@@ -168,6 +170,37 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return w, nil
 		case tea.PasteMsg, tea.MouseClickMsg, tea.MouseWheelMsg:
+			return w, nil
+		}
+	}
+	if result, ok := msg.(verificationResult); ok {
+		cmd := w.applyChecks(result)
+		return w, cmd
+	}
+	if w.pool != nil {
+		if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == "ctrl+c" {
+			return w, tea.Quit
+		}
+		if w.workInput(msg) {
+			return w, nil
+		}
+	}
+	if w.checks.open {
+		switch v := msg.(type) {
+		case tea.KeyPressMsg:
+			if v.String() == "ctrl+c" {
+				return w, tea.Quit
+			}
+			cmd := w.checksKey(v.String())
+			return w, cmd
+		case tea.MouseClickMsg, tea.PasteMsg:
+			return w, nil
+		case tea.MouseWheelMsg:
+			if v.Button == tea.MouseWheelDown {
+				w.checksKey("down")
+			} else if v.Button == tea.MouseWheelUp {
+				w.checksKey("up")
+			}
 			return w, nil
 		}
 	}
@@ -479,6 +512,14 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		w.rebuild()
 		return w, nil
 	}
+	if key == "b" && w.patch == "" && !w.devBlocked() {
+		w.openWork()
+		return w, nil
+	}
+	if key == "v" && w.patch == "" && !w.devBlocked() {
+		w.openChecks()
+		return w, nil
+	}
 	if key == "ctrl+p" && w.patch == "" {
 		w.openMenu("commands")
 		return w, nil
@@ -750,6 +791,9 @@ func (w Workspace) text(width int) []string {
 		meta = append(meta, durationLabel(r.Seconds))
 	}
 	add(strings.Join(meta, "  "))
+	if !w.logs && r.Order != "" && r.group == "" {
+		add(blue.Render(orderLifecycle(r.record, r.review >= 0, w.snapshot.evidence[r.Order].State)))
+	}
 	if w.studio.on && w.page == 3 && !w.logs {
 		for _, line := range w.runStats(r, width) {
 			add(line)
@@ -768,7 +812,12 @@ func (w Workspace) text(width int) []string {
 	if w.logs {
 		add(blue.Render(tr("会话日志", "Session log")))
 	} else if r.review >= 0 {
-		add(warnStyle.Render(tr("等待审批   d 查看差异", "Awaiting review · d Diff")))
+		add(warnStyle.Render(tr("等待审批   d 差异   v 验收", "Awaiting review · d Diff · v Checks")))
+		if r.review < len(w.snapshot.PendingReviews) {
+			for _, line := range w.snapshot.verificationLines(w.snapshot.PendingReviews[r.review].OrderID) {
+				add(line)
+			}
+		}
 	}
 	add("")
 	if w.logs {

@@ -37,6 +37,10 @@ Use `lazynoodle init` for configuration only, `lazynoodle resume` to return to t
 
 [Startup guide](docs/bootstrap.md) · [Practical workflows](docs/workflows.md) · [Release history](CHANGELOG.md)
 
+[Local acceptance checks](docs/verification.md) to require fresh evidence before confirming a merge.
+
+[Work pool · b → n](docs/work.md) · Create scoped tickets with independent review and bounded revisions.
+
 ## Try it offline
 
 ```sh

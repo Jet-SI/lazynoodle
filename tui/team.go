@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"lazynoodle/loop"
@@ -85,10 +87,13 @@ type job struct {
 	Sent, Done        bool
 }
 type teamStep struct {
-	WorkModel  string `json:",omitempty"` // Local override only. Planning and review always use default.
-	Serialized []int
-	Rounds     []previousRound
-	Verdict    verdict
+	ReviewedBy    string `json:",omitempty"`
+	WorkSession   string `json:",omitempty"`
+	ReviewSession string `json:",omitempty"`
+	WorkModel     string `json:",omitempty"` // Local override only. Planning and review always use default.
+	Serialized    []int
+	Rounds        []previousRound
+	Verdict       verdict
 	proposal
 	Work, Review job
 	Head         string
@@ -110,6 +115,9 @@ func (x *teamStep) setWorker(agent string) {
 }
 
 type teamRun struct {
+	Ticket            *workSpec
+	Created, Started  time.Time
+	PolicyHash        string
 	Paused            bool         `json:",omitempty"`
 	ShareSummaries    bool         `json:",omitempty"`
 	Failure           *teamFailure `json:",omitempty"`
@@ -256,6 +264,13 @@ func (t *teamRun) next(s Snapshot) *job {
 			return nil
 		}
 		if waiting {
+			if t.Ticket != nil {
+				if p.Provider != t.Ticket.Worker || p.SessionID == "" || x.WorkSession != "" && x.WorkSession != p.SessionID {
+					t.stop(tr("执行者或会话不匹配", "Worker or session mismatch"))
+					return nil
+				}
+				x.WorkSession = p.SessionID
+			}
 			x.WasPending = true
 		}
 		if !waiting {
@@ -347,7 +362,7 @@ func (t *teamRun) next(s Snapshot) *job {
 // retry planning, reviews, rejected work or ambiguous acknowledgements.
 func (t *teamRun) tryFallback(s Snapshot, x *teamStep) bool {
 	j := &x.Work
-	if !RetryOnce || Fallback == "" || !j.Sent || j.Done || j.Agent == Fallback || x.WasPending || x.Review.Sent || slices.Contains(s.ActiveOrderIDs, j.ID) {
+	if t.Ticket != nil || !RetryOnce || Fallback == "" || !j.Sent || j.Done || j.Agent == Fallback || x.WasPending || x.Review.Sent || slices.Contains(s.ActiveOrderIDs, j.ID) {
 		return false
 	}
 	session := s.History.events.terminal[j.ID].session
@@ -367,6 +382,16 @@ type teamAck struct {
 	err error
 }
 
+func (w *Workspace) checkDispatch(t *teamRun) error {
+	path, err := ContractPath(filepath.Dir(w.runtimeDir))
+	if err != nil {
+		return err
+	}
+	if _, err = t.checkedPolicy(path); err != nil {
+		return err
+	}
+	return w.client.checkRouting(t.Ticket)
+}
 func (w *Workspace) dispatchTeam() tea.Cmd {
 	t := w.team
 	if t == nil || w.err != nil {
@@ -382,6 +407,16 @@ func (w *Workspace) dispatchTeam() tea.Cmd {
 		j = t.next(w.snapshot)
 	}
 	if j == nil {
+		return nil
+	}
+	if t.Ticket != nil {
+		if err := w.checkDispatch(t); err != nil {
+			t.stop(one(err.Error()))
+			return nil
+		}
+	}
+	if t.Ticket != nil && (t.Started.IsZero() || time.Since(t.Started) >= time.Duration(t.Ticket.Minutes)*time.Minute) {
+		t.stop(tr("工单超时，停止后续派发", "Work deadline reached. Dispatch stopped"))
 		return nil
 	}
 	if t.budgetReached(w.snapshot.History) {
@@ -418,6 +453,11 @@ func (w *Workspace) dispatchTeam() tea.Cmd {
 	}
 	send := sendControlCmd(w.runtimeDir, w.now, w.client, c)
 	return func() tea.Msg {
+		if t.Ticket != nil {
+			if err := w.checkDispatch(t); err != nil {
+				return teamAck{c.OrderID, err}
+			}
+		}
 		r := send().(controlResultMsg)
 		return teamAck{c.OrderID, r.err}
 	}

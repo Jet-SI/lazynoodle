@@ -1,5 +1,25 @@
 # Release history · 版本记录
 
+## [v2.0.0](https://github.com/Jet-SI/lazynoodle/releases/tag/v2.0.0)
+
+### Work pool and independent review
+
+- Press **b**, then **n** to save a scoped ticket. Read it before dispatching with **y**. Drafts and previous attempts remain available across sessions.
+- Assign different providers for implementation and review. Approval is tied to the actual reviewer, worker session and commit. A request for changes can start a fresh worktree within the attempt, time and reported spend limits.
+- Press **v** to verify a temporary merge against the current local integration branch. Conflicts, stale evidence and superseded revisions block approval. Merge remains manual.
+- Inspect Open Factory Spec 0.2.0 metadata with `lazynoodle factory inspect factory.yaml`. This read-only command validates a subset of fields.
+
+Managed mode supports Codex and Claude. Verified Jet.8 also supports AGY. Spend limits depend on reported usage and stop new dispatches only. Checks execute local code with your permissions. Run them only in trusted projects. Existing verification evidence must be refreshed.
+
+### 工单池与独立审核
+
+- **b → n** 创建工单，填写范围、验收条件和预算。读完后按 **y** 派发。草稿和返工记录可跨会话保留。
+- 执行和审核使用不同工具，审核结论绑定实际审核者、执行会话和提交。要求修改时可在新工作树中限次返工。
+- **v** 打开验收队列，在临时目录验证与最新本地集成分支的合并结果。冲突、过期记录和旧稿会被拦截，最终仍由人工确认合并。
+- 可只读预览 Open Factory Spec 0.2.0 的部分元数据。
+
+托管模式支持 Codex 和 Claude，已核实的 Jet.8 还支持 AGY。费用阈值依赖已上报用量，只限制后续派发。验收命令使用本机权限，仅在可信项目中运行。升级后旧验收记录需要重新验证。
+
 ## [v1.4.1](https://github.com/Jet-SI/lazynoodle/releases/tag/v1.4.1)
 
 - Guard local v0.1.5 worktree changes with a review message before execution. Block new dispatch on unverified external schedulers.

@@ -44,6 +44,7 @@ type Options struct {
 
 type Model struct {
 	reviewTree      gitTree
+	reviewContract  bool
 	draft           *TaskEditor
 	attempts        attempts
 	client          *Client
@@ -434,6 +435,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.confirm = map[string]string{"m": "merge", "x": "reject", "c": "request-changes"}[key]
 				m.review = item
 				m.reviewTree = gitTree{}
+				_, m.reviewContract = m.snapshot.evidence[item.OrderID]
 				for _, tree := range m.snapshot.Trees {
 					if tree.Name == item.WorktreeName {
 						m.reviewTree = tree
@@ -799,6 +801,11 @@ func (m Model) confirmReview(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 					}
 					if action == "merge" || action == "reject" {
 						if err := checkReviewTree(m.runtimeDir, m.reviewTree); err != nil {
+							return controlResultMsg{action: action, err: err}
+						}
+					}
+					if action == "merge" {
+						if err := requireVerification(filepath.Dir(m.runtimeDir), cur, m.reviewTree, m.reviewContract); err != nil {
 							return controlResultMsg{action: action, err: err}
 						}
 					}

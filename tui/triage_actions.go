@@ -19,6 +19,8 @@ func sessionFailure(s Snapshot, id string) string {
 func failureLabel(s Snapshot, r record) string {
 	for _, text := range []string{s.History.events.stages[r.ID].Reason, r.Action, r.Body} {
 		switch {
+		case interrupted(text):
+			return tr("执行中断", "Interrupted")
 		case permissionFailure.MatchString(text):
 			return tr("权限受限", "Permission denied")
 		case timeoutFailure.MatchString(text):
@@ -51,7 +53,7 @@ func (w Workspace) triageHint(r record) string {
 	if w.triage.marked(r.Order, r.ID) {
 		hint = tr("r 恢复", "r Restore")
 	} else if r.State == "failed" {
-		hint = tr("a 归档 i 忽略", "a Archive i Ignore")
+		hint = tr("s 解决 a 归档 i 忽略", "s Resolve a Archive i Ignore")
 	}
 	if _, ok := w.draftStage(r); ok {
 		hint += tr(" d 草稿", " d Draft")
@@ -78,7 +80,7 @@ func (w *Workspace) triageKey(key string, r record) {
 		if !w.triage.marked(r.Order, r.ID) {
 			return
 		}
-	case "a", "i":
+	case "a", "i", "s":
 		if r.State != "failed" || protectedFailure(w.snapshot, r.Order, r.ID) {
 			return
 		}
@@ -90,6 +92,9 @@ func (w *Workspace) triageKey(key string, r record) {
 		return
 	}
 	m.notice = tr("已归档 · h 历史恢复", "Archived · h History to restore")
+	if key == "s" {
+		m.notice = tr("已解决 · h 历史恢复", "Resolved · h History to restore")
+	}
 	if key == "i" {
 		m.notice = tr("已忽略 · h 历史恢复", "Ignored · h History to restore")
 	}

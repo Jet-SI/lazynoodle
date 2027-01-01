@@ -157,7 +157,7 @@ func (w Workspace) menuItems() []studioItem {
 		for i, s := range names {
 			a = append(a, studioItem{s, fmt.Sprint(i + 1)})
 		}
-		a = append(a, studioItem{tr("查看告警", "Alerts"), "alerts"}, studioItem{tr("用量趋势", "Usage trends"), "trends"}, studioItem{tr("偏好设置", "Settings"), "settings"}, studioItem{tr("帮助", "Help"), "help"})
+		a = append(a, studioItem{tr("工单池 · b", "Work pool · b"), "pool"}, studioItem{tr("验收队列 · v", "Verification queue · v"), "checks"}, studioItem{tr("查看告警", "Alerts"), "alerts"}, studioItem{tr("用量趋势", "Usage trends"), "trends"}, studioItem{tr("偏好设置", "Settings"), "settings"}, studioItem{tr("帮助", "Help"), "help"})
 	}
 	return slices.DeleteFunc(a, func(v studioItem) bool {
 		return !matchesCommand(v.label+" "+v.key, w.studio.filter)
@@ -247,6 +247,10 @@ func (w *Workspace) menuInput(msg tea.Msg) bool {
 			}
 			w.taskEditor.OpenNew()
 			w.taskEditor.plan = choice
+		case "pool":
+			w.openWork()
+		case "checks":
+			w.openChecks()
 		case "trends":
 			w.dev.trends = true
 		case "settings":

@@ -61,6 +61,7 @@ func (w Workspace) helpContent() ([]string, int) {
 			tr("F8   监控与接管，按 h 查历史问题", "F8   Monitor failures, h for history"),
 			tr("e    团队预览中编辑分工", "e    Edit assignments in team preview"),
 			tr("F4   恢复本次连接中的新任务草稿", "F4   Resume a new task draft in this connection"),
+			tr("v   验收队列与历史", "v   Verification queue and history"),
 			tr("R / V   复用任务 / 交叉审核草稿", "R / V   Reuse task / draft peer review"),
 			tr("f   跟随最新日志", "f   Follow live log"),
 			tr("Space   折叠或展开节点、历史分组", "Space   Fold nodes or history groups"),
@@ -101,6 +102,7 @@ func (w Workspace) helpContent() ([]string, int) {
 	if w.quickStart {
 		sections = []helpSection{
 			{tr("1  创建任务", "1  Start a task"), []string{
+				tr("b   工单池 · 查看和派发", "b   Browse and dispatch work tickets"),
 				tr("n   输入目标、范围和验收条件", "n   Describe the goal, scope and checks"),
 				tr("Enter   核对执行者后提交，可能计费", "Enter   Check provider and send. Charges may apply."),
 				tr("F5   在新任务中规划团队分工", "F5   Plan a team in the task editor"),
@@ -129,7 +131,7 @@ func (w Workspace) helpContent() ([]string, int) {
 		}
 	}
 	if !w.quickStart {
-		sections[0].rows = append(sections[0].rows, tr("Ctrl+P   模糊搜索命令", "Ctrl+P   Find commands"), tr("< / >   调整侧栏，或拖动分隔线", "< / >   Resize sidebar or drag divider"))
+		sections[0].rows = append(sections[0].rows, tr("b   工单池 · n 新建草稿", "b   Work pool · n Draft"), tr("Ctrl+P   模糊搜索命令", "Ctrl+P   Find commands"), tr("< / >   调整侧栏，或拖动分隔线", "< / >   Resize sidebar or drag divider"))
 	}
 	for _, section := range sections {
 		if len(lines) > 0 {

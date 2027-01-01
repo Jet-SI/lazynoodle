@@ -165,7 +165,7 @@ func (w *Workspace) monitorKey(key string) tea.Cmd {
 		}
 	case "k", "up":
 		m.pos = max(0, m.pos-1)
-	case "a", "i", "d":
+	case "a", "i", "d", "s":
 		if len(rows) > 0 && rows[m.pos].session != "" {
 			w.triageKey(key, rows[m.pos].failureRecord())
 		}
@@ -254,7 +254,11 @@ func (w Workspace) monitorScreen() string {
 			add(tr("已开启自动重试，手动接管关闭。", "Automatic retry enabled. Manual takeover disabled."))
 		}
 		pos := min(m.pos, len(rows)-1)
-		visible := max(1, h-len(lines)-3)
+		reserve := 3
+		if w.compactTerminal() && h >= 9 {
+			reserve = 7
+		}
+		visible := max(1, h-len(lines)-reserve)
 		start := max(0, min(pos-visible/2, len(rows)-visible))
 		for i := start; i < min(len(rows), start+visible); i++ {
 			r := rows[i]
@@ -266,6 +270,13 @@ func (w Workspace) monitorScreen() string {
 		}
 		if pos >= 0 {
 			r := rows[pos]
+			if w.compactTerminal() && r.session != "" && h >= 9 {
+				rec := w.snapshot.History.Index[r.session]
+				if timing := sessionTiming(rec); timing != "" {
+					add(muted.Render(timing))
+				}
+				add(failureAdvice(r.reason))
+			}
 			lines = append(lines, muted.Render(fill(one(r.id), inner)))
 			if r.session == "" {
 				add(tr("仍在运行。先查看日志，不会中断或重派。", "Still active. Inspect logs. No stop or takeover."))

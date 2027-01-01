@@ -64,7 +64,15 @@ func (w Workspace) phoneGraph(width, h int) []string {
 		lines = append(lines, errorStyle.Render(fmt.Sprintf(tr("失败节点 · %d", "Failed node · %d"), target+1)))
 	}
 	lines = append(lines, strings.Split(ansi.Hardwrap(titleStyle.Render(one(r.Title)), width, false), "\n")...)
-	if r.Body != "" {
+	summary := h-len(lines) >= 5
+	if summary {
+		lines = append(lines, w.phoneSummary(r, width)...)
+	}
+	if interrupted(r.Body) || r.Body == "" && interrupted(r.Action) {
+		if !summary || (r.State != "failed" && r.State != "error") {
+			lines = append(lines, tr("执行中断", "Interrupted"))
+		}
+	} else if r.Body != "" {
 		if r.promptOnly {
 			lines = append(lines, muted.Render(tr("尚无报告 · 以下为任务描述", "No report · Task description")))
 		}
@@ -149,14 +157,23 @@ func (w Workspace) alertButtons() []alertButton {
 	case m.confirm != nil:
 		buttons = append(buttons, alertButton{"", ""}, alertButton{tr("换人", "Agent"), "tab"}, alertButton{tr("取消", "Cancel"), "esc"})
 	case m.detail != nil:
-		buttons = append(buttons, alertButton{"", ""}, back, alertButton{tr("关闭", "Close"), "q"})
+		action := alertButton{"", ""}
+		if w.triage.marked(m.detail.Order, m.detail.ID) {
+			action = alertButton{tr("恢复", "Undo"), "r"}
+		} else if m.detail.State == "failed" {
+			action = alertButton{tr("解决", "Resolve"), "s"}
+		}
+		buttons = append(buttons, action, back, alertButton{tr("关闭", "Close"), "q"})
 	case m.history:
-		if len(historicalIssues(w.snapshot)) > 0 {
+		if len(w.issueRows()) > 0 {
 			buttons = append(buttons, alertButton{tr("报告", "Read"), "enter"})
 		}
 		buttons = append(buttons, back, alertButton{tr("关闭", "Close"), "q"})
 	default:
 		rows := w.incidents()
+		if len(rows) == 1 && rows[0].session != "" {
+			buttons = []alertButton{{tr("解决", "Resolve"), "s"}, {tr("归档", "Archive"), "a"}}
+		}
 		if m.pos >= 0 && m.pos < len(rows) && rows[m.pos].prompt != "" && len(w.replacements(rows[m.pos])) > 0 {
 			buttons = append(buttons, alertButton{tr("预览", "Check"), "enter"})
 		}

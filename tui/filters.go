@@ -304,6 +304,10 @@ func (w Workspace) dialog() string {
 		hint = tr("Enter 确认  Esc 取消", "Enter Confirm  Esc Cancel")
 		lines = append(lines, titleStyle.Render(" "+one(w.review.Title)), " "+one(w.review.OrderID), " "+one(w.review.WorktreeName), "")
 		if w.confirm == "merge" {
+			lines = append(lines, w.snapshot.verificationLines(w.review.OrderID)...)
+			if e, ok := w.snapshot.evidence[w.review.OrderID]; ok && e.State != "passed" {
+				hint = tr("验收未通过 · Esc 返回", "Checks required · Esc Back")
+			}
 			t := w.team
 			if t == nil || t.Phase == proposed {
 				t = w.lastTeam

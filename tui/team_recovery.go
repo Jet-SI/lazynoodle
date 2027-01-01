@@ -125,7 +125,7 @@ func retryClear(s Snapshot, id, session string) bool {
 
 func (w Workspace) canRecover() bool {
 	t, s := w.team, w.snapshot
-	if t == nil || t.Failure == nil || (t.Phase != halted && t.Phase != executing) || !t.Strict || t.Sending != "" {
+	if t == nil || t.Ticket != nil || t.Failure == nil || (t.Phase != halted && t.Phase != executing) || !t.Strict || t.Sending != "" {
 		return false
 	}
 	if w.err != nil || w.client == nil || t.Scheduler == "" || w.client.pid != t.Scheduler ||

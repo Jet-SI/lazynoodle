@@ -37,6 +37,10 @@ lazynoodle up --lang zh
 
 [启动说明](docs/bootstrap.md) · [实际工作流](docs/workflows.md) · [更新记录](CHANGELOG.md)
 
+[本地验收](docs/verification.md#中文说明)，在人工合并前核对当前提交的测试结果。
+
+[工单池 · b → n](docs/work.md#中文说明) · 约定修改范围、独立审核和返工上限。
+
 ## 离线体验
 
 ```sh

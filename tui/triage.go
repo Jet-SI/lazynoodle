@@ -7,14 +7,17 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"lazynoodle/internal/snapshot"
 )
 
 // Store only identities and dispositions, never prompts or reports.
 type triageMark struct {
-	Order   string `json:"order"`
-	Ignored bool   `json:"ignored"`
+	Order    string `json:"order"`
+	Ignored  bool   `json:"ignored"`
+	Resolved bool   `json:"resolved,omitempty"`
+	At       int64  `json:"at,omitempty"`
 }
 type triageState map[string]triageMark
 
@@ -77,7 +80,7 @@ func (w *Workspace) saveTriage(r record, key string) error {
 	if key == "r" {
 		delete(state, r.ID)
 	} else {
-		state[r.ID] = triageMark{Order: r.Order, Ignored: key == "i"}
+		state[r.ID] = triageMark{Order: r.Order, Ignored: key == "i", Resolved: key == "s", At: time.Now().Unix()}
 	}
 	data, err := json.Marshal(state)
 	if err != nil {
