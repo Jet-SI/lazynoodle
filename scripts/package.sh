@@ -7,13 +7,15 @@ out=${1:-dist}
 mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp LICENSE README.md README.zh-CN.md "$tmp/"
+cp LICENSE README.md README.zh-CN.md CONTRIBUTING.md "$tmp/"
+mkdir "$tmp/docs"
+cp docs/{guide.md,logo.svg,demo.gif,workflow.png,workflow-zh.png,welcome-en.png,welcome-zh.png,settings-en.png,settings-zh.png} "$tmp/docs/"
 for os in darwin linux; do
   for arch in arm64 amd64; do
     name=lazynoodle_${version}_${os}_${arch}.tar.gz
     echo "Building $name"
     CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -mod=readonly -buildvcs=false -trimpath -ldflags='-s -w' -o "$tmp/lazynoodle" ./cmd/lazynoodle
-    COPYFILE_DISABLE=1 tar -czf "$out/$name" -C "$tmp" lazynoodle LICENSE README.md README.zh-CN.md
+    COPYFILE_DISABLE=1 tar -czf "$out/$name" -C "$tmp" lazynoodle LICENSE README.md README.zh-CN.md CONTRIBUTING.md docs
   done
 done
 (cd "$out" && shasum -a 256 lazynoodle_"$version"_{darwin,linux}_{arm64,amd64}.tar.gz > checksums.txt && shasum -a 256 -c checksums.txt)

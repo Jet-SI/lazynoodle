@@ -337,6 +337,13 @@ func (w Workspace) screen() string {
 	if w.tooSmall() {
 		return w.sizeNotice()
 	}
+	if w.settings != nil {
+		panel := *w.settings
+		panel.width, panel.height = w.width, w.height
+		w.settings = nil
+		box, footer := panel.render()
+		return w.overlay(box, panel.boxWidth(), footer)
+	}
 	if w.studio.menu != "" {
 		return w.menuScreen()
 	}

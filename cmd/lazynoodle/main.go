@@ -12,7 +12,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"golang.org/x/term"
+	"github.com/charmbracelet/x/ansi"
+
 	noodle "lazynoodle"
 	"lazynoodle/tui"
 )
@@ -44,7 +45,10 @@ func run() error {
 	doctor := len(os.Args) > 1 && os.Args[1] == "doctor"
 	args := os.Args[1:]
 	guide := len(args) > 0 && args[0] == "guide"
-	if doctor || guide {
+	demo := len(args) > 0 && args[0] == "demo"
+	wizard := len(args) > 0 && args[0] == "welcome"
+	settings := len(args) > 0 && args[0] == "settings"
+	if doctor || guide || demo || wizard || settings {
 		args = args[1:]
 	}
 	studio := flag.Bool("v2", false, "Five workspaces / 五工作区布局")
@@ -64,7 +68,7 @@ func run() error {
 	flag.BoolVar(&tui.RetryOnce, "retry-once", false, "Retry newly submitted failed orders once while attached")
 	flag.StringVar(&tui.Fallback, "fallback", "", "With --retry-once, send a failed prompt to codex, claude or agy")
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "lazynoodle [guide | doctor] [options]\n  guide   Offline quick start / 离线入门\n  doctor  Read-only diagnostics / 只读诊断")
+		fmt.Fprintln(flag.CommandLine.Output(), "lazynoodle [settings | welcome | demo | guide | doctor] [options]\n  settings Edit defaults / 偏好设置\n  welcome Interactive setup menu / 启动向导\n  demo    Offline sample dashboard / 离线示例看板\n  guide   Offline quick start / 离线入门\n  doctor  Read-only diagnostics / 只读诊断")
 		flag.PrintDefaults()
 	}
 	if err := flag.CommandLine.Parse(args); err != nil {
@@ -83,23 +87,50 @@ func run() error {
 	}
 	tui.SetEnglish(en)
 	if flag.NArg() != 0 {
-		return fmt.Errorf("usage: lazynoodle [guide | doctor] [--lang en|zh] [--project-dir DIR]")
+		return fmt.Errorf("usage: lazynoodle [settings | welcome | demo | guide | doctor] [--lang en|zh] [--project-dir DIR]")
+	}
+	if demo {
+		if *apply || *cleanup || *worker != "" || tui.RetryOnce || len(projects) != 0 {
+			return fmt.Errorf("usage: lazynoodle demo [--v2] [--lang en|zh]")
+		}
+		board := tui.NewDemo(*studio)
+		if !interactive() {
+			fmt.Println(ansi.Strip(board.View().Content))
+			return nil
+		}
+		_, err = tea.NewProgram(board).Run()
+		return err
 	}
 	if guide {
-		if *apply || *cleanup || *worker != "" || tui.RetryOnce || len(projects) != 0 {
+		if *studio || *apply || *cleanup || *worker != "" || tui.RetryOnce || len(projects) != 0 {
 			return fmt.Errorf("usage: lazynoodle guide [--lang en|zh]")
 		}
 		fmt.Println(startGuide(en))
 		return nil
 	}
-	if len(projects) == 0 {
+	if settings && (*apply || *cleanup || *worker != "" || tui.RetryOnce || len(projects) != 0 || *studio) {
+		return fmt.Errorf("usage: lazynoodle settings [--lang en|zh]")
+	}
+	if wizard {
+		if *apply || *cleanup || *worker != "" || tui.RetryOnce || len(projects) != 0 {
+			return fmt.Errorf("usage: lazynoodle welcome [--v2] [--lang en|zh]")
+		}
+		if !interactive() {
+			if en {
+				return fmt.Errorf("welcome requires an interactive terminal. Try lazynoodle guide")
+			}
+			return fmt.Errorf("向导需要交互终端，可运行 lazynoodle guide 查看入门说明")
+		}
+	}
+	implicitRoot := len(projects) == 0
+	if implicitRoot {
 		d, e := os.Getwd()
 		if e != nil {
 			return e
 		}
 		projects = []string{d}
 	}
-	if doctor && (*apply || *cleanup || *worker != "" || tui.RetryOnce) {
+	if doctor && (*studio || *apply || *cleanup || *worker != "" || tui.RetryOnce) {
 		return fmt.Errorf("doctor only accepts --lang and --project-dir")
 	}
 	if *apply && !*cleanup {
@@ -115,26 +146,56 @@ func run() error {
 	if err = tui.LoadPreferences(); err != nil {
 		return err
 	}
-	if *lang == "" && tui.PreferredLanguage != "" {
-		en, err = language(tui.PreferredLanguage)
+	var prefs tui.Defaults
+	preferred := tui.PreferredLanguage
+	if !doctor && *worker == "" {
+		prefs, err = tui.ReadDefaults()
+		if err != nil {
+			return err
+		}
+		if prefs.Language != "" {
+			preferred = prefs.Language
+		}
+		explicitLayout := false
+		flag.Visit(func(f *flag.Flag) {
+			if f.Name == "v2" {
+				explicitLayout = true
+			}
+		})
+		if !explicitLayout {
+			*studio = prefs.Studio
+		}
+	}
+	if *lang == "" && preferred != "" {
+		en, err = language(preferred)
 		if err != nil {
 			return err
 		}
 		tui.SetEnglish(en)
 	}
+	if settings {
+		if !interactive() {
+			if en {
+				return fmt.Errorf("settings requires an interactive terminal")
+			}
+			return fmt.Errorf("设置需要交互终端")
+		}
+		panel, e := tui.NewSettings()
+		if e != nil {
+			return e
+		}
+		_, e = tea.NewProgram(panel).Run()
+		return e
+	}
 	if doctor {
 		failed := false
 		for _, root := range projects {
-			fmt.Printf("── %q ──\n", root)
-			lines, ok := doctorLocal(root, en)
+			lines, ok := projectChecks(root, en)
 			for _, line := range lines {
 				fmt.Println(line)
 			}
 			if !ok {
 				failed = true
-			}
-			for _, line := range tui.DoctorStatus(root) {
-				fmt.Println(line)
 			}
 		}
 		if failed {
@@ -146,15 +207,21 @@ func run() error {
 		return nil
 	}
 	if *worker != "" {
-		var cfg struct{ Server struct{ Port int } }
+		var cfg connectionConfig
 		if err = readProjectConfig(projects[0], &cfg, en); err != nil {
+			return err
+		}
+		if err = cfg.validate(en); err != nil {
 			return err
 		}
 		return tui.RunTeamWorker(filepath.Join(projects[0], ".noodle"), *worker, cfg.Server.Port)
 	}
+	if implicitRoot && !tui.RetryOnce && interactive() && (wizard || needsWelcome(projects[0])) {
+		return runWelcome(projects[0], en, *studio, prefs)
+	}
 	drafts := tui.Drafts{}
 	return cycleProjects(projects, func(root string, skipped int) (string, error) {
-		return attach(root, en, skipped, drafts, projects, *studio)
+		return attach(root, en, skipped, drafts, projects, *studio, prefs)
 	})
 }
 
@@ -202,20 +269,16 @@ func cycleProjects(projects []string, open func(string, int) (string, error)) er
 	}
 }
 
-func attach(root string, en bool, skipped int, drafts tui.Drafts, projects []string, studio bool) (string, error) {
+func attach(root string, en bool, skipped int, drafts tui.Drafts, projects []string, studio bool, prefs tui.Defaults) (string, error) {
 	var err error
-	var cfg struct {
-		Server  struct{ Port int }
-		Routing struct {
-			Defaults struct{ Provider, Model string }
-		}
-	}
-	cfg.Routing.Defaults.Provider = "codex"
-	cfg.Routing.Defaults.Model = "default"
+	var cfg connectionConfig
 	if err = readProjectConfig(root, &cfg, en); err != nil {
 		return "", err
 	}
-	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
+	if err = cfg.validate(en); err != nil {
+		return "", err
+	}
+	if !interactive() {
 		if en {
 			return "", fmt.Errorf("an interactive terminal is required")
 		}
@@ -226,7 +289,7 @@ func attach(root string, en bool, skipped int, drafts tui.Drafts, projects []str
 	if err != nil {
 		return "", fmt.Errorf("%w\n→ lazynoodle doctor", err)
 	}
-	tui.Configure(cfg.Routing.Defaults.Provider, cfg.Routing.Defaults.Model)
+	tui.Configure(prefs.Route(cfg.Routing.Defaults.Provider, cfg.Routing.Defaults.Model))
 	board := tui.NewWorkspace(tui.Options{RuntimeDir: dir, Client: client})
 	board.ProjectRoots = projects
 	if studio {

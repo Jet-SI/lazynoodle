@@ -2,7 +2,7 @@
 
 # LazyNoodle
 
-[English](README.md) · [下载](https://github.com/Jet-SI/lazynoodle/releases) · [参与贡献](CONTRIBUTING.md) · [截图](docs/workflow.png)
+[English](README.md) · [下载](https://github.com/Jet-SI/lazynoodle/releases) · [参与贡献](CONTRIBUTING.md) · [截图](docs/workflow-zh.png)
 
 受 Lazygit 启发的 [Noodle](https://github.com/poteto/noodle) 终端看板。在一个终端里跟踪多个 Agent，查看工作树差异，决定哪些改动可以合并。
 
@@ -22,6 +22,30 @@ brew install Jet-SI/tap/lazynoodle
 go build -o bin/lazynoodle ./cmd/lazynoodle
 bin/lazynoodle --version
 ```
+
+## 离线体验
+
+```sh
+lazynoodle demo --lang zh
+```
+
+按 **4** 进入审核，再按 **d** 查看示例差异。按 **Esc** 返回，按 **q** 退出。加 `--v2` 可体验五工作区，审核键改为 **5**。演示使用示例数据，无需安装 Noodle 或 Agent，不会派发任务。重定向输出时只打印一帧。
+
+## 首次启动
+
+| `lazynoodle welcome` | `lazynoodle settings` |
+| --- | --- |
+| ![启动向导中的离线演示、连接和环境检查](docs/welcome-zh.png) | ![语言、布局、Agent 和模型偏好](docs/settings-zh.png) |
+
+在没有 `.noodle.toml` 的目录里直接运行 `lazynoodle`，交互终端会打开向导。随时运行 `lazynoodle welcome` 可重新打开。显式指定 `--project-dir` 会跳过向导。
+
+- 按 **1** 进入离线演示，按 **q** 返回向导。
+- 按 **2** 输入已启动调度器的可信项目目录。连接失败后按 **d** 检查同一路径。
+- 按 **3** 只读检查环境，留空则检查当前目录。按 **c** 核对路径，再按 **Enter** 连接。
+
+偏好设置可离线打开。看板内按 **F9**，窄屏按 **9**。选好语言、布局、备用 Agent 和模型后按 **s** 保存，下次启动生效。详见[偏好与项目配置的优先级](docs/guide.md#preferences--个性化)。
+
+连接真实项目之前，请单独[安装 Noodle 并配置项目](https://github.com/poteto/noodle#install)。只需安装计划使用的执行者。
 
 ## 连接项目
 

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+	"lazynoodle/tui"
 )
 
 func doctorLocal(root string, en bool) ([]string, bool) {
@@ -52,6 +53,7 @@ func doctorLocal(root string, en bool) ([]string, bool) {
 
 	// Never print decoder errors, which may include raw configuration values.
 	var cfg struct {
+		connectionConfig
 		Mode     string
 		Adapters struct {
 			Backlog struct {
@@ -62,11 +64,15 @@ func doctorLocal(root string, en bool) ([]string, bool) {
 	const config = ".noodle.toml"
 	path := filepath.Join(root, config)
 	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
-		report(fail, config, tr("文件缺失或不可访问", "file missing or inaccessible"))
+		report(fail, config, tr("请确认项目根目录。新项目参考 https://github.com/poteto/noodle#install ，也可运行 lazynoodle demo", "Check the project root. For setup see https://github.com/poteto/noodle#install or try lazynoodle demo"))
 		return lines, false
 	}
 	if _, err := toml.DecodeFile(path, &cfg); err != nil {
-		report(fail, config, tr("无法读取或解析", "cannot read or parse"))
+		report(fail, config, tr("检查读取权限、TOML 语法和字段类型", "Check read access, TOML syntax and field types"))
+		return lines, false
+	}
+	if err := cfg.validate(en); err != nil {
+		report(fail, config, err.Error())
 		return lines, false
 	}
 	report(pass, config, tr("解析成功", "parsed successfully"))
@@ -130,4 +136,10 @@ func doctorExecutable(script string) bool {
 	}
 	_, err = exec.LookPath(path)
 	return err == nil
+}
+
+func projectChecks(root string, en bool) ([]string, bool) {
+	lines, ok := doctorLocal(root, en)
+	out := append([]string{fmt.Sprintf("── %q ──", root)}, lines...)
+	return append(out, tui.DoctorStatus(root)...), ok
 }

@@ -23,6 +23,30 @@ go build -o bin/lazynoodle ./cmd/lazynoodle
 bin/lazynoodle --version
 ```
 
+## Try it offline
+
+```sh
+lazynoodle demo
+```
+
+Press **4** for Review, then **d** to inspect a sample diff. Press **Esc** to return and **q** to quit. In `lazynoodle demo --v2`, Review is **5**. The demo uses sample data, runs without Noodle or agents and never dispatches work. Redirecting output prints one frame.
+
+## First launch
+
+| `lazynoodle welcome` | `lazynoodle settings` |
+| --- | --- |
+| ![Welcome menu with demo, connection and diagnostics](docs/welcome-en.png) | ![Language, layout, agent and model preferences](docs/settings-en.png) |
+
+Run `lazynoodle` in an interactive terminal outside a configured project to open the menu. Use `lazynoodle welcome` to reopen it anywhere. An explicit `--project-dir` skips the menu.
+
+- **1** opens the offline demo. Press **q** to return to the menu.
+- **2** connects to a trusted project with a running scheduler. If it fails, press **d** to check the same path.
+- **3** runs read-only diagnostics. Leave the path blank for the current directory. Press **c** to review the path, then **Enter** to connect.
+
+Open settings offline or press **F9** on the dashboard (**9** on narrow terminals). Choose a language, layout and fallback agent/model. Press **s** to save for the next launch. [How preferences interact with project settings](docs/guide.md#preferences--个性化).
+
+For a live project, [install Noodle and configure the project](https://github.com/poteto/noodle#install) separately. You only need the agents you plan to use.
+
 ## Connect
 
 Run `lazynoodle guide --lang en` for an offline walkthrough, even without a project. On the dashboard, **F1** shows the first steps and **Tab** switches to the full shortcut list.

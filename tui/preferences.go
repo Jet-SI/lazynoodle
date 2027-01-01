@@ -31,14 +31,21 @@ func shortcutHints(s string) string {
 }
 
 // Load preferences only from the user's config directory, never the project.
-func LoadPreferences() error {
+func configDir() (string, error) {
 	dir := os.Getenv("XDG_CONFIG_HOME")
 	if dir == "" {
 		home, e := os.UserHomeDir()
 		if e != nil {
-			return e
+			return "", e
 		}
 		dir = filepath.Join(home, ".config")
+	}
+	return filepath.Join(dir, "lazynoodle"), nil
+}
+func LoadPreferences() error {
+	dir, err := configDir()
+	if err != nil {
+		return err
 	}
 	var c struct {
 		Workflows map[string]string
@@ -48,7 +55,7 @@ func LoadPreferences() error {
 		Theme     map[string]string
 		Keys      map[string]string
 	}
-	path := filepath.Join(dir, "lazynoodle", "tui.toml")
+	path := filepath.Join(dir, "tui.toml")
 	meta, err := toml.DecodeFile(path, &c)
 	if os.IsNotExist(err) {
 		return nil

@@ -13,6 +13,7 @@ import (
 )
 
 type Workspace struct {
+	settings           *settings
 	sizeKnown          bool
 	studio             studioState
 	attemptedTakeovers map[string]bool
@@ -162,6 +163,19 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return w, nil
 		}
 	}
+	if w.settings != nil {
+		switch m := msg.(type) {
+		case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseWheelMsg, tea.PasteMsg:
+			if key, ok := m.(tea.KeyPressMsg); ok && key.String() == "ctrl+c" {
+				return w, tea.Quit
+			}
+			w.settings.width, w.settings.height = w.width, w.height
+			if w.settings.input(msg) {
+				w.settings = nil
+			}
+			return w, nil
+		}
+	}
 	if w.studio.menu != "" && w.menuInput(msg) {
 		return w, nil
 	}
@@ -216,6 +230,10 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if w.picker.open {
 			cmd := w.projectKey(v.String())
 			return w, cmd
+		}
+		if (v.Code == tea.KeyF9 || (w.compactTerminal() && v.String() == "9")) && !w.teamOpen && !w.help && !w.searching && !w.taskEditor.open && !w.steerOpen && w.confirm == "" && w.patch == "" && !w.quitPending && !w.deletePending {
+			w.showSettings()
+			return w, nil
 		}
 		if v.Code == tea.KeyF6 && len(w.ProjectRoots) > 0 && !w.teamOpen && !w.help && !w.searching && !w.taskEditor.open && !w.steerOpen && w.confirm == "" && w.patch == "" {
 			w.picker.open = true

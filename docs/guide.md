@@ -26,6 +26,14 @@ Try `lazynoodle --v2` for Board, Workflow, Lab, Knowledge and Review (1–5). Ct
 
 ## Preferences · 个性化
 
+Run `lazynoodle settings` offline or press **F9** on the dashboard (**9** on narrow screens). In Studio, **Ctrl+P** also lists Settings. Move with ↑↓ and change with ←→. Select an agent before entering a model ID. Changing the agent clears the model field. Press Enter to accept the ID, **s** to save for the next launch, or Esc to cancel editing or close the panel. Use a model supported by your provider.
+
+The panel manages `defaults.toml` alongside `tui.toml`. It leaves hand-written preferences and project files untouched. Language priority is `--lang`, `LAZYNOODLE_LANG`, panel, then `tui.toml` and locale. Choose Inherit to defer to the file or Auto for locale. Override the layout with `--v2` or `--v2=false`. Project routing takes precedence. The fallback agent applies when the project specifies neither agent nor model. A saved model fills a missing model only for the matching agent. Task routes and manual selection still apply.
+
+离线运行 `lazynoodle settings`，或在看板按 **F9**（窄屏按 **9**）。五工作区还可按 **Ctrl+P** 选择偏好设置。用 ↑↓ 移动、←→ 切换。先选 Agent，再输入它支持的模型 ID，切换 Agent 会清空模型。Enter 确认模型，**s** 保存，下次启动生效。Esc 取消编辑或关闭面板。
+
+面板只写入与 `tui.toml` 同目录的 `defaults.toml`，保留手写配置和项目文件。语言依次优先使用 `--lang`、`LAZYNOODLE_LANG`、面板、`tui.toml` 和系统语言。选「继承」沿用手写配置，选 auto 跟随系统。用 `--v2` 或 `--v2=false` 临时覆盖布局。只有项目未指定执行者和模型时才使用备用 Agent。项目缺少模型且 Agent 匹配时才补入保存的模型。任务路由和手动选择仍然有效。
+
 Create `~/.config/lazynoodle/tui.toml` or use `$XDG_CONFIG_HOME/lazynoodle/tui.toml`. These settings apply to this client across projects. Enable only providers supported and authorized by your scheduler.
 
 全局配置文件只影响本客户端。按需选用下面的字段，先确认调度器支持对应执行者，且你愿意把任务内容发送给它。
