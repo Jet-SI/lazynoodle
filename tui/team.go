@@ -110,6 +110,8 @@ func (x *teamStep) setWorker(agent string) {
 }
 
 type teamRun struct {
+	Failure           *teamFailure `json:",omitempty"`
+	confirmRetry      bool
 	Custom            workflow
 	BudgetUSD         int
 	Superseded        []string
@@ -131,7 +133,12 @@ func newTeam(goal string) *teamRun {
 ` + goal
 	return &teamRun{Strict: true, Goal: goal, Plan: job{ID: id, Agent: teamAgent("build"), Prompt: prompt}}
 }
-func (t *teamRun) stop(reason string) { t.Phase = halted; t.Problem = reason }
+func (t *teamRun) stop(reason string) {
+	t.Phase = halted
+	t.Problem = reason
+	t.Failure = nil
+	t.confirmRetry = false
+}
 func (t *teamRun) acceptPlan(body string) {
 	tasks, err := parsePlan(body)
 	if err != nil {
@@ -170,7 +177,11 @@ func (t *teamRun) observe(s Snapshot, j *job) {
 	}
 	for _, o := range s.Orders {
 		if o.ID == j.ID && (o.Status == "failed" || o.Status == "cancelled") {
-			t.stop(j.ID + tr(" 执行失败", " failed"))
+			if o.Status == "failed" {
+				t.failedWork(s, j)
+			} else {
+				t.stop(j.ID + tr(" 已取消", " cancelled"))
+			}
 			return
 		}
 	}
@@ -179,7 +190,7 @@ func (t *teamRun) observe(s Snapshot, j *job) {
 		return
 	}
 	if e.failed {
-		t.stop(j.ID + tr(" 已失败或拒绝", " failed or rejected"))
+		t.failedWork(s, j)
 		return
 	}
 	if j == &t.Plan {
@@ -197,7 +208,7 @@ func (t *teamRun) observe(s Snapshot, j *job) {
 }
 
 func (t *teamRun) next(s Snapshot) *job {
-	if t.Sending != "" || (t.Phase != planning && t.Phase != executing) {
+	if t.Failure != nil || t.Sending != "" || (t.Phase != planning && t.Phase != executing) {
 		return nil
 	}
 	if s.Mode != "supervised" {
@@ -328,25 +339,16 @@ func (t *teamRun) tryFallback(s Snapshot, x *teamStep) bool {
 	if !RetryOnce || Fallback == "" || !j.Sent || j.Done || j.Agent == Fallback || x.WasPending || x.Review.Sent || slices.Contains(s.ActiveOrderIDs, j.ID) {
 		return false
 	}
-	for _, o := range s.Orders {
-		if o.ID != j.ID || o.Status != "failed" || len(o.Stages) != 1 {
-			continue
-		}
-		a := o.Stages[0]
-		if a.Status != "failed" || a.TaskKey != "execute" || a.Provider != j.Agent || a.Prompt != j.Prompt || a.Model != x.model() || a.Skill != "" {
-			return false
-		}
-		if ev := s.History.events.terminal[j.ID]; !ev.failed || ev.rejected {
-			return false
-		}
-		j.ID += "-retry"
-		x.setWorker(Fallback)
-		j.Sent = false
-		x.Review.ID = j.ID + "-check"
-		x.Review.Agent = reviewer(Fallback)
-		return true
+	session := s.History.events.terminal[j.ID].session
+	if strings.HasSuffix(j.ID, "-retry") || !matchesFailure(s, x, session) || !retryClear(s, j.ID, session) {
+		return false
 	}
-	return false
+	j.ID += "-retry"
+	x.setWorker(Fallback)
+	j.Sent = false
+	x.Review.ID = j.ID + "-check"
+	x.Review.Agent = reviewer(Fallback)
+	return true
 }
 
 type teamAck struct {
@@ -359,7 +361,12 @@ func (w *Workspace) dispatchTeam() tea.Cmd {
 	if t == nil || w.err != nil {
 		return nil
 	}
-	j := t.next(w.snapshot)
+	var j *job
+	if t.Phase == executing && t.Failure != nil {
+		j = w.recoverJob()
+	} else {
+		j = t.next(w.snapshot)
+	}
 	if j == nil {
 		return nil
 	}

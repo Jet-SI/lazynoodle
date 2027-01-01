@@ -27,6 +27,12 @@ func (w Workspace) teamTouchButtons() []teamTouchButton {
 		buttons = append(buttons, teamTouchButton{tr("执行", "Work"), tea.KeyRight},
 			teamTouchButton{tr("审核", "Review"), 'r'})
 		back.label = tr("放弃", "Cancel")
+	case w.team.Phase == halted && w.canRecover():
+		if w.team.confirmRetry {
+			back.label = tr("取消", "Cancel")
+		} else {
+			buttons = append(buttons, teamTouchButton{tr("重试", "Retry"), 'r'})
+		}
 	case w.team.Phase == proposed:
 		buttons = append(buttons, teamTouchButton{tr("模板", "Tmpl"), tea.KeyF2}, budget)
 		if w.team.Template != 2 {

@@ -21,6 +21,11 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 	w.editor = nil
 	from := t.Phase
 	switch k.String() {
+	case "r":
+		if t.Phase == halted && w.canRecover() {
+			t.confirmRetry = true
+			w.teamScroll = 0
+		}
 	case "e":
 		w.startEditing()
 	case "f4":
@@ -54,7 +59,14 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 	case "G":
 		w.teamScroll = w.teamMaxScroll()
 	case "esc", "f5", "q":
+		if t.confirmRetry {
+			t.confirmRetry = false
+			return nil
+		}
 		w.teamOpen = false
+		if t.Failure != nil {
+			return nil
+		}
 		if t.Phase == proposed || t.Phase >= finished {
 			w.dismissed = t.Plan.ID
 			w.team = nil
@@ -68,9 +80,16 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 	case "enter":
 		if w.err != nil || w.snapshot.Mode != "supervised" || (w.snapshot.LoopState != "running" && w.snapshot.LoopState != "idle") {
+			t.confirmRetry = false
 			return nil
 		}
 		switch t.Phase {
+		case halted:
+			if !t.confirmRetry || !w.canRecover() {
+				t.confirmRetry = false
+				return nil
+			}
+			t.Phase, t.Problem, t.confirmRetry = executing, "", false
 		case proposed:
 			t.Phase = planning
 			w.taskEditor.Close()
@@ -132,6 +151,25 @@ func (w Workspace) teamLines() []string {
 	width := max(8, min(96, w.width-2))
 	var lines []string
 	add := func(text string) { lines = append(lines, strings.Split(ansi.Hardwrap(text, width-4, true), "\n")...) }
+	if t.Phase == halted && t.Failure != nil {
+		x := t.failedStep()
+		if x != nil {
+			add(fmt.Sprintf("#%d %s · %s", t.Failure.Step, x.Work.Agent, x.model()))
+		}
+		switch {
+		case !w.canRecover():
+			add(warnStyle.Render(tr("无法安全重试，请核对调度器、失败记录和费用。", "Retry blocked. Check scheduler, failure and budget.")))
+		case t.confirmRetry:
+			add(warnStyle.Render(tr("Enter 确认 · Esc 取消", "Enter Confirm · Esc Cancel")))
+			add(tr("重试后继续依赖任务，可能产生费用。", "Retry and resume dependencies. Charges may apply."))
+		default:
+			add(tr("r 查看重试 · 保留已完成结果", "r Review retry · Keep completed work"))
+		}
+		add(t.Failure.Order)
+	}
+	if t.Phase == preview {
+		t.previewLines(add)
+	}
 	add(blue.Render(t.templateName() + " · " + t.Plan.Agent + " · " + t.Plan.ID))
 	if t.Phase == proposed {
 		if a := w.recommend(t.Plan.Agent, false, ""); a.reason != "" {
@@ -184,7 +222,9 @@ func (w Workspace) teamLines() []string {
 			dep = fmt.Sprintf(tr("依赖 %v", "After %v"), x.After)
 		}
 		state := tr("等待", "Waiting")
-		if x.Work.Done {
+		if t.Failure != nil && t.Failure.Order == x.Work.ID {
+			state = tr("失败", "Failed")
+		} else if x.Work.Done {
 			state = tr("完成", "Done")
 		} else if x.Head != "" {
 			state = tr("待人工合并", "Manual merge")
@@ -268,6 +308,9 @@ func (w Workspace) teamScreen() string {
 	if t.Phase >= finished {
 		footer = tr("Esc 关闭  j/k 滚动", "Esc Close  j/k Scroll")
 	}
+	if t.Phase == halted && t.confirmRetry {
+		footer = tr("Enter 确认重试  Esc 取消", "Enter Confirm retry  Esc Cancel")
+	}
 	if t.Phase < finished && (w.err != nil || w.snapshot.Mode != "supervised" || (w.snapshot.LoopState != "running" && w.snapshot.LoopState != "idle")) {
 		footer = tr("需连接运行中的监督模式调度器  Esc 返回", "Requires live supervised scheduler  Esc Back")
 	}
@@ -277,6 +320,8 @@ func (w Workspace) teamScreen() string {
 		switch {
 		case t.Phase < finished && (w.err != nil || w.snapshot.Mode != "supervised" || (w.snapshot.LoopState != "running" && w.snapshot.LoopState != "idle")):
 			top = tr(" 需运行中的监督模式 ", " Live supervised mode required ")
+		case t.Phase == halted && t.confirmRetry:
+			top = tr(" Enter 确认重试 ", " Enter Retry ")
 		case t.Phase == proposed:
 			top = tr(" Enter 请求规划 ", " Enter Request plan ")
 		case t.Phase == preview && t.budgetReached(w.snapshot.History):

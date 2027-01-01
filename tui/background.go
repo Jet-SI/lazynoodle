@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"syscall"
 	"time"
 )
@@ -72,6 +73,9 @@ func (s runStore) load() (*teamRun, error) {
 			}
 		}
 	}
+	if t.Failure != nil && (t.Phase != halted && t.Phase != executing || t.failedStep() == nil) {
+		return nil, errors.New(tr("团队失败记录无效", "Invalid team failure record"))
+	}
 	return &t, nil
 }
 func (s runStore) save(t *teamRun) error {
@@ -119,6 +123,14 @@ func (s runStore) change(t *teamRun, from teamPhase) error {
 		}
 	} else if prev == nil || prev.Plan.ID != t.Plan.ID || prev.Phase != from {
 		return errors.New(tr("团队状态已变化，请刷新", "Team changed. Refresh first."))
+	}
+	if from == halted {
+		// Compare the entire checkpoint, including the exact failed session.
+		// A stale panel cannot approve another failure of the same plan.
+		prev.Phase, prev.Problem = executing, ""
+		if prev.Failure == nil || prev.Sending != "" || !reflect.DeepEqual(prev, t) {
+			return errors.New(tr("失败记录已变化，请刷新", "Failure changed. Refresh first."))
+		}
 	}
 	if t.Phase == halted && prev != nil {
 		prev.stop(t.Problem)
@@ -196,6 +208,10 @@ func (w *Workspace) syncTeam() {
 	// Keep local budget and provider selections across snapshot refreshes.
 	if w.team != nil && w.team.Phase == preview && t.Phase == preview && w.team.Plan.ID == t.Plan.ID && t.Scheduler == w.client.pid {
 		return
+	}
+	if t.Phase == halted && w.team != nil && w.team.confirmRetry {
+		t.confirmRetry = true
+		t.confirmRetry = reflect.DeepEqual(t, w.team)
 	}
 	w.team = t
 	if t.Phase == executing || t.Phase == planning || t.Phase == preview {
