@@ -70,7 +70,7 @@ func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if key == "q" || key == "esc" || key == "ctrl+c" {
 			return h, tea.Quit
 		}
-		if len(p.items) == 0 {
+		if h.width < minCols || h.height < minRows || len(p.items) == 0 {
 			return h, nil
 		}
 		item := &p.items[p.pos]
@@ -115,6 +115,11 @@ func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (h *ProjectHub) View() tea.View {
+	if h.width < minCols || h.height < minRows {
+		v := tea.NewView(fill(tr("请放大至 28×10", "Resize to 28×10"), h.width))
+		v.AltScreen = true
+		return v
+	}
 	p := h.picker
 	w := h.width
 	var lines []string

@@ -13,6 +13,7 @@ import (
 )
 
 type Workspace struct {
+	dev                devState
 	settings           *settings
 	sizeKnown          bool
 	studio             studioState
@@ -174,6 +175,23 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				w.settings = nil
 			}
 			return w, nil
+		}
+	}
+	if !w.devBlocked() {
+		switch v := msg.(type) {
+		case tea.KeyPressMsg:
+			if w.devKey(v.String()) {
+				return w, nil
+			}
+		case tea.PasteMsg:
+			if w.patch != "" && w.dev.editing && !w.dev.trends {
+				w.pasteFilter(v.Content)
+				return w, nil
+			}
+		case tea.MouseClickMsg, tea.MouseWheelMsg:
+			if w.dev.trends || w.patch != "" && w.dev.editing {
+				return w, nil
+			}
 		}
 	}
 	if w.studio.menu != "" && w.menuInput(msg) {

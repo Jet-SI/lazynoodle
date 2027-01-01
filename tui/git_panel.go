@@ -166,6 +166,7 @@ func (w *Workspace) openPatch() tea.Cmd {
 	return func() tea.Msg { return patchMsg{seq, readPatch(root, path)} }
 }
 func (w *Workspace) closePatch() {
+	w.dev = devState{}
 	w.patchSeq++
 	w.patch = ""
 	w.patchTitle = ""

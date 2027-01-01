@@ -158,6 +158,20 @@ func (w *Workspace) devScroll(k string, n, h int) bool {
 	return true
 }
 
+// Parse a paste as text and rebuild the diff once, regardless of its length.
+func (w *Workspace) pasteFilter(text string) {
+	for _, r := range text {
+		if len(w.dev.query)+utf8.RuneLen(r) > 512 {
+			break
+		}
+		if unicode.IsPrint(r) {
+			w.dev.query += string(r)
+		}
+	}
+	w.scroll = 0
+	_, width, _ := w.cols()
+	w.devPatch(width)
+}
 func (w *Workspace) patchKey(k string) bool {
 	d := &w.dev
 	_, width, h := w.cols()
@@ -179,7 +193,7 @@ func (w *Workspace) patchKey(k string) bool {
 			if k == "space" {
 				k = " "
 			}
-			if r, n := utf8.DecodeRuneInString(k); n == len(k) && unicode.IsPrint(r) && len(d.query) < 512 {
+			if r, n := utf8.DecodeRuneInString(k); n == len(k) && unicode.IsPrint(r) && len(d.query)+n <= 512 {
 				d.query += k
 			}
 		}

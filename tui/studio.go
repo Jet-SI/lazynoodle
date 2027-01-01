@@ -151,7 +151,7 @@ func (w Workspace) menuItems() []studioItem {
 		for i, s := range studioNames() {
 			a = append(a, studioItem{s, fmt.Sprint(i + 1)})
 		}
-		a = append(a, studioItem{tr("查看告警", "Alerts"), "alerts"}, studioItem{tr("偏好设置", "Settings"), "settings"}, studioItem{tr("帮助", "Help"), "help"})
+		a = append(a, studioItem{tr("查看告警", "Alerts"), "alerts"}, studioItem{tr("用量趋势", "Usage trends"), "trends"}, studioItem{tr("偏好设置", "Settings"), "settings"}, studioItem{tr("帮助", "Help"), "help"})
 	}
 	return slices.DeleteFunc(a, func(v studioItem) bool {
 		return !strings.Contains(strings.ToLower(v.label+" "+v.key), strings.ToLower(w.studio.filter))
@@ -230,6 +230,8 @@ func (w *Workspace) menuInput(msg tea.Msg) bool {
 			}
 			w.taskEditor.OpenNew()
 			w.taskEditor.plan = choice
+		case "trends":
+			w.dev.trends = true
 		case "settings":
 			w.showSettings()
 		case "alerts":

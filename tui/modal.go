@@ -48,6 +48,7 @@ func (w Workspace) helpContent() ([]string, int) {
 	sections := []helpSection{
 		{tr("面板", "Panels"), []string{
 			tr("F1   快速入门", "F1   Quick start"),
+			tr("F10  用量趋势  日志 t 只看工具", "F10  Usage trends  t in logs for tools"),
 			tr("F9   偏好设置，窄屏按 9", "F9   Settings, 9 on narrow screens"),
 			tr("1–5   项目、任务、工作流、审核、历史", "1–5   Projects, tasks, workflows, reviews, history"),
 			tr("0   聚焦详情", "0   Focus details"),

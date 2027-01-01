@@ -337,6 +337,9 @@ func (w Workspace) screen() string {
 	if w.tooSmall() {
 		return w.sizeNotice()
 	}
+	if content := w.devScreen(); content != "" {
+		return content
+	}
 	if w.settings != nil {
 		panel := *w.settings
 		panel.width, panel.height = w.width, w.height
