@@ -93,11 +93,25 @@ func (h *ProjectHub) WriteJSON(out io.Writer) error {
 }
 
 func (h *ProjectHub) tabs() string {
-	if h.resources != nil {
-		return tr("1项目 2单 3待办 4人 5用量", "1Hub 2Job 3Todo 4AI 5Usage")
+	labels := strings.Fields(tr("项目 工单 待办 执行者 用量", "Projects Jobs Needs Agents Usage"))
+	gap := "  "
+	if h.width < 50 {
+		labels = strings.Fields(tr("项目 单 待办 人 用量", "Hub Job Todo AI Usage"))
+		gap = " "
 	}
-	return tr("1项目 2任务 3待办 4执行者", "1Hub 2Jobs 3Needs 4Agents")
+	if h.resources == nil {
+		labels = labels[:4]
+	}
+	for i, label := range labels {
+		text := fmt.Sprintf("%d%s", i+1, label)
+		labels[i] = muted.Render(text)
+		if i == h.tab {
+			labels[i] = blue.Render("[" + text + "]")
+		}
+	}
+	return strings.Join(labels, gap)
 }
+
 func (h *ProjectHub) list() ([]hubTask, int) {
 	var out []hubTask
 	pos := -1
@@ -148,7 +162,7 @@ func (h *ProjectHub) taskKey(key string) tea.Cmd {
 		h.offset = max(0, h.offset-h.width/2)
 	case "right":
 		if i >= 0 {
-			h.offset = max(0, min(h.offset+h.width/2, ansi.StringWidth(one(rows[i].Root))-h.width))
+			h.offset = max(0, min(h.offset+h.width/2, ansi.StringWidth(one(rows[i].Root))-h.detailWidth()))
 		}
 	case "enter":
 		if i < 0 {
@@ -170,10 +184,6 @@ func (h *ProjectHub) taskKey(key string) tea.Cmd {
 
 func (h *ProjectHub) taskView() tea.View {
 	rows, i := h.list()
-	w := h.width
-	var lines []string
-	add := func(s string) { lines = append(lines, fill(s, w)) }
-	add(blue.Render(h.tabs()))
 	title := []string{"", tr("工单", "Jobs"), tr("待审与告警", "Reviews & alerts"), tr("活跃会话", "Active agents")}[h.tab]
 	coverage := 0
 	for _, p := range h.picker.items {
@@ -185,14 +195,11 @@ func (h *ProjectHub) taskView() tea.View {
 	if coverage < len(h.picker.items) {
 		title += fmt.Sprintf(tr(" 在线%d/%d", " %d/%d up"), coverage, len(h.picker.items))
 	}
-	add(title)
-	visible := h.height - 7
+	head := []string{blue.Render(title)}
 	if h.tab == 2 && h.imports.needs != "" {
-		add(h.imports.header(false, h.width))
-		visible--
+		head = append(head, h.imports.header(false, h.width))
 	}
-	start := max(0, min(i-visible/2, len(rows)-visible))
-	for j := start; j < min(len(rows), start+visible); j++ {
+	row := func(j, w int) string {
 		t := rows[j]
 		badge := ansi.Strip(stateBadge(t.State))
 		if t.Kind == "openfactory" {
@@ -209,8 +216,10 @@ func (h *ProjectHub) taskView() tea.View {
 		} else if t.Alert {
 			line = warnStyle.Render(fill(line, w))
 		}
-		add(line)
+		return line
 	}
+	var details []string
+	add := func(s string) { details = append(details, s) }
 	if i < 0 {
 		if len(rows) > 0 || h.cursor != (hubKey{}) {
 			add(tr("目标已变化，↑↓ 重新选择", "Changed. Reselect with ↑↓"))
@@ -223,7 +232,7 @@ func (h *ProjectHub) taskView() tea.View {
 		t := rows[i]
 		add(blue.Render(nonEmpty(t.Title, t.Provider)))
 		add(nonEmpty(t.detail, stateBadge(t.State)))
-		add(ansi.Cut(one(t.Root), h.offset, h.offset+w))
+		add(h.pathLine(t.Root))
 		if h.notice != "" {
 			add(h.notice)
 		} else if t.Kind == "openfactory" {
@@ -232,10 +241,11 @@ func (h *ProjectHub) taskView() tea.View {
 			add(tr("Enter 仅打开可信项目", "Enter only if trusted"))
 		}
 	}
-	add(tr("↑↓ 选 ←→ 路径 r 刷新 q 退", "↑↓ Pick ←→ Path r Sync q End"))
-	v := tea.NewView(strings.Join(lines, "\n"))
-	v.AltScreen = true
-	return v
+	footer := tr("↑↓ 选 ←→ 路径 r 刷新 q 退", "↑↓ Pick ←→ Path r Sync q End")
+	if h.width >= 48 {
+		footer = tr("↑↓ 选择  ←→ 路径  Enter 打开  r 刷新  q 退出", "↑↓ Pick  ←→ Path  Enter Open  r Refresh  q Quit")
+	}
+	return h.columns(head, len(rows), i, row, details, footer)
 }
 
 // HubTarget is consumed once, after the first successful scheduler snapshot.

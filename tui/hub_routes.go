@@ -182,8 +182,8 @@ func routeTail(s string, w int) string {
 	return s
 }
 
-func (r *routeEditor) view(w int) tea.View {
-	lines := []string{blue.Render(tr("账号路由 · 不执行", "Routes · no execution"))}
+func (r *routeEditor) view(w, height int) tea.View {
+	lines := []string{blue.Render(tr("路由预览 · 实际未执行", "Preview · Actual: no launch"))}
 	if len(r.rows) == 0 {
 		lines = append(lines, tr("没有可配置的账号", "No supported accounts"), "Esc")
 	} else {
@@ -211,10 +211,5 @@ func (r *routeEditor) view(w int) tea.View {
 			lines = append(lines, tr("←→ 账号  Enter 编辑", "←→ Account  Enter Edit"), tr("f 固定 a 自动 p 预览", "f Pin a Auto p Preview"), tr("s 保存  Esc 返回并弃草稿", "s Save  Esc Discard draft"))
 		}
 	}
-	for i := range lines {
-		lines[i] = fill(lines[i], w)
-	}
-	v := tea.NewView(strings.Join(lines, "\n"))
-	v.AltScreen = true
-	return v
+	return hubFrame(lines[:len(lines)-1], lines[len(lines)-1], w, height)
 }

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -79,6 +80,9 @@ func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		h.width, h.height = max(1, v.Width), max(1, v.Height)
 		h.offset = 0
+		if h.resources != nil && h.resources.scroll > 0 && h.height >= minRows && h.width >= minCols {
+			h.clampResourceScroll()
+		}
 	case projectResult:
 		cmd := p.apply(v)
 		if h.tab > 0 && h.tab < 4 && h.cursor == (hubKey{}) {
@@ -163,7 +167,7 @@ func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "G", "end":
 			p.pos = len(p.items) - 1
 		case "right":
-			h.offset = max(0, min(h.offset+h.width/2, ansi.StringWidth(one(item.Root))-h.width))
+			h.offset = max(0, min(h.offset+h.width/2, ansi.StringWidth(one(item.Root))-h.detailWidth()))
 			return h, nil
 		case "left":
 			h.offset = max(0, h.offset-h.width/2)
@@ -197,59 +201,118 @@ func (h *ProjectHub) View() tea.View {
 		v.AltScreen = true
 		return v
 	}
-	p := h.picker
-	w := h.width
-	var lines []string
-	add := func(s string) { lines = append(lines, fill(s, w)) }
 	if h.tab == 4 {
 		if h.routes != nil && h.routes.open {
-			return h.routes.view(h.width)
+			return h.routes.view(h.width, h.height)
 		}
 		return h.resourceView()
 	}
 	if h.tab != 0 {
 		return h.taskView()
 	}
-	if len(p.items) == 0 {
-		add(tr("项目中心", "Projects"))
-		add(tr("未发现 .noodle.toml", "No .noodle.toml found"))
-		add(h.tabs())
-		add(tr("q 退出", "q Quit"))
-	} else {
-		online, running, reviews, alerts := 0, 0, 0, 0
-		for _, item := range p.items {
-			if !item.Loading && !item.Offline {
-				online++
-				running += item.Running
-				reviews += item.Reviews
-				alerts += item.Alerts
-			}
-		}
-		add(blue.Render(fmt.Sprintf(tr("项目中心  在线 %d/%d", "Projects  Online %d/%d"), online, len(p.items))))
-		add(fmt.Sprintf(tr("运行 %d  待审 %d  告警 %d", "Run %d  Rev %d  Alerts %d"), running, reviews, alerts))
-		visible := max(1, h.height-7)
-		start := max(0, min(p.pos-visible/2, len(p.items)-visible))
-		for i := start; i < min(len(p.items), start+visible); i++ {
-			add(projectHubRow(p.items[i], i == p.pos, w))
-		}
-		item := p.items[p.pos]
-		detail := fmt.Sprintf(tr("工单 %d 运行 %d 待审 %d !%d", "Jobs %d Run %d Rev %d !%d"), item.Orders, item.Running, item.Reviews, item.Alerts)
-		if item.Loading {
-			detail = tr("读取中", "Loading")
-		} else if item.Offline {
-			detail = tr("调度器离线", "Scheduler offline")
-		}
-		add(detail)
-		add(ansi.Cut(one(item.Root), h.offset, h.offset+w))
-		if h.notice != "" {
-			add(warnStyle.Render(h.notice))
-		} else {
-			add(tr("Enter 仅打开可信项目", "Enter only if trusted"))
-		}
-		add(h.tabs())
-		add(tr("s 收藏  r 刷新  q 退出", "s Star  r Refresh  q Quit"))
+	p := h.picker
+	footer := tr("↑↓ 选 ←→ 路径 s 收藏 r 刷新 q 退出", "↑↓ Pick  ←→ Path  s Star  r Refresh  q Quit")
+	if h.width < 44 {
+		footer = tr("↑↓ 选 ←→ s 收藏 r 刷新 q 退", "↑↓ ←→ s Star r Reload q Quit")
 	}
-	v := tea.NewView(strings.Join(lines[:min(len(lines), h.height)], "\n"))
+	if len(p.items) == 0 {
+		return h.page([]string{blue.Render(tr("项目中心", "Projects")), tr("未发现 .noodle.toml", "No .noodle.toml found")}, tr("Tab 切页  q 退出", "Tab Pages  q Quit"))
+	}
+	online, running, reviews, alerts := 0, 0, 0, 0
+	for _, item := range p.items {
+		if !item.Loading && !item.Offline {
+			online++
+			running += item.Running
+			reviews += item.Reviews
+			alerts += item.Alerts
+		}
+	}
+
+	head := []string{
+		blue.Render(fmt.Sprintf(tr("项目中心  在线 %d/%d", "Projects  Online %d/%d"), online, len(p.items))),
+		fmt.Sprintf(tr("运行 %d  待审 %d  告警 %d", "Run %d  Rev %d  Alerts %d"), running, reviews, alerts),
+	}
+	item := p.items[p.pos]
+	detail := fmt.Sprintf(tr("工单 %d 运行 %d 待审 %d !%d", "Jobs %d Run %d Rev %d !%d"), item.Orders, item.Running, item.Reviews, item.Alerts)
+	if item.Loading {
+		detail = tr("读取中", "Loading")
+	} else if item.Offline {
+		detail = tr("调度器离线", "Scheduler offline")
+	}
+
+	note := tr("Enter 仅打开可信项目", "Enter only if trusted")
+	if h.notice != "" {
+		note = warnStyle.Render(h.notice)
+	}
+	details := []string{detail, h.pathLine(item.Root), note}
+	if h.split() {
+		details = append([]string{blue.Render(one(filepath.Base(item.Root)))}, details...)
+	}
+	return h.columns(head, len(p.items), p.pos, func(i, w int) string {
+		return projectHubRow(p.items[i], i == p.pos, w)
+	}, details, footer)
+}
+
+func (h *ProjectHub) split() bool { return h.width >= 80 }
+func (h *ProjectHub) detailWidth() int {
+	if h.split() {
+		return h.width - h.width/2 - 3
+	}
+	return h.width
+}
+func (h *ProjectHub) pathLine(root string) string {
+	return ansi.Cut(one(root), h.offset, h.offset+h.detailWidth())
+}
+
+func hubFrame(lines []string, footer string, w, height int) tea.View {
+	out := make([]string, height)
+	for i := range out {
+		var line string
+		if i < len(lines) {
+			line = lines[i]
+		}
+		if i == height-1 {
+			line = blue.Render(footer)
+		}
+		out[i] = fill(line, w)
+	}
+	v := tea.NewView(strings.Join(out, "\n"))
 	v.AltScreen = true
 	return v
+}
+
+func (h *ProjectHub) page(body []string, footer string) tea.View {
+	return hubFrame(append([]string{h.tabs()}, body...), footer, h.width, h.height)
+}
+
+// Keep the list cursor visible while reserving the last row for shortcuts.
+func (h *ProjectHub) columns(head []string, count, pos int, row func(int, int) string, details []string, footer string) tea.View {
+	available := h.height - 2 - len(head)
+	w, n := h.width, available
+	if h.split() {
+		w = h.width / 2
+	} else {
+		n = min(count, max(0, available-len(details)))
+	}
+	start := max(0, min(pos-n/2, count-n))
+	for i := 0; i < n; i++ {
+		var line string
+		if start+i < count {
+			line = row(start+i, w)
+		}
+		if h.split() {
+			line = fill(line, w) + muted.Render(" │ ")
+			if i < len(details) {
+				line += details[i]
+			}
+		}
+		head = append(head, line)
+	}
+	if !h.split() {
+		if count > 0 && len(head)+len(details) < h.height-2 {
+			head = append(head, muted.Render(strings.Repeat("─", w)))
+		}
+		head = append(head, details...)
+	}
+	return h.page(head, footer)
 }

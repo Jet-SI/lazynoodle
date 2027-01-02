@@ -114,12 +114,15 @@ func (h *ProjectHub) finishImport(result importResult) {
 		for i, e := range next.entries {
 			if e.account.Name == name {
 				next.pos = i
-				next.scroll = min(old.scroll, max(0, len(e.lines(h.width))-max(1, h.height-4)))
+				next.scroll = old.scroll
 				break
 			}
 		}
 	}
 	h.resources = next
+	if next.scroll > 0 {
+		h.clampResourceScroll()
+	}
 	h.imports.quotaTime, h.imports.usageTime = fresh.imports.quotaTime, fresh.imports.usageTime
 }
 
@@ -146,6 +149,9 @@ func (s importState) header(resources bool, width int) string {
 	}
 	if status.failed {
 		return mode + "  " + warnStyle.Render(tr("刷新失败·旧数据", "Failed · kept data"))
+	}
+	if stamp.IsZero() {
+		return mode
 	}
 	label := tr("OF 文件 ", "OF file ")
 	if resources && s.accounts != "" && s.usage != "" {

@@ -2,10 +2,13 @@ package tui
 
 import (
 	"fmt"
+	"math"
+	"slices"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"lazynoodle/internal/ofstats"
 )
 
@@ -66,18 +69,48 @@ func (h *ProjectHub) ImportResources(accounts, usage string) error {
 	return nil
 }
 
+// Preserve snapshot indices for refresh and route editing. Display groups in
+// first-seen order, with keyboard traversal matching the visible order.
+func (b *resourceBook) grouped() []int {
+	var agents []string
+	groups := map[string][]int{}
+	for i, e := range b.entries {
+		key := strings.ToLower(one(e.account.Agent))
+		if groups[key] == nil {
+			agents = append(agents, key)
+		}
+		groups[key] = append(groups[key], i)
+	}
+	var order []int
+	for _, agent := range agents {
+		order = append(order, groups[agent]...)
+	}
+	return order
+}
+
+func (h *ProjectHub) resourceHeight() int {
+	n := h.height - 3
+	if !h.split() {
+		n -= min(len(h.resources.entries), max(2, n/3))
+	}
+	return n
+}
+
 func (h *ProjectHub) resourceKey(key string) {
 	b := h.resources
 	if len(b.entries) == 0 {
 		return
 	}
 	switch key {
-	case "right", "l":
-		b.pos = (b.pos + 1) % len(b.entries)
+	case "right", "l", "left", "h":
+		order := b.grouped()
+		step := 1
+		if key == "left" || key == "h" {
+			step = -1
+		}
+		b.pos = order[(slices.Index(order, b.pos)+step+len(order))%len(order)]
 		b.scroll = 0
-	case "left", "h":
-		b.pos = (b.pos + len(b.entries) - 1) % len(b.entries)
-		b.scroll = 0
+		return
 	case "down", "j":
 		b.scroll++
 	case "up", "k":
@@ -85,27 +118,43 @@ func (h *ProjectHub) resourceKey(key string) {
 	case "home", "g":
 		b.scroll = 0
 	case "end", "G":
-		b.scroll = len(b.entries[b.pos].lines(h.width))
+		b.scroll = math.MaxInt
+	default:
+		return
 	}
-	b.scroll = max(0, min(b.scroll, len(b.entries[b.pos].lines(h.width))-(h.height-4)))
+	h.clampResourceScroll()
+}
+
+func (h *ProjectHub) clampResourceScroll() {
+	b := h.resources
+	b.scroll = max(0, min(b.scroll, len(h.resourceDetails())-h.resourceHeight()))
+}
+
+func quotaLeft(l ofstats.Limit) string {
+	return fmt.Sprintf("%g%%", float64(int((100-l.Used)*100+0.5))/100)
+}
+
+func quotaBar(l ofstats.Limit, n int) string {
+	full := int((100-l.Used)*float64(n)/100 + 0.5)
+	return strings.Repeat("█", full) + strings.Repeat("░", n-full)
 }
 
 func (e resourceEntry) lines(width int) []string {
 	a, u := e.account, e.usage
-	lines := []string{one(strings.Join([]string{a.Agent, a.Plan, a.State}, " "))}
-	if lines[0] == "" {
-		lines = nil
-	}
+	lines := []string{blue.Render(one(strings.Join([]string{a.Name, a.Plan, a.State}, " ")))}
 	if len(a.Limits) == 0 {
 		lines = append(lines, muted.Render(tr("暂无额度数据", "No quota data")))
 	}
 	now := time.Now()
 	for _, l := range a.Limits {
-		label := fmt.Sprintf(tr("剩余 %g%%", "%g%% left"), float64(int((100-l.Used)*100+0.5))/100)
+		label := fmt.Sprintf(tr("剩余 %s", "%s left"), quotaLeft(l))
+		title := one(l.Title)
+		n := max(5, min(20, width-ansi.StringWidth(label+title)-4))
+		line := label + "  " + quotaBar(l, n) + "  " + title
 		if l.Used >= 95 {
-			label = warnStyle.Render(label)
+			line = warnStyle.Render(line)
 		}
-		lines = append(lines, label+"  "+one(l.Title))
+		lines = append(lines, line)
 		if series, ok := e.history[l.Title]; ok {
 			if eta, ok := series.estimate(now); ok {
 				when := eta.Local().Format("01-02 15:04")
@@ -126,18 +175,31 @@ func (e resourceEntry) lines(width int) []string {
 			lines = append(lines, muted.Render(tr("重置 ", "Reset ")+label))
 		}
 	}
-	title := tr("每日 Token · 最新在前", "Daily tokens · newest first")
-	if u.Partial {
-		title = tr("部分数据 · 每日 Token", "Partial · daily tokens")
-	}
-	lines = append(lines, blue.Render(title))
 	if len(u.Days) == 0 {
-		return append(lines, muted.Render(tr("暂无用量数据", "No usage data")))
+		msg := tr("暂无用量数据", "No usage data")
+		if u.Partial {
+			msg = tr("部分数据 · ", "Partial · ") + msg
+		}
+		return append(lines, muted.Render(msg))
+	}
+	title := tr("每日 Token", "Daily tokens")
+	if u.Partial {
+		title = tr("部分数据", "Partial") + " · " + title
 	}
 	var peak int64
 	for _, d := range u.Days {
 		peak = max(peak, d.Tokens)
 	}
+	if len(u.Days) > 1 && peak > 0 {
+		var trend strings.Builder
+		levels := []rune("▁▂▃▄▅▆▇█")
+		n := min(len(u.Days), max(2, min(24, width-ansi.StringWidth(title)-2)))
+		for _, d := range u.Days[len(u.Days)-n:] {
+			trend.WriteRune(levels[int(float64(d.Tokens)/float64(peak)*7)])
+		}
+		title += " →" + trend.String()
+	}
+	lines = append(lines, blue.Render(title))
 	for i := len(u.Days) - 1; i >= 0; i-- {
 		d := u.Days[i]
 		n := 0
@@ -149,28 +211,66 @@ func (e resourceEntry) lines(width int) []string {
 	return lines
 }
 
+func (h *ProjectHub) resourceDetails() []string {
+	b := h.resources
+	body := b.entries[b.pos].lines(h.detailWidth())
+	if h.routes != nil {
+		body = slices.Insert(body, 1, muted.Render(tr("e 路由预览 · 实际未知", "e Preview · Actual unknown")))
+	}
+	return body
+}
+
 func (h *ProjectHub) resourceView() tea.View {
 	b := h.resources
-	lines := []string{blue.Render(h.tabs()), h.imports.header(true, h.width)}
-	if len(b.entries) == 0 {
-		lines = append(lines, tr("没有账号", "No accounts"))
-	} else {
-		e := b.entries[b.pos]
-		lines = append(lines, selectedRow.Render(fill(fmt.Sprintf("%d/%d  %s", b.pos+1, len(b.entries), one(e.account.Name)), h.width)))
-		body := e.lines(h.width)
-		n := h.height - 4
-		start := min(b.scroll, max(0, len(body)-n))
-		lines = append(lines, body[start:min(len(body), start+n)]...)
-	}
+	head := []string{h.imports.header(true, h.width)}
+	footer := tr("←→ 账号 ↑↓ 滚动 r 刷新 q 退", "←→ Acct ↑↓ r Reload q Quit")
 	if h.routes != nil {
-		lines = append(lines, tr("e 路由 ←→ 账号 r 刷新 q 退", "e Routes ←→ Acct r Load q"))
-	} else {
-		lines = append(lines, tr("←→ 账号 ↑↓ 滚动 r 刷新 q 退", "←→ Acct ↑↓ r Reload q Quit"))
+		footer = tr("e 路由 ←→ 账号 ↑↓ r 刷新 q", "e Routes ←→ Acct ↑↓ r Load q")
 	}
-	for i, s := range lines {
-		lines[i] = fill(s, h.width)
+	if h.width >= 48 {
+		footer = tr("←→ 账号  ↑↓ 滚动  r 刷新  q 退出", "←→ Account  ↑↓ Scroll  r Reload  q Quit")
+		if h.routes != nil {
+			footer = tr("e 路由  ", "e Routes ") + footer
+		}
 	}
-	v := tea.NewView(strings.Join(lines, "\n"))
-	v.AltScreen = true
-	return v
+	if len(b.entries) == 0 {
+		return h.page(append(head, tr("没有账号", "No accounts")), footer)
+	}
+	order := b.grouped()
+	pos := slices.Index(order, b.pos)
+	if h.width >= 48 {
+		head[0] = fill(head[0], h.width-12) + blue.Render(fmt.Sprintf("%d / %d", pos+1, len(order)))
+	}
+	previous := ""
+	row := func(i, w int) string {
+		a := b.entries[order[i]].account
+		agent := nonEmpty(one(a.Agent), tr("未分组", "Other"))
+		if strings.EqualFold(agent, previous) {
+			agent = "└"
+		} else {
+			previous = agent
+		}
+		cursor := "  "
+		if order[i] == b.pos {
+			cursor = "> "
+		}
+		left := ""
+		if len(a.Limits) > 0 {
+			l := a.Limits[0]
+			left = " " + quotaLeft(l)
+			if w >= 46 {
+				left = " " + fill(one(l.Title), 6) + " " + quotaBar(l, 7) + left
+			}
+		}
+		name := fill(agent, min(11, w/4)) + " " + one(a.Name)
+		line := cursor + fill(name, w-2-ansi.StringWidth(left)) + left
+		if order[i] == b.pos {
+			return selectedRow.Render(line)
+		}
+		return line
+	}
+	body := h.resourceDetails()
+	n := h.resourceHeight()
+	start := min(b.scroll, max(0, len(body)-n))
+	return h.columns(head, len(order), pos, row, body[start:min(len(body), start+n)], footer)
 }
