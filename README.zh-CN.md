@@ -83,6 +83,8 @@ lazynoodle projects ~/Project --lang zh
 lazynoodle projects --accounts examples/openfactory/accounts.json --usage examples/openfactory/usage.json
 ```
 
+[查看用量页截图](docs/usage.png) · [观看账号切换演示](docs/usage.gif)
+
 提供任一文件即可打开 **5 用量**。按 **←/→** 切换查看账号，**↑/↓** 滚动。真实数据可使用同一环境下的 OpenFactory `accounts --json` 和 `usage --json` 私有导出文件。按账号名称精确匹配，仅显示有记录的日期，条形长度以当前账号的单日峰值为基准。此视图不会登录、切换执行账号或实时同步，不能与 LazyNoodle 的 `--json` 联用。
 
 在 **3 待办** 或 **5 用量** 按 **r** 重读对应的本地文件。按 **w** 开关每 15 秒自动刷新，默认关闭。两个页面分别设置，切换页面后仍生效。时间取文件的本地修改时间，同时提供额度和用量时取较早者。任一资源文件读取或校验失败，整组保留上次成功的数据。刷新不会运行 OpenFactory，只有更新导出文件后才能看到新数据。

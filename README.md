@@ -83,6 +83,8 @@ Preview quota and daily token usage with synthetic data from the repository root
 lazynoodle projects --accounts examples/openfactory/accounts.json --usage examples/openfactory/usage.json
 ```
 
+[Open the usage screenshot](docs/usage.png) · [Watch the account switch](docs/usage.gif)
+
 **5** appears when either file is provided. Switch accounts with **←/→** and scroll with **↑/↓**. For your own data, use private exports from OpenFactory's `accounts --json` and `usage --json`. Match accounts by exact name and use exports from the same environment. Rows show reported days only. Bars are scaled to each account's peak. No login, account switching for execution or live sync is performed. Resource files are interactive only and cannot be combined with LazyNoodle's `--json`.
 
 In **3 Needs** or **5 Usage**, press **r** to reread the corresponding local exports. **w** toggles a 15-second refresh for that view, off by default. Each view keeps its own setting while you switch tabs. The time shown is the local file modification time, or the older of the two resource files. If either resource file fails validation, the entire previous resource view is retained. Refresh does not run OpenFactory. Update the exports separately.

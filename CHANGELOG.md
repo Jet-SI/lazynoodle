@@ -1,5 +1,23 @@
 # Release history · 版本记录
 
+## [v2.2.0](https://github.com/Jet-SI/lazynoodle/releases/tag/v2.2.0)
+
+### Agent visibility and resource management
+
+- Follow active workflow paths and see confirmed outcomes. Set `LAZYNOODLE_MOTION=off` to disable animation.
+- Inspect OpenFactory v1 needs, quotas and daily token usage. Press **r** to reload files or **w** to watch them every 15 seconds. Failed refreshes retain the last good snapshot.
+- Estimate quota exhaustion from local samples. Preview optional Codex and Claude profile selection. Routing requires explicit configuration and separately exported snapshots.
+- Try the usage view with the included example files. Existing projects need no configuration changes.
+
+### 工作流与资源管理
+
+- 工作台提示已确认的任务结果，拓扑突出正在执行的路径。设置 `LAZYNOODLE_MOTION=off` 可关闭动画。
+- 项目中心读取 OpenFactory v1 待办、额度和每日 Token 用量。按 **r** 重读文件，按 **w** 开关每 15 秒重读。读取失败保留上次成功的数据。
+- 样本充足时显示预计用尽时间。可选配 Codex 和 Claude 多账号路由。需另行导出快照，默认不会切换执行账号。
+- 发布包附带示例数据，可离线体验用量页。现有项目无需更改配置。
+
+[Usage demo](https://github.com/Jet-SI/lazynoodle/blob/v2.2.0/docs/usage.gif) · [Account routing](https://github.com/Jet-SI/lazynoodle/blob/v2.2.0/docs/account-routing.md)
+
 ## [v2.1.0](https://github.com/Jet-SI/lazynoodle/releases/tag/v2.1.0)
 
 ### One dashboard, simpler startup
