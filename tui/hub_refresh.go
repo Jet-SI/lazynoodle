@@ -81,20 +81,21 @@ func (h *ProjectHub) refreshImport(resources bool) tea.Cmd {
 	}
 }
 
-func (h *ProjectHub) finishImport(result importResult) {
+func (h *ProjectHub) finishImport(result importResult) tea.Cmd {
 	status := h.importStatus(result.resources)
 	if !status.pending {
-		return
+		return nil
 	}
 	status.pending = false
 	status.failed = result.err != nil
 	if status.failed {
 		if result.resources && h.resources != nil {
+			h.quota.stop()
 			for i := range h.resources.entries {
 				h.resources.entries[i].history = nil
 			}
 		}
-		return
+		return nil
 	}
 	fresh := result.fresh
 	if !result.resources {
@@ -103,13 +104,13 @@ func (h *ProjectHub) finishImport(result importResult) {
 		if h.tab == 2 && h.cursor == (hubKey{}) {
 			h.move(0)
 		}
-		return
+		return nil
 	}
 	// Both exports form one view. Keep the account selected at completion,
 	// even if the user moved while reading or the export changed order.
 	old, next := h.resources, fresh.resources
 	next.observe(old, fresh.imports.quotaTime, time.Now())
-	if len(old.entries) > 0 {
+	if old != nil && len(old.entries) > 0 {
 		name := old.entries[old.pos].account.Name
 		for i, e := range next.entries {
 			if e.account.Name == name {
@@ -124,6 +125,7 @@ func (h *ProjectHub) finishImport(result importResult) {
 		h.clampResourceScroll()
 	}
 	h.imports.quotaTime, h.imports.usageTime = fresh.imports.quotaTime, fresh.imports.usageTime
+	return h.startQuotaMotion(old, time.Now())
 }
 
 func (s importState) header(resources bool, width int) string {

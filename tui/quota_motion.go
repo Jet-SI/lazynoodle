@@ -1,0 +1,114 @@
+package tui
+
+import (
+	"os"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"lazynoodle/internal/ofstats"
+)
+
+type quotaKey struct{ name, agent, title string }
+type quotaTick uint64
+
+type quotaMotion struct {
+	ticket   quotaTick
+	from     map[quotaKey]float64
+	start    time.Time
+	progress float64
+	interval time.Duration
+}
+
+const quotaDuration = 500 * time.Millisecond
+
+func (h *ProjectHub) quotaInterval() time.Duration {
+	if h.tab != 4 || h.width < minCols || h.height < minRows ||
+		h.routes != nil && h.routes.open ||
+		strings.EqualFold(strings.TrimSpace(os.Getenv("LAZYNOODLE_MOTION")), "off") {
+		return 0
+	}
+	if h.width < 80 || os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_CLIENT") != "" || os.Getenv("SSH_TTY") != "" {
+		return time.Second / 4
+	}
+	return (time.Second + 11) / 12
+}
+
+// Duplicate titles have no stable identity across reordered exports.
+// Used is always in [0,100], so a negative value marks an ambiguous key.
+func quotaValues(book *resourceBook) map[quotaKey]float64 {
+	values := make(map[quotaKey]float64)
+	for _, e := range book.entries {
+		a := e.account
+		for _, l := range a.Limits {
+			key := quotaKey{a.Name, a.Agent, l.Title}
+			if _, exists := values[key]; exists {
+				values[key] = -1
+			} else {
+				values[key] = l.Used
+			}
+		}
+	}
+	return values
+}
+
+func (m *quotaMotion) stop() {
+	*m = quotaMotion{ticket: m.ticket}
+}
+
+func (h *ProjectHub) startQuotaMotion(old *resourceBook, now time.Time) tea.Cmd {
+	m := &h.quota
+	previous := *m
+	m.stop()
+	delay := h.quotaInterval()
+	if delay == 0 || old == nil || len(old.entries) == 0 {
+		return nil
+	}
+	before := quotaValues(old)
+	for k, used := range quotaValues(h.resources) {
+		if v, ok := before[k]; ok && v >= 0 && used >= 0 && v != used {
+			if m.from == nil {
+				m.from = make(map[quotaKey]float64)
+			}
+			// A second refresh starts at the last displayed position.
+			m.from[k] = previous.display(k, v)
+		}
+	}
+	if len(m.from) == 0 {
+		return nil
+	}
+	m.start, m.interval = now, delay
+	return m.next()
+}
+
+func (m *quotaMotion) next() tea.Cmd {
+	m.ticket++
+	ticket := m.ticket
+	return tea.Tick(m.interval, func(time.Time) tea.Msg { return ticket })
+}
+
+func (h *ProjectHub) advanceQuota(tick quotaTick, now time.Time) tea.Cmd {
+	m := &h.quota
+	if m.from == nil || tick != m.ticket {
+		return nil
+	}
+	elapsed := now.Sub(m.start)
+	if elapsed >= quotaDuration || elapsed+m.interval > 600*time.Millisecond || h.quotaInterval() != m.interval {
+		m.stop()
+		return nil
+	}
+	m.progress = float64(elapsed) / float64(quotaDuration)
+	return m.next()
+}
+
+func (m quotaMotion) display(k quotaKey, used float64) float64 {
+	if start, ok := m.from[k]; ok {
+		return start + (used-start)*m.progress
+	}
+	return used
+}
+
+func (m quotaMotion) bar(a ofstats.Account, l ofstats.Limit, n int) string {
+	l.Used = m.display(quotaKey{a.Name, a.Agent, l.Title}, l.Used)
+	return quotaBar(l, n)
+}

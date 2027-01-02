@@ -64,6 +64,7 @@ func (h *ProjectHub) ImportResources(accounts, usage string) error {
 	h.imports.accounts, h.imports.usage = accounts, usage
 	h.imports.quotaTime, h.imports.usageTime = quotaTime, usageTime
 	book.observe(nil, quotaTime, time.Now())
+	h.quota.stop()
 	h.resources = book
 	h.tab = 4
 	return nil
@@ -139,7 +140,7 @@ func quotaBar(l ofstats.Limit, n int) string {
 	return strings.Repeat("█", full) + strings.Repeat("░", n-full)
 }
 
-func (e resourceEntry) lines(width int) []string {
+func (e resourceEntry) lines(width int, motion quotaMotion) []string {
 	a, u := e.account, e.usage
 	lines := []string{blue.Render(one(strings.Join([]string{a.Name, a.Plan, a.State}, " ")))}
 	if len(a.Limits) == 0 {
@@ -150,7 +151,7 @@ func (e resourceEntry) lines(width int) []string {
 		label := fmt.Sprintf(tr("剩余 %s", "%s left"), quotaLeft(l))
 		title := one(l.Title)
 		n := max(5, min(20, width-ansi.StringWidth(label+title)-4))
-		line := label + "  " + quotaBar(l, n) + "  " + title
+		line := label + "  " + motion.bar(a, l, n) + "  " + title
 		if l.Used >= 95 {
 			line = warnStyle.Render(line)
 		}
@@ -213,7 +214,7 @@ func (e resourceEntry) lines(width int) []string {
 
 func (h *ProjectHub) resourceDetails() []string {
 	b := h.resources
-	body := b.entries[b.pos].lines(h.detailWidth())
+	body := b.entries[b.pos].lines(h.detailWidth(), h.quota)
 	if h.routes != nil {
 		body = slices.Insert(body, 1, muted.Render(tr("e 路由预览 · 实际未知", "e Preview · Actual unknown")))
 	}
@@ -265,7 +266,7 @@ func (h *ProjectHub) resourceView() tea.View {
 			}
 			left = " " + quotaLeft(l)
 			if w >= 46 {
-				left = " " + fill(one(l.Title), 6) + " " + quotaBar(l, 7) + left
+				left = " " + fill(one(l.Title), 6) + " " + h.quota.bar(a, l, 7) + left
 			}
 		}
 		name := fill(agent, min(11, w/4)) + " " + one(a.Name)

@@ -12,6 +12,7 @@ import (
 )
 
 type ProjectHub struct {
+	quota                 quotaMotion
 	routes                *routeEditor
 	expiry                time.Time
 	imports               importState
@@ -65,6 +66,8 @@ func (h *ProjectHub) Init() tea.Cmd {
 func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	p := &h.picker
 	switch v := msg.(type) {
+	case quotaTick:
+		return h, h.advanceQuota(v, time.Now())
 	case importTick:
 		return h, h.watchTick(v)
 	case forecastExpiry:
@@ -73,13 +76,16 @@ func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return h, h.scheduleExpiry(time.Now())
 		}
 	case importResult:
-		h.finishImport(v)
+		motion := h.finishImport(v)
 		if v.resources {
-			return h, h.scheduleExpiry(time.Now())
+			return h, tea.Batch(motion, h.scheduleExpiry(time.Now()))
 		}
 	case tea.WindowSizeMsg:
 		h.width, h.height = max(1, v.Width), max(1, v.Height)
 		h.offset = 0
+		if h.quota.from != nil && h.quotaInterval() != h.quota.interval {
+			h.quota.stop()
+		}
 		if h.resources != nil && h.resources.scroll > 0 && h.height >= minRows && h.width >= minCols {
 			h.clampResourceScroll()
 		}
@@ -106,6 +112,7 @@ func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return h, nil
 		}
 		if h.tab == 4 && key == "e" && h.routes != nil {
+			h.quota.stop()
 			h.openRoutes()
 			return h, nil
 		}
@@ -131,6 +138,9 @@ func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				h.tab = (h.tab + n - 1) % n
 			default:
 				h.tab = int(key[0] - '1')
+			}
+			if h.tab != 4 {
+				h.quota.stop()
 			}
 			h.offset = 0
 			h.move(0)
