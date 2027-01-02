@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -10,6 +11,9 @@ func panelFrame(title, counter string, lines []string, width, height int, focuse
 	return alertFrame(title, counter, lines, width, height, focused, 0)
 }
 func alertFrame(title, counter string, lines []string, width, height int, focused bool, level int) []string {
+	return coloredFrame(title, counter, lines, width, height, focused, level, theme.Success)
+}
+func coloredFrame(title, counter string, lines []string, width, height int, focused bool, level int, focusColor color.Color) []string {
 	if height <= 0 {
 		return nil
 	}
@@ -23,7 +27,7 @@ func alertFrame(title, counter string, lines []string, width, height int, focuse
 	} else if level == quiet {
 		style = warnStyle
 	} else if focused {
-		style = style.Foreground(theme.Success)
+		style = style.Foreground(focusColor)
 	}
 	heading := style.Bold(true)
 	if level == 0 && !focused {

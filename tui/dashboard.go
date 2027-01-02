@@ -321,6 +321,9 @@ func (w Workspace) sidebar(width int) []string {
 					label = item.Started.Local().Format("15:04") + " " + label
 				}
 				badge := item.badge()
+				if w.motion.effects.pulse && runningState(item.State) && item.alert.level == 0 && badge == stateBadge(item.State) {
+					badge = w.liveStyle().Render(ansi.Strip(badge))
+				}
 				// Preserve delivery and alert badges when they take precedence over completion.
 				if (item.State == "completed" || item.State == "done") && item.alert.level == 0 && item.audit.Base == "" && item.Decision == "" {
 					badge = stateBadge(item.State)
@@ -338,7 +341,7 @@ func (w Workspace) sidebar(width int) []string {
 				content = append(content, text+" "+badge)
 			}
 		}
-		lines = append(lines, panelFrame("─"+title+" ", counter, content, width, a.h, active && !w.focus)...)
+		lines = append(lines, w.panel("─"+title+" ", counter, content, width, a.h, active && !w.focus)...)
 	}
 	for len(lines) < w.height-1-w.navHeight() {
 		lines = append(lines, fill("", width))
@@ -461,7 +464,7 @@ func (w Workspace) screen() string {
 				counter = hint + counter
 			}
 		}
-		for i, line := range panelFrame(title, counter, lines, r+4, h+2, w.focus) {
+		for i, line := range w.panel(title, counter, lines, r+4, h+2, w.focus) {
 			if l > 0 && i == (h+2)/2 {
 				out[i] += blue.Render("↔") + line
 			} else {

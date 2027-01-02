@@ -216,7 +216,7 @@ func run() error {
 			fmt.Println(ansi.Strip(board.View().Content))
 			return nil
 		}
-		_, err = tea.NewProgram(board).Run()
+		_, err = tea.NewProgram(board.Interactive()).Run()
 		return err
 	}
 	if guide {

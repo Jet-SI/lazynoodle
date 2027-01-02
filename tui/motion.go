@@ -16,6 +16,7 @@ type motionPath []motionCell
 // Paths are immutable between input/snapshot updates. A frame only advances
 // the cursor and arms one new ticket, never entering Model.Update or refresh.
 type motionClock struct {
+	effects  boardEffects
 	ticket   motionTick
 	interval time.Duration
 	frame    uint64
@@ -29,11 +30,15 @@ func (m *motionClock) next() tea.Cmd {
 }
 
 func (w Workspace) motionInterval() time.Duration {
-	if w.err != nil || !w.graphOpen() || w.tooSmall() || w.pool != nil || w.checks.open || w.dev.trends ||
+	if w.err != nil || w.tooSmall() || w.pool != nil || w.checks.open || w.dev.trends ||
 		w.settings != nil || w.studio.menu != "" || w.monitor != nil || w.picker.open || w.teamOpen ||
-		w.steerOpen || w.confirm != "" || w.help || w.taskEditor.open || len(w.rows) == 0 ||
-		len(w.snapshot.Active) == 0 || strings.EqualFold(strings.TrimSpace(os.Getenv("LAZYNOODLE_MOTION")), "off") {
+		w.steerOpen || w.confirm != "" || w.help || w.taskEditor.open || strings.EqualFold(strings.TrimSpace(os.Getenv("LAZYNOODLE_MOTION")), "off") {
 		return 0
+	}
+	// Steady status pulses only change every quarter second.
+	e := w.motion.effects
+	if w.page == 0 && e.pulse && e.logo == 0 && e.focus == 0 && e.outcome == 0 {
+		return time.Second / 4
 	}
 	if w.compactTerminal() || w.width < 80 || os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_CLIENT") != "" || os.Getenv("SSH_TTY") != "" {
 		return time.Second / 4
@@ -42,10 +47,19 @@ func (w Workspace) motionInterval() time.Duration {
 }
 
 func (w Workspace) scheduleAnimation(cmd tea.Cmd) (tea.Model, tea.Cmd) {
+	e := &w.motion.effects
+	e.pulse = w.boardPulse()
+	if w.navHeight() != 2 {
+		e.logo = 0
+		e.outcome = 0
+	}
 	delay := w.motionInterval()
 	w.motion.paths = nil
 	w.animationPending = false
-	if delay > 0 {
+	if delay == 0 {
+		*e = boardEffects{started: e.started}
+	}
+	if delay > 0 && w.graphOpen() && len(w.rows) > 0 && len(w.snapshot.Active) > 0 {
 		live := w.runningRows()
 		_, width, h := w.cols()
 		switch {
@@ -65,7 +79,7 @@ func (w Workspace) scheduleAnimation(cmd tea.Cmd) (tea.Model, tea.Cmd) {
 		// until the next snapshot, without scheduling a timer for a bare root.
 		w.animationPending = len(w.motion.paths) > 0 || len(w.rows) == 1 && w.rows[0].ID == "root"
 	}
-	if len(w.motion.paths) == 0 {
+	if len(w.motion.paths) == 0 && !e.active() {
 		w.motion.interval = 0
 		w.motion.frame = 0
 	} else if w.motion.interval != delay {

@@ -1,0 +1,129 @@
+package tui
+
+import (
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"testing"
+	"time"
+)
+
+func TestBoardEffects(t *testing.T) {
+	for _, width := range []int{48, 100} {
+		w := motionBoard(t, false)
+		w.switchTo(0)
+		w.snapshot.Active = nil
+		w.width = width
+		update := func(msg tea.Msg) tea.Cmd {
+			t.Helper()
+			m, c := w.Update(msg)
+			w = m.(Workspace)
+			checkTerminalSize(t, w)
+			return c
+		}
+		drain := func() {
+			t.Helper()
+			for i := 0; i < 15 && w.motion.interval > 0; i++ {
+				update(w.motion.ticket)
+			}
+			if w.motion.interval != 0 || w.motion.effects.active() {
+				t.Fatal("timer did not stop")
+			}
+		}
+		size := tea.WindowSizeMsg{Width: width, Height: 30}
+		if update(size) == nil || w.motion.effects.logo != logoSpan {
+			t.Fatal("no startup")
+		}
+		start := w.brand()
+		update(w.motion.ticket)
+		if w.brand() == start || ansi.Strip(w.brand()) != "LazyNoodle" {
+			t.Fatal("brand geometry")
+		}
+		drain()
+		update(size)
+		if w.motion.effects.logo != 0 {
+			t.Fatal("resize replayed logo")
+		}
+		update(tea.KeyPressMsg{Code: '4'})
+		if w.motion.effects.focus == 0 {
+			t.Fatal("focus transition")
+		}
+		drain()
+		w.switchTo(0)
+		w.snapshot.Active = []Session{{ID: "a", Status: "running"}}
+		update(size)
+		if w.motion.interval != time.Second/4 {
+			t.Fatal("excess pulse rate")
+		}
+		first := w.liveStyle().Render("agent")
+		for w.motion.frame < 3 && w.motion.interval > 0 {
+			update(w.motion.ticket)
+		}
+		if first == w.liveStyle().Render("agent") {
+			t.Fatal("missing breath")
+		}
+		stale := w.motion.ticket
+		w.help = true
+		update(size)
+		if w.motion.interval != 0 || update(stale) != nil {
+			t.Fatal("hidden clock")
+		}
+		w.help = false
+		update(size)
+		if w.motion.interval <= 0 || update(stale) != nil {
+			t.Fatal("stale tick")
+		}
+		t.Setenv("LAZYNOODLE_MOTION", "off")
+		update(w.motion.ticket)
+		if w.motion.interval != 0 || w.motion.effects.active() {
+			t.Fatal("off")
+		}
+	}
+}
+
+func TestResultRequiresObservedTransition(t *testing.T) {
+	for state, want := range map[string]string{"done": "✓", "completed": "✓", "failed": "×", "cancelled": " ", "": " "} {
+		w := motionBoard(t, false)
+		w.motion.effects.started = true
+		w.snapshot.Active = nil
+		w.snapshot.History.Index = map[string]record{"a": {ID: "a", State: state}}
+		w.observeBoard(w, snapshotMsg{})
+		if w.resultMark() != " " {
+			t.Fatal("replayed history")
+		}
+		before := w
+		before.snapshot.History.Index = nil
+		before.snapshot.Active = []Session{{ID: "a", Status: "running"}}
+		w.observeBoard(before, snapshotMsg{})
+		if ansi.Strip(w.resultMark()) != want {
+			t.Fatal(state, w.resultMark())
+		}
+		w.motion.effects.advance(time.Second)
+		if w.resultMark() != " " {
+			t.Fatal("stuck result")
+		}
+	}
+}
+
+func TestInteractiveDemoMotion(t *testing.T) {
+	t.Setenv("LAZYNOODLE_MOTION", "")
+	d := NewDemo().Interactive()
+	m, cmd := d.Update(tea.WindowSizeMsg{Width: 48, Height: 40})
+	d = m.(Demo)
+	if cmd == nil || d.board.client != nil || d.board.motion.interval != time.Second/4 {
+		t.Fatal("demo clock")
+	}
+	tick, ok := cmd().(motionTick)
+	if !ok {
+		t.Fatal("non-animation command")
+	}
+	first := d.View().Content
+	m, _ = d.Update(tick)
+	d = m.(Demo)
+	if first == d.View().Content {
+		t.Fatal("no visible animation")
+	}
+	m, c := d.Update(tea.KeyPressMsg{Code: '8'})
+	if c != nil || m.(Demo).board.motion.interval != 0 {
+		t.Fatal("timer behind monitor")
+	}
+}
