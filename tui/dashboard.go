@@ -282,6 +282,18 @@ func (w *Workspace) point(m tea.Mouse, delta int) {
 		return
 	}
 }
+func (r row) canPulse(badge string) bool {
+	return runningState(r.State) && r.alert.level == 0 && badge == stateBadge(r.State)
+}
+
+func (a part) visibleRows(w Workspace) (int, []row) {
+	start := a.start
+	if w.page == 0 && ((a.page == 1 && w.tabs[1] == 0 && w.query[1] == "" && !w.searching) || (a.page == 3 && w.compactTerminal())) {
+		start = 0
+	}
+	return start, a.list[start:min(len(a.list), start+max(0, a.h-2))]
+}
+
 func (w Workspace) sidebar(width int) []string {
 	var lines []string
 	for _, a := range w.panes() {
@@ -293,7 +305,6 @@ func (w Workspace) sidebar(width int) []string {
 		if agentList {
 			title = tr("执行者", "Agents")
 			a.pos = 0
-			a.start = 0
 		}
 		if p == 1 && w.leftovers {
 			title = tr("遗留工作树 · w 返回", "Leftover worktrees · w Back")
@@ -301,7 +312,6 @@ func (w Workspace) sidebar(width int) []string {
 		recent := w.compactTerminal() && w.page == 0 && p == 3
 		if recent {
 			title = tr("最近记录", "Recent runs")
-			a.start = 0
 		}
 		counter := ""
 		if len(a.list) == 0 {
@@ -311,8 +321,9 @@ func (w Workspace) sidebar(width int) []string {
 			if agentList {
 				counter = fmt.Sprintf(" %d ", len(a.list))
 			}
-			for i := a.start; i < min(len(a.list), a.start+a.h-2); i++ {
-				item := a.list[i]
+			start, rows := a.visibleRows(w)
+			for offset, item := range rows {
+				i := start + offset
 				label := item.prefix + one(item.Title)
 				if p == 1 && w.tabs[p] == 0 && !strings.HasPrefix(item.key, "dep:") && item.Step != "" && item.prefix != "" && !strings.HasPrefix(item.key, "past:") {
 					label = item.prefix + one(item.Step) + " · " + one(item.Agent)
@@ -321,7 +332,7 @@ func (w Workspace) sidebar(width int) []string {
 					label = item.Started.Local().Format("15:04") + " " + label
 				}
 				badge := item.badge()
-				if w.motion.effects.pulse && runningState(item.State) && item.alert.level == 0 && badge == stateBadge(item.State) {
+				if w.motion.effects.pulse && item.canPulse(badge) {
 					badge = w.liveStyle().Render(ansi.Strip(badge))
 				}
 				// Preserve delivery and alert badges when they take precedence over completion.

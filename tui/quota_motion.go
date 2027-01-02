@@ -65,17 +65,38 @@ func (h *ProjectHub) startQuotaMotion(old *resourceBook, now time.Time) tea.Cmd 
 		return nil
 	}
 	before := quotaValues(old)
+	inFlight := previous.interval == delay && now.Sub(previous.start) < quotaDuration
+	changed := false
 	for k, used := range quotaValues(h.resources) {
-		if v, ok := before[k]; ok && v >= 0 && used >= 0 && v != used {
-			if m.from == nil {
-				m.from = make(map[quotaKey]float64)
-			}
-			// A second refresh starts at the last displayed position.
-			m.from[k] = previous.display(k, v)
+		v, ok := before[k]
+		if !ok || v < 0 || used < 0 {
+			continue
 		}
+		_, moving := previous.from[k]
+		if v == used && !(inFlight && moving) {
+			continue
+		}
+		if m.from == nil {
+			m.from = make(map[quotaKey]float64)
+		}
+		changed = changed || v != used
+		m.from[k] = v
 	}
 	if len(m.from) == 0 {
 		return nil
+	}
+	if !changed {
+		// Keep the outstanding tick and deadline, dropping removed keys.
+		for k := range m.from {
+			m.from[k] = previous.from[k]
+		}
+		m.start, m.interval, m.progress = previous.start, previous.interval, previous.progress
+		return nil
+	}
+	if inFlight {
+		for k, v := range m.from {
+			m.from[k] = previous.display(k, v)
+		}
 	}
 	m.start, m.interval = now, delay
 	return m.next()

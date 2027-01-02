@@ -19,6 +19,7 @@ type boardEffects struct {
 	started              bool
 	logo, focus, outcome time.Duration
 	failed, pulse        bool
+	awaiting             map[string]int
 }
 
 func (e *boardEffects) advance(step time.Duration) {
@@ -47,21 +48,40 @@ func (w *Workspace) observeBoard(before Workspace, msg tea.Msg) {
 	}
 	// A disappearing session alone is not evidence of success. Require its
 	// archived final state. A failure takes precedence in a mixed batch.
-	done, failed := false, false
+	// Allow a short archive lag without starting a timer or replaying history.
+	const archivePolls = 5
+	pending := make(map[string]int, len(e.awaiting))
+	for id, left := range e.awaiting {
+		pending[id] = left
+	}
 	for _, a := range before.snapshot.Active {
-		if a.ID == "" || !runningState(a.Status) {
+		if a.ID == "" || !(runningState(a.Status) || isActiveStatus(a.Status)) {
 			continue
 		}
-		if old := before.snapshot.History.Index[a.ID].State; old != "" && !runningState(old) {
-			continue
+		old := before.snapshot.History.Index[a.ID].State
+		if old == "" || old == "unknown" || runningState(old) || isActiveStatus(old) {
+			pending[a.ID] = archivePolls
 		}
-		switch w.snapshot.History.Index[a.ID].State {
+	}
+	for _, a := range w.snapshot.Active {
+		delete(pending, a.ID)
+	}
+	done, failed := false, false
+	for id, left := range pending {
+		switch w.snapshot.History.Index[id].State {
 		case "failed", "error":
 			failed = true
 		case "done", "completed":
 			done = true
+		case "", "unknown", "active", "running", "spawning", "stuck":
+			if left > 1 {
+				pending[id] = left - 1
+				continue
+			}
 		}
+		delete(pending, id)
 	}
+	e.awaiting = pending
 	if done || failed {
 		e.failed = failed
 		e.outcome = outcomeSpan
@@ -74,7 +94,21 @@ func (w Workspace) boardPulse() bool {
 	}
 	for _, a := range w.snapshot.Active {
 		if a.ID != "" && runningState(a.Status) {
-			return true
+			if stats, _ := w.navigationStats(); stats != "" {
+				return true
+			}
+			if left, _, _ := w.cols(); left == 0 {
+				return false
+			}
+			for _, pane := range w.panes() {
+				_, rows := pane.visibleRows(w)
+				for _, item := range rows {
+					if item.canPulse(item.badge()) && !(pane.page == 3 && w.triage.marked(item.Order, item.ID)) {
+						return true
+					}
+				}
+			}
+			return false
 		}
 	}
 	return false

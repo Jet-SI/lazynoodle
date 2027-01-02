@@ -127,3 +127,70 @@ func TestInteractiveDemoMotion(t *testing.T) {
 		t.Fatal("timer behind monitor")
 	}
 }
+
+func TestResultDelayedArchive(t *testing.T) {
+	for _, status := range []string{"running", "stuck"} {
+		w := motionBoard(t, false)
+		w.motion.effects.started = true
+		w.snapshot.Active = []Session{{ID: "a", Status: status}}
+		w.snapshot.History.Index = nil
+		poll := func(state string) {
+			before := w
+			w.snapshot.Active = nil
+			w.snapshot.History.Index = map[string]record{"a": {State: state}, "other": {State: "done"}}
+			w.observeBoard(before, snapshotMsg{})
+		}
+		poll("")
+		poll("unknown")
+		if w.motion.effects.active() {
+			t.Fatal("unconfirmed outcome")
+		}
+		poll("failed")
+		if ansi.Strip(w.resultMark()) != "×" {
+			t.Errorf("%s: missed delayed failure", status)
+		}
+		w.motion.effects.advance(time.Second)
+		poll("failed")
+		if w.motion.effects.active() {
+			t.Fatal("replayed failure")
+		}
+	}
+}
+
+func TestBoardHiddenPulse(t *testing.T) {
+	old := english
+	SetEnglish(true)
+	defer SetEnglish(old)
+	t.Setenv("LAZYNOODLE_MOTION", "")
+	w := NewDemo().board
+	w.height = 40
+	w.switchTo(0)
+	w.focus = true
+	w.motion.effects.started = true
+	for _, width := range []int{28, 48, 28} {
+		w.width = width
+		m, _ := w.scheduleAnimation(nil)
+		w = m.(Workspace)
+		if (w.motion.interval > 0) != (width == 48) {
+			t.Errorf("width %d: clock %s", width, w.motion.interval)
+		}
+	}
+}
+
+func TestResultArchiveExpiry(t *testing.T) {
+	w := motionBoard(t, false)
+	w.motion.effects.started = true
+	w.snapshot.Active = []Session{{ID: "a", Status: "stuck"}}
+	w.snapshot.History.Index = nil
+	before := w
+	w.snapshot.Active = nil
+	for range 10 {
+		w.observeBoard(before, snapshotMsg{})
+		before = w
+	}
+	w.snapshot.History.Index = map[string]record{"a": {State: "done"}}
+	w.observeBoard(before, snapshotMsg{})
+	if w.motion.effects.active() || len(w.motion.effects.awaiting) != 0 {
+		t.Fatal("replayed expired outcome")
+	}
+}

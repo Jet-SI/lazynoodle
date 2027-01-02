@@ -54,16 +54,20 @@ func (w Workspace) navLabels() []string {
 	}
 	return names
 }
+func (w Workspace) navigationStats() (string, string) {
+	live := fmt.Sprintf(tr(" %d运行", " %d live"), len(w.snapshot.Active))
+	review := fmt.Sprintf(tr(" %d待审", " %d review"), len(w.snapshot.PendingReviews))
+	stats := w.liveStyle().Render(live) + blue.Render(review)
+	badge := w.alertCount()
+	if w.width-ansi.StringWidth(badge)-ansi.StringWidth(stats) < 10 {
+		stats = ""
+	}
+	return stats, badge
+}
 func (w Workspace) navigation() []string {
 	var out []string
 	if w.navHeight() == 2 {
-		live := fmt.Sprintf(tr(" %d运行", " %d live"), len(w.snapshot.Active))
-		review := fmt.Sprintf(tr(" %d待审", " %d review"), len(w.snapshot.PendingReviews))
-		stats := w.liveStyle().Render(live) + blue.Render(review)
-		badge := w.alertCount()
-		if w.width-ansi.StringWidth(badge)-ansi.StringWidth(stats) < 10 {
-			stats = ""
-		}
+		stats, badge := w.navigationStats()
 		out = append(out, fill(w.brand()+w.resultMark()+one(w.project())+" → "+one(w.snapshot.Branch), w.width-ansi.StringWidth(stats)-ansi.StringWidth(badge))+stats+badge)
 	}
 	if w.navHeight() > 0 {
