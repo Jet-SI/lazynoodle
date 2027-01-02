@@ -9,6 +9,9 @@ import (
 )
 
 type graphState struct {
+	split                int
+	dragging             bool
+	expanded             string
 	folded               map[string]bool
 	compact, withHistory bool
 	dx, dy               int
@@ -79,6 +82,10 @@ func (w Workspace) network(width, height int) network {
 			v.x = (g.nodes[kids[0]].x + g.nodes[kids[len(kids)-1]].x) / 2
 		}
 	}
+	g.center(w, width, height)
+	return g
+}
+func (g *network) center(w Workspace, width, height int) {
 	selected := g.nodes[w.pos]
 	g.ox = (width - g.span) / 2
 	g.oy = 0
@@ -88,7 +95,6 @@ func (w Workspace) network(width, height int) network {
 	if g.high > height {
 		g.oy = -min(g.high-height, max(0, selected.y+g.cardH/2-height/2+w.graph.dy))
 	}
-	return g
 }
 func (w *Workspace) graphMove(key string) {
 	if w.dependencyGraph() {
@@ -128,6 +134,9 @@ func (w *Workspace) graphMove(key string) {
 	w.choose(pos)
 }
 func (w *Workspace) graphPoint(x, y, delta int) {
+	w.graphPointer(x, y, delta, false)
+}
+func (w *Workspace) graphPointer(x, y, delta int, horizontal bool) {
 	if w.portrait() {
 		_, _, h := w.cols()
 		start, n, pitch := w.phoneWindow(h)
@@ -138,27 +147,45 @@ func (w *Workspace) graphPoint(x, y, delta int) {
 		}
 		return
 	}
-	if w.dependencyGraph() {
-		_, _, h := w.cols()
-		start, n := w.depWindow(h)
-		if delta != 0 {
-			w.choose(w.pos + delta)
-		} else if y >= 0 && y < n*w.depPitch(h) {
-			w.choose(start + y/w.depPitch(h))
-		}
-		return
-	}
 	_, width, height := w.cols()
-	g := w.network(width, height)
+	var g network
+	if w.dependencyGraph() {
+		layout, ok := w.cardLayout(width, height)
+		top := w.depGraphHeight(layout, ok, height)
+		if !w.zoom && y >= top && height-top >= 3 {
+			if delta != 0 && !horizontal {
+				w.scrollPreview(width, height-top, delta, false)
+			}
+			return
+		}
+		if !ok {
+			if horizontal {
+				return
+			}
+			start, n := w.depWindow(height)
+			if delta != 0 {
+				w.choose(w.pos + delta)
+			} else if y >= 0 && y < n*w.depPitch(height) {
+				w.choose(start + y/w.depPitch(height))
+			}
+			return
+		}
+		g, height = layout.network, layout.height
+		if y >= height {
+			return
+		}
+	} else {
+		g = w.network(width, height)
+	}
 	if len(g.nodes) == 0 {
 		return
 	}
 	if delta != 0 {
 		v := g.nodes[w.pos]
-		if g.span > width {
+		if g.span > width && (horizontal || g.high <= height || !w.dependencyGraph()) {
 			base := v.x + g.cardW/2 - width/2
 			w.graph.dx = max(0, min(g.span-width, -g.ox+delta*max(4, g.cardW/2))) - base
-		} else if g.high > height {
+		} else if g.high > height && !horizontal {
 			base := v.y + g.cardH/2 - height/2
 			w.graph.dy = max(0, min(g.high-height, -g.oy+delta*3)) - base
 		}
@@ -210,13 +237,16 @@ func (w Workspace) graphCard(i int, g network) []string {
 		body = append(body, muted.Render(fill(detail, g.cardW-2)))
 	}
 	card := alertFrame("", "", body, g.cardW, g.cardH, i == w.pos, r.alert.level)
-	if v.parent >= 0 {
-		card[0] = strings.Replace(card[0], strings.Repeat("─", g.cardW-2), strings.Repeat("─", g.cardW/2-1)+"┴"+strings.Repeat("─", g.cardW-g.cardW/2-2), 1)
-	}
-	if len(v.children) > 0 {
-		card[g.cardH-1] = strings.Replace(card[g.cardH-1], strings.Repeat("─", g.cardW-2), strings.Repeat("─", g.cardW/2-1)+"┬"+strings.Repeat("─", g.cardW-g.cardW/2-2), 1)
-	}
+	connectCard(card, g.cardW, v.parent >= 0, len(v.children) > 0)
 	return card
+}
+func connectCard(card []string, width int, incoming, outgoing bool) {
+	if incoming {
+		card[0] = strings.Replace(card[0], strings.Repeat("─", width-2), strings.Repeat("─", width/2-1)+"┴"+strings.Repeat("─", width-width/2-2), 1)
+	}
+	if outgoing {
+		card[len(card)-1] = strings.Replace(card[len(card)-1], strings.Repeat("─", width-2), strings.Repeat("─", width/2-1)+"┬"+strings.Repeat("─", width-width/2-2), 1)
+	}
 }
 
 // The one-row gap is also the fork. Leave every branch junction intact,
@@ -270,13 +300,7 @@ func (w Workspace) drawGraph(width, height int) []string {
 		return []string{tr("正在连接调度器…", "Connecting to scheduler…")}
 	}
 	g := w.network(width, height)
-	canvas := make([][]string, height)
-	for y := range canvas {
-		canvas[y] = make([]string, width)
-		for x := range canvas[y] {
-			canvas[y][x] = " "
-		}
-	}
+	canvas := newGraphCanvas(width, height)
 	put := func(x, y int, c string) {
 		if y >= 0 && y < height && x >= 0 && x < width {
 			canvas[y][x] = c
@@ -342,20 +366,7 @@ func (w Workspace) drawGraph(width, height int) []string {
 		if x >= width || x+g.cardW <= 0 || y >= height || y+g.cardH <= 0 {
 			continue
 		}
-		for k, line := range w.graphCard(i, g) {
-			if y+k < 0 || y+k >= height {
-				continue
-			}
-			a, b := max(0, x), min(width, x+g.cardW)
-			if x < 0 {
-				line = ansi.TruncateLeft(line, -x, "")
-				line = strings.Repeat(" ", max(0, g.cardW+x-ansi.StringWidth(line))) + line
-			}
-			canvas[y+k][a] = fill(line, b-a)
-			for z := a + 1; z < b; z++ {
-				canvas[y+k][z] = ""
-			}
-		}
+		paintCard(canvas, x, y, w.graphCard(i, g), g.cardW)
 	}
 	if height-g.oy-g.high >= 3 {
 		r := w.rows[w.pos]
@@ -392,7 +403,28 @@ func (w Workspace) drawGraph(width, height int) []string {
 }
 
 func (w *Workspace) graphKey(key string) bool {
+	if w.dependencyGraph() && (key == "up" || key == "down" || key == "shift+left" || key == "shift+right") {
+		_, width, h := w.cols()
+		if g, ok := w.cardLayout(width, h); ok {
+			w.moveCard(g, key)
+			return true
+		}
+	}
 	switch key {
+	case "pgup", "pgdown":
+		if !w.dependencyGraph() {
+			return false
+		}
+		_, width, h := w.cols()
+		layout, cards := w.cardLayout(width, h)
+		dir := 1
+		if key == "pgup" {
+			dir = -1
+		}
+		if !w.zoom {
+			w.scrollPreview(width, h-w.depGraphHeight(layout, cards, h), dir, true)
+		}
+		return true
 	case "up", "down":
 		if w.portrait() {
 			return false
@@ -404,6 +436,15 @@ func (w *Workspace) graphKey(key string) bool {
 		w.zoom = false
 	case "space", " ":
 		if w.dependencyGraph() {
+			r := w.rows[w.pos]
+			if _, _, _, ok := w.promptContext(r); ok {
+				if w.graph.expanded == r.key {
+					w.graph.expanded = ""
+				} else {
+					w.graph.expanded = r.key
+				}
+				w.scroll = 0
+			}
 			return true
 		}
 		if len(w.rows) > 0 {
@@ -432,4 +473,32 @@ func (w *Workspace) graphKey(key string) bool {
 func (w Workspace) freshBoard() bool {
 	s := w.snapshot
 	return w.err == nil && len(w.rows) == 1 && w.rows[0].ID == "root" && len(s.Active)+len(s.Orders)+len(s.PendingReviews)+len(s.History.Records)+len(s.Recent) == 0
+}
+
+func newGraphCanvas(width, height int) [][]string {
+	canvas := make([][]string, height)
+	for y := range canvas {
+		canvas[y] = make([]string, width)
+		for x := range canvas[y] {
+			canvas[y][x] = " "
+		}
+	}
+	return canvas
+}
+func paintCard(canvas [][]string, x, y int, card []string, cardW int) {
+	height, width := len(canvas), len(canvas[0])
+	for k, line := range card {
+		if y+k < 0 || y+k >= height {
+			continue
+		}
+		a, b := max(0, x), min(width, x+cardW)
+		if x < 0 {
+			line = ansi.TruncateLeft(line, -x, "")
+			line = strings.Repeat(" ", max(0, cardW+x-ansi.StringWidth(line))) + line
+		}
+		canvas[y+k][a] = fill(line, b-a)
+		for z := a + 1; z < b; z++ {
+			canvas[y+k][z] = ""
+		}
+	}
 }

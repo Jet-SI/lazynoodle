@@ -75,6 +75,9 @@ func (w Workspace) helpContent() ([]string, int) {
 			tr("Shift+←/→   同层或依赖节点", "Shift+←/→   Siblings or dependencies"),
 			tr("z / t   紧凑布局或显示历史", "z / t   Compact layout / show history"),
 			tr("滚轮   平移画布，点击选中节点", "Wheel   Pan, click to select a node"),
+			tr("Team  Shift+滚轮 横移，拖动 ↕ 调整分区", "Team  Shift+wheel pans sideways, drag ↕ to resize"),
+			tr("PgUp/PgDn  详情翻页，Space  展开或收起原始需求", "PgUp/PgDn  Page details, Space  Toggle request"),
+			tr("+  放大拓扑，阅读时按 + 放大报告", "+  Zoom graph, or zoom report while reading"),
 			tr("→/Enter 阅读  ←/Esc 返回", "→/Enter Read  ←/Esc Back"),
 		}},
 		{tr("浏览", "Navigation"), []string{

@@ -230,7 +230,7 @@ func (w *Workspace) point(m tea.Mouse, delta int) {
 			if l > 0 {
 				x -= l + 1
 			}
-			w.graphPoint(x, m.Y-1, delta)
+			w.graphPointer(x, m.Y-1, delta, m.Mod&tea.ModShift != 0 || m.Button == tea.MouseWheelLeft || m.Button == tea.MouseWheelRight)
 			return
 		}
 		w.focus = true
@@ -332,6 +332,10 @@ func (w Workspace) sidebar(width int) []string {
 					label = item.Started.Local().Format("15:04") + " " + label
 				}
 				badge := item.badge()
+				if p == 1 && strings.HasPrefix(item.key, "dep:") {
+					label = dependencyLabel(item)
+					badge = dependencyStatus(item)
+				}
 				if w.motion.effects.pulse && item.canPulse(badge) {
 					badge = w.liveStyle().Render(ansi.Strip(badge))
 				}
@@ -517,6 +521,18 @@ func (w Workspace) screen() string {
 	}
 	if w.graphOpen() {
 		help = read + tr("  ↑↓ 选择  Shift+←/→ 横移  l 日志  + 全屏  z 紧凑  t 历史  [ ] 标签  ? 帮助", "  ↑↓ Select  Shift+←/→ Navigate  l Logs  + Fullscreen  z Compact  t History  [ ] Tabs  ? Help")
+	}
+	if w.graphOpen() && w.dependencyGraph() {
+		help = read + tr("  ↑↓ 节点  Shift+←/→ 同层", "  ↑↓ Nodes  Shift+←/→ Peers")
+		if _, cards := w.cardLayout(r, h); !cards {
+			help = read + tr("  ↑↓ 逐项  Shift+←/→ 依赖", "  ↑↓ Rows  Shift+←/→ Dependencies")
+		}
+		if w.zoom {
+			help += tr("  + 还原", "  + Restore")
+		} else {
+			help += tr("  PgUp/Dn 正文  + 全图", "  PgUp/Dn Text  + Graph")
+		}
+		help += tr("  z 紧凑  ? 帮助", "  z Compact  ? Help")
 	}
 	if w.graphOpen() && w.freshBoard() {
 		help = tr("F1 入门  n 新建  ? 帮助  q 退出", "F1 Guide  n New  ? Help  q Quit")

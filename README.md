@@ -130,6 +130,7 @@ The dashboard includes Board, Workflow, Lab, Knowledge and Review. Use **1–5**
 | Tab, Shift+Tab, [ and ] | Change panel or tab |
 | → / Enter, ← / Esc | Read details or reports, return to the list. Use d for diffs. |
 | ↑↓, j/k, Shift+←/→ | Navigate vertically, step through rows, move between siblings or dependencies |
+| Team graph | Drag the divider to resize. Shift+wheel pans sideways. PgUp/PgDn scroll the preview. Space toggles the attached request. |
 | Space, z, +, t | Fold history groups or nodes, compact, fullscreen, toggle graph history |
 | n, F2 | New task, cycle templates while editing |
 | F5 | Plan a team task from the new-task form or inspect its progress. Enter requests a plan, then Enter approves dispatch. |

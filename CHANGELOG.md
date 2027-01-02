@@ -1,5 +1,21 @@
 # Release history · 版本记录
 
+## [v2.3.0](https://github.com/Jet-SI/lazynoodle/releases/tag/v2.3.0)
+
+### Team workflow graph
+
+- Follow parallel tasks side by side. Cards show the agent, status and elapsed time where space permits. Narrow screens and ambiguous crossings use the dependency list.
+- Press **↑↓** to follow dependencies, **Shift+←/→** to move between cards on the same level, or **j/k** to step through every task.
+- Drag the divider to resize the graph. Scroll over the graph to pan, **Shift+wheel** to pan sideways, or scroll over the preview to read without changing tasks.
+- **PgUp/PgDn** now stay on the selected task even for short reports. **Space** expands the original request when available. **+** enlarges the graph or the open report.
+
+### Team 工作流拓扑
+
+- 并行任务横向排列，卡片展示执行者和状态，空间充足时显示耗时。窄屏和容易误读的交叉依赖自动采用列表。
+- **↑↓** 沿依赖移动，**Shift+←/→** 切换同层卡片，**j/k** 逐项选择。
+- 拖动分隔线调整上下区域。图内用滚轮平移，**Shift+滚轮** 横移。下方正文独立滚动，小窗口也为正文留出空间。
+- **PgUp/PgDn** 翻页不会切换任务。**Space** 展开或收起自动附加的原始需求。**+** 放大拓扑或已打开的报告。
+
 ## [v2.2.0](https://github.com/Jet-SI/lazynoodle/releases/tag/v2.2.0)
 
 ### Agent visibility and resource management

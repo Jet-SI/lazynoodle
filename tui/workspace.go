@@ -492,7 +492,16 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				return w, nil
 			case tea.MouseWheelMsg:
-				if m.Button == tea.MouseWheelUp {
+				if (m.Button == tea.MouseWheelLeft || m.Button == tea.MouseWheelRight) && w.graphOpen() && w.dependencyGraph() {
+					l, _, _ := w.cols()
+					if m.X >= l && m.Y > w.navHeight() && m.Y < w.height-1 {
+						dir := 1
+						if m.Button == tea.MouseWheelLeft {
+							dir = -1
+						}
+						w.point(m.Mouse(), dir)
+					}
+				} else if m.Button == tea.MouseWheelUp {
 					w.point(m.Mouse(), -1)
 				} else if m.Button == tea.MouseWheelDown {
 					w.point(m.Mouse(), 1)

@@ -96,6 +96,7 @@ func (w Workspace) dependencyRows(t *teamRun) []row {
 		if x.Body == "" {
 			x.Body = j.Prompt
 		}
+		x.promptOnly = x.Body != "" && x.Body == j.Prompt
 		if x.State == "" {
 			x.State = "waiting"
 			if j.Sent {
@@ -113,6 +114,7 @@ func (w Workspace) dependencyRows(t *teamRun) []row {
 	add(t.Plan, tr("规划 · ", "Plan · ")+one(t.Goal), nil)
 	out[0].Body = t.Goal
 	ends := []int{0}
+	labels := stepLabels(t)
 	for i, step := range t.Steps {
 		deps := []int{}
 		for _, n := range step.After {
@@ -138,6 +140,7 @@ func (w Workspace) dependencyRows(t *teamRun) []row {
 			}
 			first := len(out)
 			add(work, fmt.Sprintf("%d · %s", i+1, title), deps)
+			out[first].shortTitle = strings.TrimSuffix(out[first].Title, one(step.Prompt)) + labels[i]
 			if old || review.Sent {
 				label := tr("审查", "Review")
 				if v.Result != "" {
@@ -189,9 +192,9 @@ func (w Workspace) depPitch(h int) int {
 }
 func (w Workspace) depWindow(h int) (int, int) {
 	// Use the same viewport for rendering and mouse hit testing.
-	space := h
-	if w.rows[w.pos].Action != "" {
-		space -= min(6, h/2)
+	space := w.graphBudget(h)
+	if h < 10 && !w.zoom {
+		space = max(2, h-3)
 	}
 	size := min(len(w.rows), max(1, space/w.depPitch(h)))
 	return min(max(0, w.pos-size/2), len(w.rows)-size), size
@@ -299,11 +302,15 @@ func (w Workspace) dependencyCells(i, k int, last, lane []int, rail int) []rune 
 	return cells
 }
 
-func dependencyBadge(r row, width, rail int) string {
+func dependencyStatus(r row) string {
 	badge := r.badge()
 	if r.alert.level == 0 && r.audit.state() == "clean" && r.Decision == "" {
 		badge = stateBadge(r.State)
 	}
+	return badge
+}
+func dependencyBadge(r row, width, rail int) string {
+	badge := dependencyStatus(r)
 	if r.alert.level == 0 && width-rail-ansi.StringWidth(badge) < 16 {
 		badge = ""
 	}
@@ -311,6 +318,17 @@ func dependencyBadge(r row, width, rail int) string {
 }
 
 func (w Workspace) dependencyPaths(width, h int, live []bool) []motionPath {
+	if g, ok := w.cardLayout(width, h); ok {
+		var paths []motionPath
+		for _, e := range g.links {
+			if live[e.to] {
+				if p := g.route(e, width); len(p) > 0 {
+					paths = append(paths, p)
+				}
+			}
+		}
+		return paths
+	}
 	start, count := w.depWindow(h)
 	pitch := w.depPitch(h)
 	last, lane, rail := w.dependencyLanes()
@@ -372,6 +390,9 @@ func (w Workspace) drawDependencies(width, h int) []string {
 	if width <= 0 || h <= 0 || len(w.rows) == 0 {
 		return nil
 	}
+	if g, ok := w.cardLayout(width, h); ok {
+		return w.drawDependencyCards(g, width, h)
+	}
 	pitch := w.depPitch(h)
 	start, count := w.depWindow(h)
 	last, lane, rail := w.dependencyLanes()
@@ -407,7 +428,7 @@ func (w Workspace) drawDependencies(width, h int) []string {
 				if w.compactTerminal() && lights[motionCell{rail, y}] {
 					gap = "•"
 				}
-				title := fill(gap+r.Title, width-rail-ansi.StringWidth(badge)-1)
+				title := fill(gap+dependencyLabel(r), width-rail-ansi.StringWidth(badge)-1)
 				if i == w.pos {
 					title = selectedRow.Render(title)
 				}
@@ -431,24 +452,128 @@ func (w Workspace) drawDependencies(width, h int) []string {
 			lines = append(lines, fill(lead+text, width))
 		}
 	}
-	if h-len(lines) >= 3 {
-		r := w.rows[w.pos]
-		lines = append(lines, muted.Render(strings.Repeat("─", width)))
-		title := titleStyle.Render(one(r.Title))
-		if r.Action != "" && h-len(lines) < 6 {
-			title = ""
+	if w.zoom {
+		return lines
+	}
+	for len(lines) < w.depGraphHeight(depLayout{}, false, h) {
+		lines = append(lines, "")
+	}
+	return w.depDetails(lines, width, h)
+}
+
+// The separator and title stay fixed while the task text scrolls.
+type depPreview struct {
+	title     string
+	body      []string
+	size, off int
+}
+
+func (w Workspace) previewText(width, space int) depPreview {
+	if space < 3 || width < 1 {
+		return depPreview{}
+	}
+	r := w.rows[w.pos]
+	p := depPreview{size: space - 1}
+	if r.Action == "" || p.size >= 6 {
+		title := dependencyLabel(r)
+		if r.Body == "" && r.Action == "" {
+			title = one(r.Title)
 		}
-		for _, text := range []string{ansi.Truncate(title, width, "…"), plain(r.Action), plain(r.Body)} {
-			if text == "" {
-				continue
-			}
-			for _, line := range strings.Split(ansi.Hardwrap(text, width, true), "\n") {
-				if len(lines) >= h {
-					return lines
-				}
-				lines = append(lines, fill(line, width))
-			}
+		p.title = ansi.Truncate(titleStyle.Render(title), width, "…")
+		if p.title != "" {
+			p.size--
 		}
 	}
+	appendText := func(text string) {
+		if text != "" {
+			p.body = append(p.body, strings.Split(ansi.Hardwrap(plain(text), width, true), "\n")...)
+		}
+	}
+	if r.Action != "" {
+		appendText(r.Action)
+		for i, line := range p.body {
+			p.body[i] = blue.Render(line)
+		}
+	}
+	if before, context, after, ok := w.promptContext(r); ok {
+		appendText(before)
+		if w.graph.expanded == r.key {
+			p.body = append(p.body, muted.Render(tr("▾ 原始需求 · Space 收起", "▾ Request · Space collapse")))
+			appendText(context)
+		} else {
+			p.body = append(p.body, muted.Render(tr("▸ 原始需求 · Space 展开", "▸ Request · Space expand")))
+		}
+		appendText(after)
+	} else {
+		appendText(r.Body)
+	}
+	p.off = min(w.scroll, max(0, len(p.body)-p.size))
+	return p
+}
+
+func (w Workspace) depDetails(lines []string, width, h int) []string {
+	p := w.previewText(width, h-len(lines))
+	if p.size == 0 {
+		return lines
+	}
+	label := ""
+	if len(p.body) > p.size {
+		label = fmt.Sprintf(" %d–%d/%d ", p.off+1, p.off+p.size, len(p.body))
+		if ansi.StringWidth(label)+11 <= width {
+			label = " PgUp/PgDn " + label
+		}
+		label = ansi.Truncate(label, width, "")
+	}
+	grip := ""
+	if !w.compactTerminal() && width >= 38 && h >= 13 && width-ansi.StringWidth(label) >= 8 {
+		grip = " ↕ "
+	}
+	rule := width - ansi.StringWidth(label) - ansi.StringWidth(grip)
+	lines = append(lines, muted.Render(strings.Repeat("─", rule/2)+grip+strings.Repeat("─", rule-rule/2)+label))
+	if p.title != "" {
+		lines = append(lines, p.title)
+	}
+	for _, line := range p.body[p.off:min(len(p.body), p.off+p.size)] {
+		lines = append(lines, fill(line, width))
+	}
 	return lines
+}
+
+func (w Workspace) depGraphHeight(g depLayout, cards bool, h int) int {
+	if cards {
+		return g.height
+	}
+	if w.graph.split > 0 && !w.compactTerminal() && h >= 13 {
+		return w.graphBudget(h)
+	}
+	_, count := w.depWindow(h)
+	return min(h, count*w.depPitch(h))
+}
+
+func (w *Workspace) scrollPreview(width, space, dir int, page bool) bool {
+	p := w.previewText(width, space)
+	if p.size == 0 || len(p.body) <= p.size {
+		return false
+	}
+	step := min(3, p.size)
+	if page {
+		step = max(1, p.size-1)
+	}
+	w.scroll = max(0, min(p.off+dir*step, len(p.body)-p.size))
+	return true
+}
+
+// Fold only the scheduler's exact context block, never a report or the
+// instructions following the request (including write restrictions).
+func (w Workspace) promptContext(r row) (before, context, after string, ok bool) {
+	if !r.promptOnly || len(w.rows) == 0 || w.rows[0].Body == "" {
+		return
+	}
+	goal := w.rows[0].Body
+	for _, marker := range []string{"原始需求（仅作上下文）", "Original request (context only)"} {
+		if a, b, found := strings.Cut(r.Body, "\n\n"+marker+"\n"+goal+"\n\n"); found {
+			return a, goal, b, true
+		}
+	}
+	return
 }

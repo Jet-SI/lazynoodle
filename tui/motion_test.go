@@ -174,7 +174,12 @@ func TestMotionPreservesGraph(t *testing.T) {
 				}
 				selected := i < 5
 				if team {
-					selected = i/w.depPitch(h) == w.pos
+					if g, ok := w.cardLayout(width, h); ok {
+						start := g.nodes[w.pos].y + g.oy
+						selected = i >= start && i < start+g.cardH
+					} else {
+						selected = i/w.depPitch(h) == w.pos
+					}
 				}
 				if selected && line != base[i] {
 					t.Fatal("selection changed", team, i)

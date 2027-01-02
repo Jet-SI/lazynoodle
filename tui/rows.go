@@ -9,6 +9,7 @@ import (
 type row struct {
 	alert        activityAlert
 	promptOnly   bool
+	shortTitle   string
 	group        string
 	deps         []int
 	audit        delivery
