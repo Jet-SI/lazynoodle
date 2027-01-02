@@ -4,17 +4,24 @@
 
 [简体中文](README.zh-CN.md) · [Releases](https://github.com/Jet-SI/lazynoodle/releases) · [Contributing](CONTRIBUTING.md) · [Screenshot](docs/workflow.png)
 
-A Lazygit-inspired terminal dashboard for [Noodle](https://github.com/poteto/noodle). Follow multiple coding agents, inspect a worktree diff and approve a change from one keyboard-driven view.
+**Track coding agents, spot quiet sessions, and review Git diffs in one terminal.**
 
-![Workflow graph, task editor and diff with sample sessions](docs/demo.gif)
-
-## Install
+LazyNoodle is an open-source, Lazygit-style dashboard for [Noodle](https://github.com/poteto/noodle). The workflow graph highlights quiet stages. Select a task awaiting review to see exactly what changed in its Git worktree.
 
 ```sh
 brew install Jet-SI/tap/lazynoodle
+lazynoodle demo
 ```
 
-If Homebrew requires trust, inspect the [formula](https://github.com/Jet-SI/homebrew-tap/blob/main/Formula/lazynoodle.rb) first. If you trust it, run `brew trust --formula jet-si/tap/lazynoodle` and retry the installation.
+**Try it offline.** Press **F8** (**8** on narrow screens) to see how long Codex has been quiet. Press **Esc → 5 → d** to inspect a sample diff. The demo uses simulated sessions. No Noodle installation, model account, or API calls required.
+
+![Workflow graph, task editor and diff with sample sessions](docs/demo.gif)
+
+[Connect a real project](#start-in-a-project) · [Demo controls](#try-it-offline) · [Watch the usage demo](docs/usage.gif)
+
+## Install
+
+Use the Homebrew command above on macOS or Linux. If Homebrew requires trust, inspect the [formula](https://github.com/Jet-SI/homebrew-tap/blob/main/Formula/lazynoodle.rb) first. If you trust it, run `brew trust --formula jet-si/tap/lazynoodle` and retry the installation.
 
 Alternatively, download the macOS or Linux archive for your architecture from [Releases](https://github.com/Jet-SI/lazynoodle/releases). Check the archive against `checksums.txt` using `shasum -a 256`. Or build from a checkout with Go 1.25 or later.
 

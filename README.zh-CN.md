@@ -4,17 +4,24 @@
 
 [English](README.md) · [下载](https://github.com/Jet-SI/lazynoodle/releases) · [参与贡献](CONTRIBUTING.md) · [截图](docs/workflow-zh.png)
 
-受 Lazygit 启发的 [Noodle](https://github.com/poteto/noodle) 终端看板。在一个终端里跟踪多个 Agent，查看工作树差异，决定哪些改动可以合并。
+**在一个终端里看多个编程 Agent 的进度、定位异常、审核 Git 差异。**
 
-![示例任务的工作流、浮窗和代码差异](docs/demo.gif)
-
-## 安装
+LazyNoodle 是为 [Noodle](https://github.com/poteto/noodle) 做的开源终端看板，操作方式参考 Lazygit。工作流图能标出哪个任务长时间没有输出。选中待审任务，就能查看对应工作树的改动。
 
 ```sh
 brew install Jet-SI/tap/lazynoodle
+lazynoodle demo --lang zh
 ```
 
-如果 Homebrew 提示需要信任，请先检查 [配方](https://github.com/Jet-SI/homebrew-tap/blob/main/Formula/lazynoodle.rb)。确认后运行 `brew trust --formula jet-si/tap/lazynoodle`，再重试安装。
+**离线试一遍**　按 **F8**（窄屏按 **8**）查看 Codex 静默了多久。按 **Esc → 5 → d** 查看示例差异。演示使用模拟数据，无需安装 Noodle 或登录模型账号，不会派发任务。
+
+![示例任务的工作流、浮窗和代码差异](docs/demo.gif)
+
+[连接真实项目](#在项目中启动) · [离线操作指南](#离线体验) · [查看账号用量](docs/usage.gif)
+
+## 安装
+
+macOS 和 Linux 用户可以使用上面的 Homebrew 命令。如果 Homebrew 提示需要信任，请先检查 [配方](https://github.com/Jet-SI/homebrew-tap/blob/main/Formula/lazynoodle.rb)。确认后运行 `brew trust --formula jet-si/tap/lazynoodle`，再重试安装。
 
 也可以在 [Releases](https://github.com/Jet-SI/lazynoodle/releases) 下载 macOS 或 Linux 对应架构的压缩包，用 `shasum -a 256` 对照 checksums.txt 检查。源码构建需要 Go 1.25 或更高版本。
 
