@@ -321,12 +321,19 @@ func (w Workspace) sidebar(width int) []string {
 					label = item.Started.Local().Format("15:04") + " " + label
 				}
 				badge := item.badge()
+				// Preserve delivery and alert badges when they take precedence over completion.
+				if (item.State == "completed" || item.State == "done") && item.alert.level == 0 && item.audit.Base == "" && item.Decision == "" {
+					badge = stateBadge(item.State)
+				}
 				if p == 3 && w.triage.marked(item.Order, item.ID) {
 					badge = muted.Render(w.triage[item.ID].label())
 				}
-				text := fill(" "+label, width-5-ansi.StringWidth(badge))
+				space := width - 5 - ansi.StringWidth(badge)
+				var text string
 				if active && i == a.pos && !agentList {
-					text = selectedRow.Render(text)
+					text = selectedRow.Render(fill("›"+label, space))
+				} else {
+					text = fill(" "+label, space)
 				}
 				content = append(content, text+" "+badge)
 			}

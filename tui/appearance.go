@@ -11,6 +11,11 @@ import (
 var palettes = []string{"", "ocean", "ember", "contrast"}
 var keyNames = []string{"new", "logs", "search", "diff", "previous", "next", "help"}
 
+// Install the transparent default before file preferences and palettes override it.
+func init() {
+	selectedRow = selectedRowStyle
+}
+
 // Managed bindings override only the corresponding action in tui.toml.
 func (d Defaults) mergedKeys(in map[string]string) (map[string]string, error) {
 	out := map[string]string{}
@@ -47,7 +52,7 @@ func (d Defaults) ApplyAppearance() error {
 	colors := map[string][4]string{"ocean": {"#56e1cb", "#7dcfff", "#153e58", "#b6e8ff"}, "ember": {"#ffd08a", "#ffab91", "#583430", "#ffcc80"}, "contrast": {"#00ff99", "#75eaff", "#272766", "#ffffff"}}[d.Palette]
 	theme.Success = lipgloss.Color(colors[0])
 	blue = blue.Foreground(lipgloss.Color(colors[1]))
-	selectedRow = selectedRow.Background(lipgloss.Color(colors[2])).Foreground(lipgloss.Color(colors[3]))
+	selectedRow = selectedRowStyle.Background(lipgloss.Color(colors[2])).Foreground(lipgloss.Color(colors[3]))
 	return nil
 }
 

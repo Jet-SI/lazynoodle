@@ -7,13 +7,13 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Theme holds the pastel color palette for the TUI.
+// Theme holds the semantic color palette for the TUI.
 type Theme struct {
 	Brand     color.Color
 	Border    color.Color
 	Surface   color.Color
 	CardBG    color.Color
-	Success   color.Color
+	Success   color.Color // Legacy focus setting used by LoadPreferences.
 	Warning   color.Color
 	Error     color.Color
 	Info      color.Color
@@ -28,17 +28,17 @@ type Theme struct {
 }
 
 var theme = Theme{
-	Brand:     lipgloss.Color("#fde68a"),
-	Border:    lipgloss.Color("#fcd34d"),
-	Surface:   lipgloss.Color("#1c1c2e"),
-	CardBG:    lipgloss.Color("#24243a"),
-	Success:   lipgloss.Color("#86efac"),
-	Warning:   lipgloss.Color("#fdba74"),
-	Error:     lipgloss.Color("#fca5a5"),
-	Info:      lipgloss.Color("#93c5fd"),
-	Text:      lipgloss.Color("#f5f5f5"),
-	Dim:       lipgloss.Color("#6b6b80"),
-	Secondary: lipgloss.Color("#a8a8b8"),
+	Brand:     lipgloss.Color("#b69aff"),
+	Border:    lipgloss.Color("#59647c"),
+	Surface:   lipgloss.NoColor{},
+	CardBG:    lipgloss.NoColor{},
+	Success:   lipgloss.Color("#55dff5"),
+	Warning:   lipgloss.Color("#fbbf24"),
+	Error:     lipgloss.Color("#fb557f"),
+	Info:      lipgloss.Color("#60a5fa"),
+	Text:      lipgloss.Color("#e5e9f4"),
+	Dim:       lipgloss.Color("#78849e"),
+	Secondary: lipgloss.Color("#acb6cd"),
 	Execute:   lipgloss.Color("#86efac"),
 	Plan:      lipgloss.Color("#93c5fd"),
 	Quality:   lipgloss.Color("#fde68a"),
@@ -53,16 +53,14 @@ var (
 	mutedStyle   = lipgloss.NewStyle().Foreground(theme.Secondary)
 	infoStyle    = lipgloss.NewStyle().Foreground(theme.Info)
 	costStyle    = lipgloss.NewStyle().Foreground(theme.Brand)
-	successStyle = lipgloss.NewStyle().Foreground(theme.Success).Bold(true)
+	successStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#4ade80")).Bold(true)
 	warnStyle    = lipgloss.NewStyle().Foreground(theme.Warning).Bold(true)
 	errorStyle   = lipgloss.NewStyle().Foreground(theme.Error).Bold(true)
 	sectionStyle = lipgloss.NewStyle().Foreground(theme.Secondary).Bold(true)
 	labelStyle   = lipgloss.NewStyle().Foreground(theme.Secondary)
 	keybarStyle  = lipgloss.NewStyle().Foreground(theme.Brand)
 
-	selectedRowStyle = lipgloss.NewStyle().
-				Background(lipgloss.Color("#2a2a40")).
-				Foreground(theme.Text)
+	selectedRowStyle = lipgloss.NewStyle().Foreground(theme.Success).Bold(true)
 
 	railStyle = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
@@ -72,43 +70,24 @@ var (
 )
 
 func sectionLine(label string, width int) string {
-	if width < 18 {
-		width = 18
+	if width <= lipgloss.Width(label)+3 {
+		return sectionStyle.Render(fill(label, width))
 	}
-	title := sectionStyle.Render(label)
-	if width <= lipgloss.Width(label)+4 {
-		return title
-	}
-	pad := width - lipgloss.Width(label) - 2
-	if pad < 0 {
-		pad = 0
-	}
-	return lipgloss.JoinHorizontal(lipgloss.Left, "— ", title, " ", dimStyle.Render(strings.Repeat("─", pad)))
+	return sectionStyle.Render(label) + " " + dimStyle.Render(strings.Repeat("─", width-lipgloss.Width(label)-1))
 }
 
 func loopStateLabel(state string) string {
-	switch strings.ToLower(strings.TrimSpace(state)) {
-	case "idle":
-		return dimStyle.Render("idle")
-	case "paused":
-		return warnStyle.Render("paused")
-	case "draining":
-		return errorStyle.Render("draining")
-	default:
-		return successStyle.Render("running")
-	}
+	return statusLabel(state)
 }
 
 func statusLabel(status string) string {
 	switch strings.ToLower(strings.TrimSpace(status)) {
-	case "failed", "stuck":
-		return errorStyle.Render(status)
-	case "completed", "exited":
-		return successStyle.Render(status)
-	case "paused", "draining":
-		return warnStyle.Render(status)
+	case "draining":
+		return warnStyle.Render(tr("Ⅱ 排空中", "Ⅱ Draining"))
+	case "stuck":
+		return errorStyle.Render(tr("! 卡住", "! Stuck"))
 	default:
-		return mutedStyle.Render(status)
+		return stateBadge(strings.ToLower(strings.TrimSpace(status)))
 	}
 }
 
@@ -193,7 +172,7 @@ func renderEmptyState(msg string, width, height int) string {
 	bowl := dimStyle.Render(noodleBowl)
 	text := dimStyle.Render(msg)
 	content := bowl + "\n\n" + text
-	if strings.Count(content, "\n")+1 > height {
+	if lipgloss.Width(bowl) > width || strings.Count(content, "\n")+1 > height {
 		content = text
 	}
 	return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center, content)

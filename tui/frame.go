@@ -25,6 +25,14 @@ func alertFrame(title, counter string, lines []string, width, height int, focuse
 	} else if focused {
 		style = style.Foreground(theme.Success)
 	}
+	heading := style.Bold(true)
+	if level == 0 && !focused {
+		heading = sectionStyle
+	}
+	// Keep the first cell reserved for the rule or focus pointer so tab hitboxes stay aligned.
+	if focused && strings.HasPrefix(title, "─") {
+		title = "▸" + strings.TrimPrefix(title, "─")
+	}
 	inner := max(0, width-2)
 	edge := func(left, label, right string, alignRight bool) string {
 		if width == 1 {
@@ -32,11 +40,11 @@ func alertFrame(title, counter string, lines []string, width, height int, focuse
 		}
 		n := min(inner, lipgloss.Width(label))
 		rule := style.Render(strings.Repeat("─", inner-n))
-		text := style.Render(fill(label, n))
+		text := fill(label, n)
 		if alignRight {
-			return style.Render(left) + rule + text + style.Render(right)
+			return style.Render(left) + rule + style.Render(text) + style.Render(right)
 		}
-		return style.Render(left) + text + rule + style.Render(right)
+		return style.Render(left) + heading.Render(text) + rule + style.Render(right)
 	}
 	rows[0] = edge("╭", title, "╮", false)
 	if height > 1 {
