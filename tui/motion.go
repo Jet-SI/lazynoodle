@@ -57,7 +57,8 @@ func (w Workspace) scheduleAnimation(cmd tea.Cmd) (tea.Model, tea.Cmd) {
 	w.motion.paths = nil
 	w.animationPending = false
 	if delay == 0 {
-		*e = boardEffects{started: e.started}
+		// Pausing presentation must not discard outstanding archive lookups.
+		*e = boardEffects{started: e.started, awaiting: e.awaiting}
 	}
 	if delay > 0 && w.graphOpen() && len(w.rows) > 0 && len(w.snapshot.Active) > 0 {
 		live := w.runningRows()

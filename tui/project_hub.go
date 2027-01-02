@@ -86,6 +86,7 @@ func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if h.quota.from != nil && h.quotaInterval() != h.quota.interval {
 			h.quota.stop()
 		}
+		h.trimQuotaMotion()
 		if h.resources != nil && h.resources.scroll > 0 && h.height >= minRows && h.width >= minCols {
 			h.clampResourceScroll()
 		}
@@ -158,6 +159,7 @@ func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if h.tab == 4 {
 			h.resourceKey(key)
+			h.trimQuotaMotion()
 			return h, nil
 		}
 		if h.tab != 0 {

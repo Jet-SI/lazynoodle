@@ -73,7 +73,7 @@ func (w *Workspace) observeBoard(before Workspace, msg tea.Msg) {
 			failed = true
 		case "done", "completed":
 			done = true
-		case "", "unknown", "active", "running", "spawning", "stuck":
+		case "", "unknown", "exited", "active", "running", "spawning", "stuck":
 			if left > 1 {
 				pending[id] = left - 1
 				continue

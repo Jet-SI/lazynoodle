@@ -2,6 +2,7 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"errors"
 	"github.com/charmbracelet/x/ansi"
 	"testing"
 	"time"
@@ -192,5 +193,43 @@ func TestResultArchiveExpiry(t *testing.T) {
 	w.observeBoard(before, snapshotMsg{})
 	if w.motion.effects.active() || len(w.motion.effects.awaiting) != 0 {
 		t.Fatal("replayed expired outcome")
+	}
+}
+
+func TestResultInterruptedArchive(t *testing.T) {
+	for _, mode := range []string{"exited", "poll error", "help", "cancelled"} {
+		t.Run(mode, func(t *testing.T) {
+			w := motionBoard(t, false)
+			w.switchTo(0)
+			w.motion.effects.started = true
+			w.snapshot.Active = []Session{{ID: "a", Status: "running"}}
+			update := func(s string, err error) {
+				snap := w.snapshot
+				snap.Active = nil
+				snap.History.Index = map[string]record{"a": {State: s}}
+				m, _ := w.Update(snapshotMsg{snapshot: snap, err: err})
+				w = m.(Workspace)
+			}
+			switch mode {
+			case "poll error":
+				update("unknown", nil)
+				update("", errors.New("temporary"))
+			case "help":
+				update("unknown", nil)
+				w.help = true
+				m, _ := w.scheduleAnimation(nil)
+				w = m.(Workspace)
+				w.help = false
+			default:
+				update(mode, nil)
+			}
+			if w.motion.interval != 0 || w.resultMark() != " " {
+				t.Fatal("premature effect")
+			}
+			update("failed", nil)
+			if (ansi.Strip(w.resultMark()) == "×") != (mode != "cancelled") {
+				t.Fatalf("unexpected result %q", w.resultMark())
+			}
+		})
 	}
 }

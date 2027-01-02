@@ -212,3 +212,27 @@ func TestQuotaMotionPartialRefresh(t *testing.T) {
 		t.Fatal("mixed refresh jumped")
 	}
 }
+
+func TestQuotaMotionHiddenAccount(t *testing.T) {
+	for width, visible := range map[int]bool{38: false, 45: false, 46: true, 79: true, 80: false, 91: false, 92: true} {
+		h := quotaFixture(t)
+		h.width, h.height = width, 40
+		h.resources.entries = append(h.resources.entries, quotaEntry("b", 20))
+		cmd := quotaRefresh(h, quotaEntry("a", 20), quotaEntry("b", 90))
+		if (cmd != nil) != visible || (h.quota.from != nil) != visible {
+			t.Errorf("width %d: expected animation %t", width, visible)
+		}
+		if h.resources.entries[1].account.Limits[0].Used != 90 {
+			t.Fatal("missed account update")
+		}
+		if !visible {
+			if quotaRefresh(h, quotaEntry("a", 80), quotaEntry("b", 90)) == nil {
+				t.Fatal("visible detail did not animate")
+			}
+			h.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+			if h.quota.from != nil {
+				t.Fatal("hidden detail kept ticking")
+			}
+		}
+	}
+}
