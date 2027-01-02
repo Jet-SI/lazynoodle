@@ -11,7 +11,13 @@ import (
 
 // Demo owns only a synthetic snapshot. It never starts Workspace.Init, loads
 // project documents, or forwards input to the live control handlers.
-type Demo struct{ board Workspace }
+type Demo struct {
+	board       Workspace
+	interactive bool
+}
+
+// Interactive enables presentation ticks without attaching a scheduler.
+func (d Demo) Interactive() Demo { d.interactive = true; return d }
 
 func NewDemo() Demo {
 	w := Workspace{Model: NewModel(Options{RuntimeDir: "relay/.noodle"}), cache: &reportCache{}}
@@ -41,6 +47,25 @@ func NewDemo() Demo {
 func (Demo) Init() tea.Cmd { return nil }
 
 func (d Demo) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	// Keep demo input isolated from the live scheduler. Only presentation
+	// ticks use Workspace.Update; keys stay in the read-only demo handler.
+	if tick, ok := msg.(motionTick); d.interactive && ok {
+		board, cmd := d.board.Update(tick)
+		d.board = board.(Workspace)
+		return d, cmd
+	}
+	before := d.board
+	cmd := d.handleInput(msg)
+	if !d.interactive || cmd != nil {
+		return d, cmd
+	}
+	d.board.observeBoard(before, msg)
+	board, cmd := d.board.scheduleAnimation(nil)
+	d.board = board.(Workspace)
+	return d, cmd
+}
+
+func (d *Demo) handleInput(msg tea.Msg) tea.Cmd {
 	w := &d.board
 	switch m := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -48,10 +73,10 @@ func (d Demo) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		key := m.String()
 		if key == "q" || key == "ctrl+c" {
-			return d, tea.Quit
+			return tea.Quit
 		}
 		if w.tooSmall() {
-			return d, nil
+			return nil
 		}
 		if key == "f8" || (key == "8" && w.compactTerminal()) {
 			if w.monitor != nil {
@@ -59,13 +84,13 @@ func (d Demo) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else if w.patch == "" {
 				w.monitor = &monitor{}
 			}
-			return d, nil
+			return nil
 		}
 		if w.monitor != nil {
 			if key == "esc" || key == "left" {
 				w.monitor = nil
 			}
-			return d, nil
+			return nil
 		}
 		switch key {
 		case "esc", "left":
@@ -110,7 +135,7 @@ func (d Demo) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	}
-	return d, nil
+	return nil
 }
 
 func (d Demo) View() tea.View {

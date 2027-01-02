@@ -47,6 +47,8 @@ Use `lazynoodle init` for configuration only, `lazynoodle resume` to return to t
 lazynoodle demo
 ```
 
+Press **1** for the activity pulse and **2** for the animated graph. On a live board, ✓ or × appears briefly when an observed running task finishes or fails. On quota refresh, percentages update immediately and bars settle in half a second. Set `LAZYNOODLE_MOTION=off` to disable motion.
+
 Press **F8** (**8** on compact screens) to see why Codex is flagged after 2m 35s without output. Press **Esc** to return. Press **5** for Review, then **d** to inspect a sample diff. Press **Esc** to return and **q** to quit. The demo uses sample data, runs without Noodle or agents and never dispatches work. Redirecting output prints one frame.
 
 ## First launch

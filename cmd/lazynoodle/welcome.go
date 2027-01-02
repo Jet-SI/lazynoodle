@@ -289,7 +289,7 @@ func runWelcome(root string, en bool, prefs tui.Defaults) error {
 		}
 		switch w.choice {
 		case 0:
-			if _, err = tea.NewProgram(tui.NewDemo()).Run(); err != nil {
+			if _, err = tea.NewProgram(tui.NewDemo().Interactive()).Run(); err != nil {
 				return err
 			}
 			continue

@@ -156,7 +156,17 @@ func (w Workspace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if w.motionInterval() != w.motion.interval {
 			return w.scheduleAnimation(nil)
 		}
+		w.motion.effects.advance(w.motion.interval)
+		if !w.motion.effects.active() && len(w.motion.paths) == 0 {
+			w.motion.interval = 0
+			w.motion.frame = 0
+			return w, nil
+		}
 		w.motion.frame++
+		if delay := w.motionInterval(); delay != w.motion.interval {
+			w.motion.interval = delay
+			w.motion.frame = 0
+		}
 		cmd := w.motion.next()
 		return w, cmd
 	case shimmerMsg:
@@ -164,7 +174,9 @@ func (w Workspace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return w, nil
 	}
 	next, cmd := w.update(msg)
-	return next.(Workspace).scheduleAnimation(cmd)
+	board := next.(Workspace)
+	board.observeBoard(w, msg)
+	return board.scheduleAnimation(cmd)
 }
 func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if _, ok := msg.(tea.WindowSizeMsg); ok {
