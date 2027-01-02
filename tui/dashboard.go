@@ -48,7 +48,11 @@ func (w Workspace) allItems(p int) []row {
 		return out
 	}
 	if p == 1 && !w.graph.withHistory && w.query[1] == "" {
-		if t := w.currentTeam(); t != nil {
+		// Use the same visible orders for graph selection and rendering.
+		// Keep the original snapshot for controls and review indexes.
+		graphView := w
+		graphView.snapshot = s
+		if t := graphView.currentTeam(); t != nil {
 			return w.dependencyRows(t)
 		}
 		if len(s.Active)+len(s.Orders)+len(s.PendingReviews) > 0 {
@@ -532,6 +536,9 @@ func (w Workspace) screen() string {
 		help = read + tr("  ↑↓ 节点  Shift+←/→ 同层", "  ↑↓ Nodes  Shift+←/→ Peers")
 		if _, cards := w.cardLayout(r, h); !cards {
 			help = read + tr("  ↑↓ 逐项  Shift+←/→ 依赖", "  ↑↓ Rows  Shift+←/→ Dependencies")
+		}
+		if w.pos >= 0 && w.pos < len(w.rows) && w.rows[w.pos].graphData.blocker != "" {
+			help = tr("Shift+B 阻塞源  ", "Shift+B Blocker  ") + help
 		}
 		if w.zoom {
 			help += tr("  + 还原", "  + Restore")

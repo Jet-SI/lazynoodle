@@ -23,6 +23,12 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 	w.editor = nil
 	from := t.Phase
 	switch k.String() {
+	case "v":
+		if t.Phase == executing {
+			w.openChecks()
+		}
+	case "s":
+		w.singleDraft()
 	case "r":
 		if t.Phase == halted && !t.confirmRetry && w.canRecover() {
 			t.confirmRetry = true
@@ -202,6 +208,12 @@ func (w Workspace) teamLines() []string {
 			add(plain(x.Work.Prompt))
 		}
 	}
+	if (t.Phase == executing || t.Phase == planning || t.Phase == preview) && w.snapshot.MaxConcurrency > 0 {
+		add(blue.Render(t.capacity(w.snapshot).label()))
+	}
+	if w.singleSuggested() {
+		add(blue.Render(tr("范围集中 · s 转单任务草稿，跳过规划与交叉审核", "Focused edit · s opens a single draft without planning or peer review")))
+	}
 	if hint := w.interventionHint(); hint != "" {
 		add(blue.Render(hint))
 	}
@@ -212,9 +224,11 @@ func (w Workspace) teamLines() []string {
 			advice = w.planAdvice()
 		}
 		t.previewLines(add)
+		add(blue.Render(tr("历史中位数 · 同执行者与任务类型，近 20 次完成记录。括号内为上报数/样本数。少于 3 条不估算。", "Medians · same provider and role, latest 20 completions. Reported/sample count. Minimum 3 per metric.")))
 	}
 	add(blue.Render(t.templateName() + " · " + t.Plan.Agent + " · " + t.Plan.ID))
 	if t.Phase == proposed {
+		add(muted.Render(tr("规划预估 · 近 20 次中位数 · ", "Planning estimate · median of last 20 · ") + w.snapshot.estimate(t.Plan.Agent, "plan", "default").label()))
 		if t.undoPlanner != "" {
 			add(blue.Render(tr("F7 撤销 → ", "F7 Undo → ") + t.undoPlanner))
 		} else if a := w.workerAdvice(w.assignmentData(), t.Plan.Agent, "plan", "", false); a.reason != "" {
@@ -251,6 +265,15 @@ func (w Workspace) teamLines() []string {
 	if fallback != "" {
 		add(tr("失败接管 · ", "Fallback · ") + fallback)
 	}
+	if t.Phase == executing {
+		if w.checks.busy != "" {
+			add(blue.Render(tr("验收中 · ", "Checking · ") + one(w.checks.busy)))
+		} else if w.watch != nil {
+			add(blue.Render(tr("自动验收已开启 · v → Shift+A 关闭", "Auto checks on · v → Shift+A to disable")))
+		} else if len(w.checkTargets().orders) > 0 {
+			add(tr("v → Shift+A 配置本轮自动验收", "v → Shift+A for Team auto checks"))
+		}
+	}
 	if t.Phase == preview || t.Phase == executing {
 		add(tr("每个执行者都会收到原始需求及自己的分工。", "Each worker receives the original request and its assignment."))
 	}
@@ -278,6 +301,12 @@ func (w Workspace) teamLines() []string {
 		}
 		add(blue.Render(fmt.Sprintf("%d · %s / %s · %s · %s", i+1, x.Role, x.Work.Agent, dep, state)))
 		add(tr("执行模型 · ", "Worker model · ") + x.model())
+		if t.Phase == preview {
+			add(muted.Render(tr("执行预估 · ", "Work estimate · ") + w.snapshot.estimate(x.Work.Agent, x.Role, x.model()).label()))
+			if x.Files == nil || len(x.Files) > 0 {
+				add(muted.Render(tr("如需审核 · ", "If reviewed · ") + x.Review.Agent + " · " + w.snapshot.estimate(x.Review.Agent, "review", "default").label()))
+			}
+		}
 		if i < len(advice) {
 			a, b := advice[i].worker, advice[i].review
 			if a.reason != "" {
@@ -289,7 +318,7 @@ func (w Workspace) teamLines() []string {
 		}
 		add(x.Prompt)
 		if t.Strict {
-			if len(x.Serialized) > 0 {
+			if t.Phase != preview && len(x.Serialized) > 0 {
 				add(warnStyle.Render(fmt.Sprintf(tr("范围重叠或未知，排在 %v 后", "Overlap or unknown scope. After %v"), x.Serialized)))
 			}
 			if len(x.Files) > 0 {

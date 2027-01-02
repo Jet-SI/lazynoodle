@@ -316,7 +316,11 @@ func projectDocs(dir string) []row {
 }
 func (w Workspace) knowledge(project []row) []row {
 	out := append(project, w.studio.docs...)
+	replays := replayRows(w.snapshot.History.Records)
 	for _, r := range w.snapshot.History.Records {
+		if replay, ok := replays[r.ID]; ok {
+			out = append(out, replay)
+		}
 		if strings.TrimSpace(r.Body) == "" {
 			continue
 		}

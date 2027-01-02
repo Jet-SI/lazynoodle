@@ -66,9 +66,11 @@ Press **F8** (**8** on compact screens) to see why Codex is flagged after 2m 35s
 
 | `lazynoodle welcome` | `lazynoodle settings` |
 | --- | --- |
-| ![Welcome menu with demo, connection and diagnostics](docs/welcome-en.png) | ![Language, agent, model and theme preferences](docs/settings-en.png) |
+| ![Welcome menu with guided startup selected](docs/welcome-en.png) | ![Language, agent, model and theme preferences](docs/settings-en.png) |
 
 Run `lazynoodle` in an interactive terminal outside a configured project to open the menu. Use `lazynoodle welcome` to reopen it anywhere. An explicit `--project-dir` skips the menu.
+
+Press **3** for read-only checks or **4** for guided startup. From the report, **u** opens setup with the same path.
 
 - **1** opens the offline demo. Press **q** to return to the menu.
 - **2** connects to a trusted project with a running scheduler. If it fails, press **d** to check the same path.

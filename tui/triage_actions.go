@@ -7,6 +7,14 @@ import (
 	"lazynoodle/internal/snapshot"
 )
 
+// Match explicit provider diagnostics, never bare status numbers in a report.
+var quotaFailure = regexp.MustCompile(`(?i)insufficient_quota|quota (exceeded|exhausted)|credit balance is too low|额度已用尽`)
+var limitFailure = regexp.MustCompile(`(?i)rate[_ -]limit[_ -]exceeded|too many requests|\bhttp(?:/\d(?:\.\d)?)?[: ]+429\b|请求过于频繁`)
+var authFailure = regexp.MustCompile(`(?i)invalid[_ -]api[_ -]key|authentication[_ -](failed|error)|401 unauthorized|token (has )?expired|登录已过期`)
+var connectionFailure = regexp.MustCompile(`(?i)\b(econnrefused|econnreset|enotfound|eai_again)\b|connection (refused|reset by peer)|no such host|无法连接服务器`)
+var contextFailure = regexp.MustCompile(`(?i)context_length_exceeded|maximum context length|context window exceeded|prompt is too long|上下文长度超限`)
+var serviceFailure = regexp.MustCompile(`(?i)\b(503 service unavailable|502 bad gateway|overloaded_error)\b|服务暂不可用`)
+
 var permissionFailure = regexp.MustCompile(`(?i)access denied|operation not permitted|eacces|eperm|unauthorized|forbidden|permission[_ ]denied|权限不足|没有权限|权限被拒|无权限|拒绝访问`)
 var timeoutFailure = regexp.MustCompile(`(?i)timed?[- _]?out|deadline exceeded|超时`)
 
@@ -29,6 +37,18 @@ func failureLabel(s Snapshot, r record) string {
 		switch {
 		case interrupted(text):
 			return tr("执行中断", "Interrupted")
+		case quotaFailure.MatchString(text):
+			return tr("额度不足", "Quota exhausted")
+		case limitFailure.MatchString(text):
+			return tr("请求限流", "Rate limited")
+		case authFailure.MatchString(text):
+			return tr("认证失败", "Authentication failed")
+		case contextFailure.MatchString(text):
+			return tr("上下文过长", "Context too long")
+		case serviceFailure.MatchString(text):
+			return tr("服务不可用", "Service unavailable")
+		case connectionFailure.MatchString(text):
+			return tr("连接失败", "Connection failed")
 		case permissionFailure.MatchString(text):
 			return tr("权限受限", "Permission denied")
 		case timeoutFailure.MatchString(text):

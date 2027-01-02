@@ -202,7 +202,9 @@ func (b bootstrap) run(up bool) error {
 		fmt.Fprintln(b.out, b.tr("已创建 .noodle.toml", "Created .noodle.toml"))
 	case err != nil:
 		return err
-	case !fi.Mode().IsRegular() || !up:
+	case fi.Mode().IsRegular() && !up:
+		return errors.New(b.tr("已存在 .noodle.toml，未覆盖。运行 lazynoodle doctor 检查或 lazynoodle up 启动", "Existing .noodle.toml left unchanged. Run lazynoodle doctor to check or lazynoodle up to start"))
+	case !fi.Mode().IsRegular():
 		return errors.New(b.tr("拒绝覆盖已有配置或使用非普通文件 .noodle.toml", "Refusing to overwrite existing config or use non-regular .noodle.toml"))
 	}
 	if !up {
@@ -273,6 +275,10 @@ func (b bootstrap) run(up bool) error {
 	bin := b.tool("noodle")
 	if bin == "" {
 		return errors.New(b.tr("找不到可信的 noodle", "No trusted noodle executable found"))
+	}
+	// Report missing skills and providers before asking to start. Recheck under lock.
+	if err = b.readiness(data); err != nil {
+		return err
 	}
 	ok, err := b.confirm(b.tr("仅限可信项目。将准备 .worktrees 和 Git 本地排除规则。noodle start 可能运行项目脚本、派发真实任务、修改文件并产生费用。退出看板将停止本次调度器。确认启动？", "Trusted projects only. Prepare .worktrees and local Git excludes. noodle start may run project scripts, dispatch real tasks, modify files and incur charges. Exiting stops this scheduler. Start?"))
 	if err != nil || !ok {

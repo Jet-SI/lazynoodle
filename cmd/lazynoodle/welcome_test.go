@@ -15,7 +15,7 @@ func TestWelcomeLayout(t *testing.T) {
 		for _, size := range [][2]int{{28, 10}, {45, 39}, {80, 24}, {120, 14}} {
 			w := welcome{width: size[0], height: size[1], en: en}
 			top, left, step := w.layout()
-			for i := 0; i < 3; i++ {
+			for i := 0; i < welcomeCount; i++ {
 				m, cmd := w.Update(tea.MouseClickMsg{X: left + 2, Y: top + 3 + i*step, Button: tea.MouseLeft})
 				v := m.(welcome)
 				if v.choice != i || (cmd != nil) != (i == 0) || v.editing != (i != 0) {
@@ -120,6 +120,36 @@ func TestWelcomeReportActionsRequireConfirmation(t *testing.T) {
 		v = m.(welcome)
 		if cmd != nil || v.choice != 2 || !v.editing || v.path != filepath.Clean(path) || v.report != "" {
 			t.Fatal(v)
+		}
+	}
+}
+
+func TestWelcomeSetupRecovery(t *testing.T) {
+	for _, en := range []bool{false, true} {
+		w := welcome{en: en, width: 28, height: 10}
+		m, cmd := w.Update(tea.KeyPressMsg{Code: '4'})
+		v := m.(welcome)
+		if cmd != nil || v.choice != welcomeSetup || !v.editing || v.path != "." {
+			t.Fatal(v)
+		}
+		_, cmd = v.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		if cmd == nil {
+			t.Fatal("missing handoff to interactive wizard")
+		}
+		for _, msg := range []tea.Msg{tea.KeyPressMsg{Code: 'u'}, tea.MouseClickMsg{Button: tea.MouseLeft, Y: 1, X: w.setupColumn()}} {
+			w.report = "offline"
+			w.choice = 2
+			w.path = "~/项目 A"
+			m, cmd = w.Update(msg)
+			v = m.(welcome)
+			if cmd != nil || v.choice != welcomeSetup || !v.editing || v.report != "" || v.path != w.path {
+				t.Fatal(v)
+			}
+			v.report = "failed"
+			m, cmd = v.Update(tea.KeyPressMsg{Code: 'd'})
+			if cmd != nil || m.(welcome).choice != 2 || m.(welcome).path != w.path {
+				t.Fatal(m)
+			}
 		}
 	}
 }

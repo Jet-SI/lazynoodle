@@ -1,5 +1,33 @@
 # Release history · 版本记录
 
+## v2.5.0
+
+### Setup and recovery
+
+- Open `lazynoodle welcome` and choose **3** for read-only diagnostics or **4** for guided startup. From the report, **u** keeps the project path. After a startup error, **d** opens diagnostics. Setup checks skills and providers before asking to start.
+- Managed startup resolves project symlinks and explains incompatible Noodle versions. It still requires stock v0.1.5.
+- **F8** distinguishes quiet sessions from stalled ones and suggests what to check for rate limits, quota, sign-in, connectivity, service outages and context limits. On eligible failed Team steps, **Enter** or **Switch** previews reassignment. Confirm separately to send the prompt and handoff to another provider.
+- Automatic checks now re-read results under the order lock. A newer failure or in-progress record stops automatic execution. Inspect it before retrying manually.
+
+### Team planning and verification
+
+- Inspect overlapping write scopes before dispatch. The graph explains why a task is waiting. Press **Shift+B** to follow its first unfinished dependency.
+- Compare per-role estimates from local history. With summary sharing enabled, direct dependents can receive changed paths and open questions. Open **4 Knowledge** to replay archived Team runs.
+- In a trusted supervised project, use **v → Shift+A** during a Team run to inspect the commands and opt into automatic checks for listed write orders. Checks require a matching independent review. Merges still require confirmation.
+
+### 启动与故障恢复
+
+- 在 `lazynoodle welcome` 按 **3** 只读检查环境，按 **4** 初始化或启动。诊断页按 **u** 沿用项目路径，启动失败后按 **d** 检查。向导会在询问是否启动前检查技能和执行者。
+- 托管启动会解析项目软链接，版本不兼容时给出具体提示。仍需使用上游 Noodle v0.1.5。
+- **F8** 区分静默和卡住，并为限流、额度、认证、连接、服务不可用及上下文超限提供排查建议。符合条件的团队任务失败后，按 **Enter** 或点「改派」预览，另行确认后才会向替代执行者发送任务和交接内容。
+- 自动验收取得工单锁后会重新读取结果。发现新的失败或运行中记录时停止自动执行，核对后可手动重试。
+
+### 团队规划与验收
+
+- 派发前查看写入范围重叠的任务。工作流显示等待原因，按 **Shift+B** 定位第一个未完成的上游任务。
+- 按角色查看本地历史估算。启用摘要共享后，可向直接下游交接修改路径和未决事项。在 **4 知识库** 回放已归档的团队任务。
+- 在可信项目的监督模式下，团队执行期间按 **v → Shift+A** 核对命令，可为列出的写入工单开启自动验收。独立审核通过且提交匹配后才会检查，合并仍需人工确认。
+
 ## v2.4.0
 
 ### Team operations and recovery

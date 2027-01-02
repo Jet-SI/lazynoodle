@@ -138,3 +138,35 @@ func TestDoctorLocalMissingTools(t *testing.T) {
 		}
 	}
 }
+
+func TestDoctorOnboarding(t *testing.T) {
+	root := doctorFixture(t)
+	doctorFile(t, filepath.Join(root, ".git"), "gitdir: ../example", 0644)
+	for _, en := range []bool{false, true} {
+		lines, ok := projectChecks(root, en)
+		if ok || !strings.Contains(strings.Join(lines, " "), "lazynoodle init") {
+			t.Fatal(lines)
+		}
+	}
+	cfg := filepath.Join(root, ".noodle.toml")
+	doctorFile(t, cfg, "[server]\nenabled=false\n", 0600)
+	lines, _ := doctorLocal(root, true)
+	if !strings.Contains(strings.Join(lines, " "), "[WARN] server.enabled") {
+		t.Fatal(lines)
+	}
+	doctorFile(t, filepath.Join(root, "noodle"), "#!/bin/sh\nexit 1", 0755)
+	t.Setenv("PATH", root+":"+os.Getenv("PATH"))
+	lines, ok := doctorLocal(root, true)
+	if ok || !strings.Contains(strings.Join(lines, " "), "[ERROR] noodle") {
+		t.Fatal(lines)
+	}
+}
+
+func TestPreflightBeforeStartPrompt(t *testing.T) {
+	b, out := bootstrapFixture(t, "y\n")
+	bootstrapWrite(t, filepath.Join(b.root, ".noodle.toml"), bootstrapConfig)
+	err := b.run(true)
+	if err == nil || !strings.Contains(err.Error(), "schedule/SKILL.md") || strings.Contains(out.String(), "Start?") {
+		t.Fatal(err, out)
+	}
+}

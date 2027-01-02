@@ -48,6 +48,9 @@ func (w Workspace) teamTouchButtons() []teamTouchButton {
 		} else if w.workerAdvice(w.assignmentData(), w.team.Plan.Agent, "plan", "", false).alternative != "" {
 			buttons = append(buttons, teamTouchButton{tr("建议", "Auto"), tea.KeyF7})
 		}
+		if w.singleSuggested() {
+			buttons = append(buttons, teamTouchButton{tr("单项", "Solo"), 's'})
+		}
 	case w.team.Phase == preview:
 		if len(w.team.Steps) > 0 {
 			buttons = append(buttons, teamTouchButton{tr("编辑", "Edit"), 'e'},
@@ -72,6 +75,9 @@ func (w Workspace) teamTouchFooter() string {
 	for i, b := range buttons {
 		// Cell boundaries are the inverse of the click index x * count / width.
 		end := ((i+1)*w.width + n - 1) / n
+		if end-start < ansi.StringWidth(b.label) {
+			b.label = ansi.Truncate(b.label, end-start, "…")
+		}
 		space := end - start - ansi.StringWidth(b.label)
 		start = end
 		line.WriteString(strings.Repeat(" ", space/2))

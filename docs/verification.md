@@ -16,6 +16,18 @@ Press **v** or choose **Verification queue** from **Ctrl+P**. Use **↑/↓** to
 
 Select the first pending order and press **r** to preview its scope, commit IDs, commands and timeouts. Read to the end and press **y** to run. A changed queue head, session, commit or contract invalidates the confirmation. Closing the panel does not cancel a running check. Passing does not merge. Return to Reviews for the manual decision. To force a rerun of a current pass or see full command output, use the CLI.
 
+### Optional Team auto checks
+
+While a supervised Team is executing, press **v → Shift+A**. Review the listed order IDs, scope and commands. Scroll to the bottom and press **y** to enable. Only use this for trusted work. The contract runs project code with your permissions on the then-current integration base. With no commands configured, only scope and whitespace are checked.
+
+This dashboard watches only the listed write orders. It waits for the queue head and an independent passing review for its exact commit. Each order can start once. A failure, changed contract or mismatched evidence stops automation. A new retry or revision ID needs fresh authorization. Existing passes are reused. Work pool tickets retain their own checks. Closing the queue leaves monitoring on. Press **v → Shift+A** in the queue to disable it. Already started checks continue. Authorization is never saved across restarts. Merges remain manual.
+
+### 团队自动验收
+
+监督团队执行期间，按 **v → Shift+A**，核对本轮工单、允许范围和本地命令，滚动到底按 **y** 开启。仅用于可信项目。验收会在当时的集成基线上以当前用户权限运行项目代码。未配置命令时只检查范围和空白。
+
+仅监控当前看板列出的写任务。工单排到队首、独立交叉审核通过且提交匹配后，每个工单最多自动启动一次。检查失败、配置变化或证据不符会停止自动验收。重试或返工产生新编号时需要重新授权。已通过的结果可复用，工单池保留原有验收流程。关闭验收面板仍会监控，重新进入队列按 **Shift+A** 可关闭，已启动的检查会继续运行。重启不保留授权，合并始终由人确认。
+
 ## Example contract / 配置示例
 
 ```toml

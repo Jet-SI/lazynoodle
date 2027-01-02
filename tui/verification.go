@@ -180,7 +180,7 @@ func VerifyOrder(root, order string, run bool, out io.Writer) (acceptance.Eviden
 	if !run {
 		return c.policy.Read(c.path, c.id)
 	}
-	return runCandidate(root, c, out)
+	return runCandidate(root, c, out, directRun)
 }
 
 // VerificationQueue preserves scheduler order and removes only confirmed prior attempts.
@@ -199,9 +199,21 @@ func VerificationQueue(root string) ([]loop.PendingReviewItem, error) {
 	return out, nil
 }
 
+type checkMode uint8
+
+const (
+	directRun checkMode = iota // Explicit verify run, even for previously passed checks.
+	queueRun                   // Confirmed retry or CLI queue operation.
+	autoRun                    // Only start when evidence is missing or stale.
+)
+
 // VerifyNext never advances the queue. A TUI confirmation also pins the exact
 // candidate and policy displayed before the user approved running local code.
 func VerifyNext(root, order string, expected *acceptance.Identity, out io.Writer) (acceptance.Evidence, error) {
+	return verifyNext(root, order, expected, out, queueRun)
+}
+
+func verifyNext(root, order string, expected *acceptance.Identity, out io.Writer, mode checkMode) (acceptance.Evidence, error) {
 	var empty acceptance.Evidence
 	path, err := ContractPath(root)
 	if err != nil {
@@ -226,20 +238,27 @@ func VerifyNext(root, order string, expected *acceptance.Identity, out io.Writer
 	if len(items) == 0 || items[0].OrderID != order || expected != nil && *expected != c.id {
 		return empty, errors.New(tr("队首、提交或配置已变化，请重新查看", "Queue, commit or policy changed. Review again."))
 	}
-	e, err := c.policy.Read(c.path, c.id)
-	if err != nil || e.State == "passed" {
-		return e, err
-	}
-	return runCandidate(root, c, out)
+	return runCandidate(root, c, out, mode)
 }
 
-func runCandidate(root string, c candidate, out io.Writer) (acceptance.Evidence, error) {
+func runCandidate(root string, c candidate, out io.Writer, mode checkMode) (acceptance.Evidence, error) {
 	order := c.id.Order
 	lock, err := acceptance.Lock(c.path, order)
 	if err != nil {
 		return acceptance.Evidence{}, err
 	}
 	defer lock.Close()
+	// The queue lock alone does not exclude a direct verify run. Check the
+	// latest result under the order lock before replacing it with "running".
+	if mode != directRun {
+		latest, err := c.policy.Read(c.path, c.id)
+		if err != nil || latest.State == "passed" {
+			return latest, err
+		}
+		if mode == autoRun && latest.State != "missing" && latest.State != "stale" {
+			return latest, errors.New(tr("验收记录已更新，自动验收已停。请在 v 中核对后手动重试", "Verification changed. Auto checks stopped. Inspect with v before retrying manually."))
+		}
+	}
 	e := acceptance.Evidence{Identity: c.id, At: time.Now().UTC(), State: "running"}
 	if err = acceptance.Record(c.path, e); err != nil {
 		return e, err

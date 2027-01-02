@@ -19,15 +19,15 @@ const (
 
 func activity(s Session, now time.Time) activityAlert {
 	if isActiveStatus(s.Status) {
-		switch {
-		case s.Status == "stuck":
-			return activityAlert{level: stalled}
-		case strings.EqualFold(strings.TrimSpace(s.Health), "red"):
-			return activityAlert{level: unhealthy}
-		}
 		idle := s.IdleSeconds
 		if idle <= 0 && !s.LastActivity.IsZero() && !s.LastActivity.After(now) {
 			idle = int64(now.Sub(s.LastActivity) / time.Second)
+		}
+		switch {
+		case s.Status == "stuck":
+			return activityAlert{level: stalled, idle: idle}
+		case strings.EqualFold(strings.TrimSpace(s.Health), "red"):
+			return activityAlert{level: unhealthy, idle: idle}
 		}
 		if idle >= 120 {
 			return activityAlert{quiet, idle}

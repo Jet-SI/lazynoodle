@@ -59,5 +59,5 @@ func dispatchAction(action string) bool {
 	return false
 }
 func reviewError() error {
-	return fmt.Errorf("%s", tr("派发受阻：无法确认人工审核。请用 lazynoodle up 启动", "Dispatch blocked: review unverified. Start with lazynoodle up"))
+	return fmt.Errorf("%s", tr("派发受阻，无法确认人工审核。lazynoodle up 需上游 Noodle v0.1.5", "Dispatch blocked: review unverified. lazynoodle up requires stock Noodle v0.1.5"))
 }

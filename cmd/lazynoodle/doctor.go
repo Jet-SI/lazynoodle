@@ -23,37 +23,51 @@ func doctorLocal(root string, en bool) ([]string, bool) {
 	}
 	pass, warn, fail := tr("通过", "OK"), tr("警告", "WARN"), tr("错误", "ERROR")
 	var lines []string
+	blockers := 0
 	ok := true
 	report := func(level, name, detail string) {
-		lines = append(lines, fmt.Sprintf("[%s] %s %s", level, name, detail))
+		line := fmt.Sprintf("[%s] %s %s", level, name, detail)
 		if level == fail {
+			lines = slices.Insert(lines, blockers, line)
+			blockers++
 			ok = false
+			return
 		}
+		lines = append(lines, line)
 	}
 
+	physical, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		physical = root
+	}
+	b := bootstrap{root: physical, en: en}
 	for _, name := range []string{"git", "lsof", "noodle", "codex", "claude", "agy"} {
-		if path, err := exec.LookPath(name); err == nil {
+		if path := b.tool(name); path != "" {
 			report(pass, name, fmt.Sprintf("%q", path))
 		} else if name == "git" || name == "lsof" || name == "noodle" {
-			report(fail, name, tr("在 PATH 中未找到可执行文件", "executable not found on PATH"))
+			report(fail, name, tr("请在项目外安装并检查 PATH", "install outside this project and check PATH"))
 		} else {
 			report(warn, name, tr("未找到可选执行者", "optional provider not found"))
 		}
 	}
 
-	info, err := os.Stat(filepath.Join(root, ".git"))
+	info, err := os.Lstat(filepath.Join(root, ".git"))
 	switch {
 	case err == nil && info.IsDir():
 		report(pass, ".git", tr("目录存在", "directory present"))
 	case err == nil && info.Mode().IsRegular():
 		report(pass, ".git", tr("工作树文件存在", "worktree file present"))
 	default:
-		report(fail, ".git", tr("项目根目录缺少有效的 Git 标记", "missing or invalid Git marker at project root"))
+		report(fail, ".git", tr("请进入 Git 根目录，或运行 lazynoodle demo 离线体验", "open the Git root or try lazynoodle demo offline"))
 	}
 
 	// Never print decoder errors, which may include raw configuration values.
 	var cfg struct {
 		connectionConfig
+		Server struct {
+			Port    int
+			Enabled *bool
+		}
 		Mode     string
 		Adapters struct {
 			Backlog struct {
@@ -63,19 +77,30 @@ func doctorLocal(root string, en bool) ([]string, bool) {
 	}
 	const config = ".noodle.toml"
 	path := filepath.Join(root, config)
-	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
-		report(fail, config, tr("请确认项目根目录。新项目参考 https://github.com/poteto/noodle#install ，也可运行 lazynoodle demo", "Check the project root. For setup see https://github.com/poteto/noodle#install or try lazynoodle demo"))
+	if fi, e := os.Lstat(path); os.IsNotExist(e) {
+		detail := tr("请先进入 Git 项目根目录", "open a Git project root first")
+		if err == nil && (info.IsDir() || info.Mode().IsRegular()) {
+			detail = tr("缺少配置。在可信项目中运行 lazynoodle init 仅创建配置，或用 lazynoodle up 逐步启动", "missing config. In a trusted project use lazynoodle init for setup only or lazynoodle up for guided startup")
+		}
+		report(fail, config, detail)
+		return lines, false
+	} else if e != nil || !fi.Mode().IsRegular() {
+		report(fail, config, tr("请检查文件类型及读取权限，启动向导不支持符号链接", "check file type and permissions. Setup requires a regular file, not a symlink"))
 		return lines, false
 	}
 	if _, err := toml.DecodeFile(path, &cfg); err != nil {
 		report(fail, config, tr("检查读取权限、TOML 语法和字段类型", "Check read access, TOML syntax and field types"))
 		return lines, false
 	}
+	cfg.connectionConfig.Server.Port = cfg.Server.Port
 	if err := cfg.validate(en); err != nil {
 		report(fail, config, err.Error())
 		return lines, false
 	}
 	report(pass, config, tr("解析成功", "parsed successfully"))
+	if cfg.Server.Enabled != nil && !*cfg.Server.Enabled {
+		report(warn, "server.enabled", tr("托管启动需要 true", "managed startup requires true"))
+	}
 	if cfg.Mode == "supervised" {
 		report(pass, "mode", "supervised")
 	} else {
@@ -148,10 +173,17 @@ func projectChecks(root string, en bool) ([]string, bool) {
 		}
 		if e != nil {
 			ok = false
-			lines = append(lines, b.tr("[错误] 派发条件 ", "[ERROR] Dispatch readiness ")+e.Error())
+			lines = slices.Insert(lines, 0, b.tr("[错误] 派发条件 ", "[ERROR] Dispatch readiness ")+e.Error())
 		}
 	}
-	out := append([]string{fmt.Sprintf("── %q ──", root)}, lines...)
+	out := []string{fmt.Sprintf("── %q ──", root)}
+	if fi, e := os.Lstat(filepath.Join(root, ".noodle.toml")); e != nil || !fi.Mode().IsRegular() {
+		return append(out, lines...), false
+	}
 	status, ready := tui.DoctorStatus(root)
-	return append(out, status...), ok && ready
+	if len(status) > 0 {
+		out = append(out, status[0])
+		status = status[1:]
+	}
+	return append(append(out, lines...), status...), ok && ready
 }

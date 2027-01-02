@@ -110,6 +110,36 @@ func (w Workspace) replacements(r incident) []string {
 	return choices
 }
 
+// Bridge only the exact failed Team session to the normal confirmation flow.
+func (w Workspace) monitorSwitch(r incident) string {
+	t := w.team
+	if RetryOnce || t == nil || t.Phase != halted || t.Failure == nil || t.Failure.Order != r.id || t.Failure.Session != r.session || r.session == "" {
+		return ""
+	}
+	return w.retrySuggestion()
+}
+
+func (w Workspace) liveAdvice(id string) string {
+	for _, s := range w.snapshot.Active {
+		if s.ID != id {
+			continue
+		}
+		a := activity(s, w.alertTime())
+		prefix := ""
+		if a.level != quiet && a.idle > 0 {
+			prefix = fmt.Sprintf(tr("静默 %s · ", "Idle %s · "), durationLabel(a.idle))
+		}
+		if s.Status == "spawning" {
+			return prefix + tr("启动中，检查执行者登录和启动日志。", "Starting. Check sign-in and startup logs.")
+		}
+		if a.level == quiet {
+			return tr("仍在运行。检查长命令或输入等待，不会重派。", "Still active. Check for long commands or input waits. No takeover.")
+		}
+		return prefix + tr("检查最后一条日志和进程状态，不会重派。", "Inspect the last log and process state. No takeover.")
+	}
+	return ""
+}
+
 func (w *Workspace) monitorKey(key string) tea.Cmd {
 	m := w.monitor
 	m.notice = ""
@@ -167,7 +197,16 @@ func (w *Workspace) monitorKey(key string) tea.Cmd {
 			w.triageKey(key, rows[m.pos].failureRecord())
 		}
 	case "enter", "right":
-		if len(rows) > 0 && rows[m.pos].prompt != "" {
+		if len(rows) == 0 {
+			return nil
+		}
+		if target := w.monitorSwitch(rows[m.pos]); target != "" {
+			w.monitor = nil
+			w.teamOpen, w.teamScroll = true, 0
+			w.team.confirmRetry, w.team.retryChoice = true, target
+			return nil
+		}
+		if rows[m.pos].prompt != "" {
 			r := rows[m.pos]
 			if choices := w.replacements(r); len(choices) > 0 {
 				m.confirm = &r
@@ -251,7 +290,7 @@ func (w Workspace) monitorScreen() string {
 			add(tr("已开启自动重试，手动接管关闭。", "Automatic retry enabled. Manual takeover disabled."))
 		}
 		pos := min(m.pos, len(rows)-1)
-		reserve := 3
+		reserve := 5
 		if w.compactTerminal() && h >= 9 {
 			reserve = 7
 		}
@@ -267,7 +306,10 @@ func (w Workspace) monitorScreen() string {
 		}
 		if pos >= 0 {
 			r := rows[pos]
-			if w.compactTerminal() && r.session != "" && h >= 9 {
+			if target := w.monitorSwitch(r); target != "" {
+				lines = append(lines, blue.Render(fill(tr("Enter 改派预览 → ", "Enter Switch → ")+target, inner)))
+			}
+			if r.session != "" && h >= 9 {
 				rec := w.snapshot.History.Index[r.session]
 				if timing := sessionTiming(rec); timing != "" {
 					add(muted.Render(timing))
@@ -276,7 +318,7 @@ func (w Workspace) monitorScreen() string {
 			}
 			lines = append(lines, muted.Render(fill(one(r.id), inner)))
 			if r.session == "" {
-				add(tr("仍在运行。先查看日志，不会中断或重派。", "Still active. Inspect logs. No stop or takeover."))
+				add(w.liveAdvice(r.id))
 			} else {
 				lines = append(lines, fill(w.triageHint(r.failureRecord()), inner))
 				if r.prompt != "" && len(w.replacements(r)) == 0 {

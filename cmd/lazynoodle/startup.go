@@ -20,8 +20,8 @@ Set up Noodle for a new project: https://github.com/poteto/noodle#install
 
 1. Open a trusted Git project with .noodle.toml at its root.
 2. Run lazynoodle doctor to check tools and local configuration.
-3. If offline, start Noodle in another terminal using the project's launcher
-   or noodle start. This may dispatch real work. Skip if already running.
+3. Run lazynoodle welcome and choose 4 for guided startup.
+   Confirm only in a trusted project. Startup may dispatch real work.
 4. Run lazynoodle here, or lazynoodle --project-dir DIR from elsewhere.
 
 F1  Quick start    ?  Keys    n  New task    Esc  Back    q  Quit
@@ -38,7 +38,7 @@ https://github.com/poteto/noodle#install
 
 1. 进入可信的 Git 项目根目录，确认存在 .noodle.toml。
 2. 运行 lazynoodle doctor，检查工具和本地配置。
-3. 调度器离线时，在另一终端使用项目启动脚本或 noodle start。
+3. 运行 lazynoodle welcome，按 4 进入启动向导。
    启动可能派发真实任务。调度器在线时请跳过。
 4. 在当前终端运行 lazynoodle，或在其他目录运行 lazynoodle --project-dir DIR。
 

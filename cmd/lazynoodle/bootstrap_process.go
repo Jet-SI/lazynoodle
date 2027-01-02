@@ -80,7 +80,8 @@ func (b bootstrap) start(bin, dir string, cfg connectionConfig, data []byte) (re
 	defer cancel()
 	cmd := exec.Command(bin, "start")
 	cmd.Dir = b.root
-	for _, v := range os.Environ() {
+	// Derive PWD from the resolved project directory, including symlink launches.
+	for _, v := range cmd.Environ() {
 		key, _, _ := strings.Cut(v, "=")
 		switch key {
 		case "NOODLE_PROJECT_DIR", "NOODLE_SESSION_ID", "NOODLE_WORKTREE", "NOODLE_NO_BROWSER", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE":

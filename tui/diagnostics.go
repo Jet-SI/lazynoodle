@@ -66,7 +66,7 @@ func DoctorStatus(root string) ([]string, bool) {
 		s, err = c.snapshotOnly()
 	}
 	if err != nil {
-		out = append(out, tr("[警告] 调度器未连接 · 请检查启动状态与端口", "[WARN] Scheduler unavailable · check startup and port"))
+		out = append(out, tr("[警告] 调度器未连接 · 核对端口，确认未运行后可用 lazynoodle up", "[WARN] Scheduler unavailable · check port and process before lazynoodle up"))
 	} else {
 		out = append(out, fmt.Sprintf(tr("调度器在线 · %s · 运行 %d 待审 %d", "Scheduler online · %s · running %d pending %d"), one(s.Mode), len(s.Active), len(s.PendingReviews)))
 	}

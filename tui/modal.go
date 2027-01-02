@@ -72,6 +72,8 @@ func (w Workspace) helpContent() ([]string, int) {
 		}},
 		{tr("工作流拓扑", "Workflow graph"), []string{
 			tr("2   打开工作流拓扑", "2   Open graph"),
+			tr("Shift+B   跳到首个未完成的依赖或审查", "Shift+B   Jump to first unfinished dependency or review"),
+			tr("4   知识库查看团队回放", "4   Team replay in Knowledge"),
 			tr("i   节点操作 · 指令、团队派发与改派", "i   Node actions · steer, pause Team or reassign"),
 			tr("a   实时活动，t 事件，e 执行时间线", "a   Live activity, t events, e runs"),
 			tr("↑ / ↓   父子节点，手机列表逐行选择", "↑ / ↓   Parent/child, by row on mobile"),

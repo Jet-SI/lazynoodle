@@ -128,6 +128,40 @@ In a supervised project, open **n**, describe the goal and press **F5**. **F2** 
 本地待审提交可定位时，自动派给另一位执行者审查。审查结束不代表通过，请看报告和差异后手动合并。只读约束需由运行环境落实。下游等待调度器完成事件和已派发的审查。关闭看板或切换项目后，本地后台进程继续派发。规划完成后等待人工确认，请保持项目调度器运行。异常时停止派发。显式启用 `--retry-once --fallback agy` 后，未进入审核且未被编辑、已停止运行、失败状态仍可见的执行任务可转交一次，注意重复执行风险。费用仅汇总历史会话已上报的正数金额。
 
 
+### Reading the Team graph · 读懂团队拓扑
+
+The plan node counts completed assignments. `ctx` shows reported context window usage, while `tok` shows reported tokens. Missing readings stay blank. A **!** marks a dependency added to serialize writes. Select the node to inspect the source step and scope. Shared lines that also carry manual dependencies keep their normal color.
+
+规划节点显示已完成的任务数。`ctx` 表示上下文窗口占用，`tok` 表示上报的 Token 数，缺失时留空。**!** 表示系统为避免写入冲突而添加了依赖。选中节点可查看来源步骤和写入范围。与手动依赖共用的连线保留原色。
+
+### Blockers and replay · 阻塞定位与回放
+
+In **2 Workflow**, select a waiting Team node and press **Shift+B** to follow its first unfinished dependency, including an active review. Press again to trace a longer chain. A paused run or a full scheduler has no dependency shortcut.
+
+In **4 Knowledge**, open **Replay** for a Team with archived plan and worker sessions. Entries are ordered by start time. Review verdicts require a matching commit. Recorded merge and rejection decisions appear separately. The original reports remain available. Replay reads local history and never reruns a task.
+
+在 **2 工作流** 选中等待依赖的团队节点，按 **Shift+B** 跳到第一个未完成的上游任务或审核。可以连续按键沿依赖向上追踪。暂停或并发已满时不跳转。
+
+在 **4 知识库** 中，已归档规划和执行会话的团队会显示「回放」。按会话开始时间排列，提交号匹配才显示审查结论，合并与拒绝记录单独列出。原始报告仍可查看。回放只读本地历史，不会重新执行任务。
+
+### Estimates and verification · 预估与验收
+
+Team planning shows historical medians before submission and per assignment before dispatch. It looks at up to 20 recent completed sessions in this project for the same provider and role. Roles can be inferred from task titles. Explicit worker model overrides require matching model metadata. Each time, token or USD figure needs three positive reports. Parentheses show coverage. These estimates never affect spending controls. For optional automatic checks during execution see [verification](verification.md).
+
+在请求规划前查看规划预估，派发前查看各任务的执行和审核预估。取当前项目同一执行者、同一任务类型最近最多 20 条已完成会话，类型可能从标题推断。手选模型时只匹配同一模型。耗时、Token 和美元费用分别取中位数，括号内为上报数与样本数，每项不足 3 条正值不估算。预估不影响费用阈值。执行期间可按需开启[自动验收](verification.md)。
+
+### Planning and capacity · 规划与并发
+
+- For a small edit in the default development workflow, **s** (Solo) returns to a single-task draft when offered. It skips Team planning and peer review. Check the route before submitting. Stay in Team to request the smallest independently testable plan.
+- Preview shows which earlier task must finish and the overlapping write paths. Unknown write scopes are handled conservatively. Explicit dependencies are listed separately.
+- When Noodle reports a positive limit, Team counts active sessions across the project and its own outstanding submissions. Pending human reviews release capacity. Peer reviews take priority. Among ready jobs, Team prefers locally available providers and lower load without changing approved routes. Noodle makes the final scheduling decision.
+
+默认开发流程遇到小改动时，出现「单项」提示可按 **s** 返回单任务草稿，跳过团队规划与交叉审核。核对路由后再提交。继续团队模式时，规划器会尽量按可独立验收的成果拆分。
+
+预览会列出自动串行所依赖的任务编号和冲突路径，写入范围未知时保守处理。显式依赖单独显示。
+
+Noodle 提供正数并发上限时，团队统计项目运行中的会话及本团队已派发但尚未显示的任务。等待人工合并不占并发。优先派发交叉审核，同类就绪任务优先选择本机可用且负载较低的执行者，保留已确认的路由。最终调度由 Noodle 决定。
+
 ## Recovery and graph · 恢复与拓扑
 
 One team per project. The latest team, including prompts, is saved under `~/.local/state/lazynoodle/teams/` with user-only permissions. Reopen the board to recover a stopped worker on the same scheduler. A changed scheduler or unconfirmed send stops the run. Check the queue before resubmitting. **X** stops future dispatch in **F5**. Work already sent continues.
@@ -235,6 +269,10 @@ macOS 下用 `LAZYNOODLE_NOTIFY=1 lazynoodle up` 启用本次看板的系统通�
 **F8** reports red health, stuck status or at least two minutes without reported activity. It never interrupts a running process. In supervised mode, a failed single-stage execute order with a matching failure event can be handed off manually while visible in the queue. Team orders, pending reviews, rejected deliveries, named skills and prior retries are excluded. Manual takeover is disabled with automatic retry. **Enter** opens the original prompt, **Tab** changes provider and **Enter** requests a fresh order with the default model. Check the old worktree before resending. The provider receives the prompt and may repeat side effects or charges. The original failed order is retained.
 
 **F8** 提示健康状态为红色、调度器标记卡住或至少两分钟没有活动记录的会话，不会自动结束进程。监督模式下，仍在队列且有失败事件的单阶段执行任务可以手动接管。团队工单、待审核、已拒绝、指定技能或已重试的任务除外。开启自动重试时不提供手动接管。按 **Enter** 查看原始任务，**Tab** 换执行者，再按 **Enter** 用默认模型新建工单。原始失败工单保留。提交前检查旧工作树，原始任务会发送给新执行者，可能重复修改或计费。
+
+**Team recovery** · When **F8** shows a suggested replacement for the current failed Team step, press **Enter** or tap **Switch** to preview it. **Esc** cancels. Confirm with **Enter** only after checking the prompt, upstream handoff and possible repeated charges. The dashboard rechecks eligibility before dispatch. Diagnostic hints use reported errors and can be incomplete.
+
+**团队恢复** · 如果 **F8** 为当前团队失败步骤列出替代执行者，按 **Enter** 或点「改派」打开预览。按 **Esc** 取消。核对将发送的任务、上游交接和重复计费风险后，再按 **Enter** 确认。派发前会重新检查条件。诊断建议依据已上报的错误，信息可能不完整。
 
 ## Diagnostics and usage · 诊断与用量
 

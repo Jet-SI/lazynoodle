@@ -24,6 +24,9 @@ func needsWelcome(root string) bool {
 	return os.IsNotExist(err)
 }
 
+const welcomeSetup = 3
+const welcomeCount = welcomeSetup + 1
+
 type welcome struct {
 	en                            bool
 	width, height, choice, scroll int
@@ -61,20 +64,35 @@ func (w welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return w, nil
 	}
 	if w.report != "" {
-		// Keep the path for review. Only Enter in the editor can open a connection.
-		change := false
+		// Recovery actions only open the path editor. Never start from a report.
+		next := -1
 		switch m := msg.(type) {
 		case tea.KeyPressMsg:
-			change = (w.choice == 2 && m.String() == "c") || (w.choice == 1 && m.String() == "d")
+			switch m.String() {
+			case "u":
+				next = welcomeSetup
+			case "d":
+				next = 2
+			case "c":
+				next = 1
+			}
 		case tea.MouseClickMsg:
-			change = m.Button == tea.MouseLeft && m.Y == 1
+			if m.Button == tea.MouseLeft && m.Y == 1 {
+				next = 2
+				if w.choice == 2 {
+					next = 1
+				}
+				if m.X >= w.setupColumn() {
+					next = welcomeSetup
+				}
+			}
 		}
-		if change && (w.choice == 1 || w.choice == 2) {
-			w.choice = 3 - w.choice
+		if next >= 0 {
+			w.choice = next
 			w.report = ""
 			w.scroll = 0
 			w.editing = true
-			if w.choice == 1 && strings.TrimSpace(w.path) == "" {
+			if w.choice != 2 && strings.TrimSpace(w.path) == "" {
 				w.path = "."
 			}
 			return w, nil
@@ -144,7 +162,7 @@ func (w welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseClickMsg:
 		top, left, step := w.layout()
 		y := m.Y - top - 3
-		if m.Button != tea.MouseLeft || y < 0 || y > 2*step || y%step != 0 || m.X < left || m.X >= w.width-left {
+		if m.Button != tea.MouseLeft || y < 0 || y >= welcomeCount*step || y%step != 0 || m.X < left || m.X >= w.width-left {
 			return w, nil
 		}
 		w.choice = y / step
@@ -154,12 +172,12 @@ func (w welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			w.quitting = true
 			return w, tea.Quit
 		case "up", "k", "shift+tab":
-			w.choice = (w.choice + 2) % 3
+			w.choice = (w.choice + welcomeCount - 1) % welcomeCount
 			return w, nil
 		case "down", "j", "tab":
-			w.choice = (w.choice + 1) % 3
+			w.choice = (w.choice + 1) % welcomeCount
 			return w, nil
-		case "1", "2", "3":
+		case "1", "2", "3", "4":
 			w.choice = int(m.String()[0] - '1')
 		case "enter", "right":
 		default:
@@ -171,7 +189,7 @@ func (w welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if w.choice == 0 {
 		return w, tea.Quit
 	}
-	if w.configured && w.choice == 1 && w.path == "" {
+	if (w.choice == welcomeSetup || w.configured && w.choice == 1) && w.path == "" {
 		w.path = "."
 	}
 	w.editing = true
@@ -190,6 +208,8 @@ func (w welcome) layout() (top, left, step int) {
 	return max(0, (w.height-8-2*step)/3), max(1, (w.width-52)/2), step
 }
 
+func (w welcome) setupColumn() int { return min(w.width/2, 23) }
+
 func (w welcome) View() tea.View {
 	if w.width < 28 || w.height < 10 {
 		v := tea.NewView(ansi.Truncate(w.tr("请放大至 28×10", "Resize to 28×10"), max(0, w.width), ""))
@@ -207,11 +227,11 @@ func (w welcome) View() tea.View {
 	footer := w.tr("↑↓ 选择  Enter 打开  q 退出", "↑↓ Select  Enter Open  q Quit")
 	switch {
 	case w.report != "":
+		action := w.tr("d 检查", "d Check")
 		if w.choice == 2 {
-			put(1, hint.Render(w.tr("c 连接此项目", "c Connect to project")))
-		} else {
-			put(1, hint.Render(w.tr("d 检查此项目", "d Check this project")))
+			action = w.tr("c 连接", "c Connect")
 		}
+		put(1, hint.Render(action+strings.Repeat(" ", w.setupColumn()-1-ansi.StringWidth(action))+w.tr("u 启动向导", "u Setup")))
 		lines := w.reportLines()
 		for i, line := range lines[w.scroll:min(len(lines), w.scroll+w.height-3)] {
 			put(i+2, line)
@@ -222,6 +242,9 @@ func (w welcome) View() tea.View {
 		if w.choice == 2 {
 			title = w.tr("检查环境", "Check setup")
 		}
+		if w.choice == welcomeSetup {
+			title = w.tr("初始化或启动", "Set up or start")
+		}
 		put(2, title)
 		if w.choice == 2 {
 			put(3, w.tr("留空检查当前目录", "Blank for current folder"))
@@ -229,7 +252,11 @@ func (w welcome) View() tea.View {
 			put(3, w.tr("输入可信项目根目录", "Trusted project directory"))
 		}
 		put(4, hint.Render("> "+ansi.TruncateLeft(w.path, max(0, ansi.StringWidth(w.path)-width+3), "")+"▏"))
-		put(6, w.tr("支持 ~/ 和相对路径", "Use ~/ or relative paths"))
+		if w.choice == welcomeSetup {
+			put(6, w.tr("创建和启动分别确认", "Confirm each step"))
+		} else {
+			put(6, w.tr("支持 ~/ 和相对路径", "Use ~/ or relative paths"))
+		}
 		put(7, w.tr("Ctrl+U 清空", "Ctrl+U Clear"))
 		footer = w.tr("Enter 继续  Esc 返回", "Enter Continue  Esc Back")
 	default:
@@ -238,7 +265,7 @@ func (w welcome) View() tea.View {
 		} else {
 			put(1, w.tr("当前目录没有 .noodle.toml", "No .noodle.toml here"))
 		}
-		labels := []string{w.tr("离线体验", "Try offline demo"), w.tr("连接已有项目", "Connect to a project"), w.tr("检查环境", "Check setup")}
+		labels := []string{w.tr("离线体验", "Try offline demo"), w.tr("连接已有项目", "Connect to a project"), w.tr("检查环境", "Check setup"), w.tr("初始化或启动", "Set up or start")}
 		for i, label := range labels {
 			line := fmt.Sprintf("%d  %s", i+1, label)
 			if i == w.choice {
@@ -248,10 +275,10 @@ func (w welcome) View() tea.View {
 			}
 			put(3+i*step, line)
 		}
-		notes := []string{w.tr("示例数据，不会派发任务", "Sample data. No dispatch."), w.tr("仅连接已运行的调度器", "Uses a running scheduler."), w.tr("只读检查工具和配置", "Read-only diagnostics.")}
-		put(5+2*step, notes[w.choice])
+		notes := []string{w.tr("示例数据，不会派发任务", "Sample data. No dispatch."), w.tr("仅连接已运行的调度器", "Uses a running scheduler."), w.tr("只读检查工具和配置", "Read-only diagnostics."), w.tr("可信 Git 项目，逐步确认", "Trusted Git repo. Confirm each step.")}
+		put(5+3*step, notes[w.choice])
 		if w.width < 34 {
-			footer = w.tr("1–3 选择  q 退出", "1–3 Select  q Quit")
+			footer = w.tr("1–4 选择  q 退出", "1–4 Select  q Quit")
 		}
 	}
 	put(w.height-1-top, hint.Render(footer))
@@ -302,7 +329,11 @@ func runWelcome(root string, en bool, prefs tui.Defaults) error {
 				w.editing = false
 				continue
 			}
-			_, err = attach(dir, en, 0, tui.Drafts{}, []string{dir}, prefs)
+			if w.choice == welcomeSetup {
+				err = runBootstrap([]string{"up", "--project-dir", dir, "--lang", w.tr("zh", "en")})
+			} else {
+				_, err = attach(dir, en, 0, tui.Drafts{}, []string{dir}, prefs)
+			}
 			if err == nil {
 				return nil
 			}

@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -80,6 +82,9 @@ else
 fi
 `
 
+// Only echo a short version token. CLI output may contain unrelated diagnostics.
+var noodleVersionToken = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+([-+][a-zA-Z0-9.+-]+)?$`)
+
 func (b bootstrap) guard(cmd *exec.Cmd, data []byte) (func(), error) {
 	var c dispatchConfig
 	_, err := toml.Decode(string(data), &c)
@@ -98,8 +103,12 @@ func (b bootstrap) guard(cmd *exec.Cmd, data []byte) (func(), error) {
 	version.Dir = b.root
 	version.Env = cmd.Env
 	out, e := version.Output()
-	if e != nil || strings.TrimSpace(string(out)) != "v0.1.5" {
-		return nil, unsupported
+	got := strings.TrimSpace(string(out))
+	if e != nil || len(got) > 64 || !noodleVersionToken.MatchString(got) {
+		return nil, errors.New(b.tr("无法确认 Noodle 版本，请检查 noodle --version 的输出。托管启动需要上游 v0.1.5", "Cannot verify Noodle version. Check noodle --version. Managed startup requires stock v0.1.5"))
+	}
+	if got != "v0.1.5" {
+		return nil, fmt.Errorf(b.tr("检测到 Noodle %s，托管启动需要上游 v0.1.5。请用 which noodle 检查路径", "Detected Noodle %s. Managed startup requires stock v0.1.5. Check the path with which noodle"), got)
 	}
 	if err = b.prepareGit(); err != nil {
 		return nil, err

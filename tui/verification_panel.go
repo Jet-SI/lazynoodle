@@ -3,8 +3,8 @@ package tui
 import (
 	"errors"
 	"fmt"
-	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -20,6 +20,7 @@ type verificationPanel struct {
 	offset            int
 	lines             []string
 	confirm           acceptance.Identity
+	arm               checkWatch
 	seq               int
 	busy              string
 }
@@ -129,10 +130,7 @@ func (w *Workspace) loadChecks(mode string) tea.Cmd {
 			m.mode = "details"
 			m.lines = append(m.lines, tr("已通过，返回审核页人工合并", "Passed. Return to Reviews to merge manually."))
 		}
-		m.lines = append(m.lines, "", tr("允许修改", "Allowed paths")+" · "+nonEmpty(one(strings.Join(c.policy.Allow, ", ")), tr("全部", "All")), "git diff --check")
-		for _, step := range c.policy.Checks {
-			m.lines = append(m.lines, blue.Render(one(step.Name))+fmt.Sprintf(" · %ds", step.Timeout), fmt.Sprintf("%q", step.Argv))
-		}
+		m.lines = append(m.lines, checkCommands(c.policy)...)
 		if m.mode == "preview" {
 			m.lines = append(m.lines, "", warnStyle.Render(tr("将以当前用户权限执行。仅在可信项目运行。不会合并。", "Runs with your permissions. Trusted projects only. No merge.")))
 		}
@@ -146,6 +144,7 @@ func (w *Workspace) applyChecks(m verificationResult) tea.Cmd {
 		p.busy = ""
 		note := tr("验收通过，等待人工合并", "Passed · awaiting manual merge")
 		if m.err != nil {
+			w.watch = nil
 			note = one(m.err.Error())
 		}
 		w.statusLine = one(m.order) + " · " + note
@@ -198,14 +197,26 @@ func (w *Workspace) checksKey(key string) tea.Cmd {
 			delta = -w.checkHeight()
 		}
 		p.offset = max(0, min(limit, p.offset+delta))
-		if key == "y" && p.mode == "preview" && p.busy == "" && p.offset == limit {
-			id, root := p.confirm, filepath.Dir(w.runtimeDir)
-			p.mode, p.busy, p.note = "", id.Order, ""
-			return func() tea.Msg {
-				_, err := VerifyNext(root, id.Order, &id, io.Discard)
-				return verificationResult{mode: "run", order: id.Order, err: err}
+		if key == "y" && p.busy == "" && p.offset == limit {
+			if p.mode == "preview" {
+				return w.runChecks(p.confirm, queueRun)
+			}
+			if p.mode == "auto" {
+				now := w.checkTargets()
+				p.mode = ""
+				if p.arm.digest != "" && p.arm.dir == now.dir && p.arm.plan == now.plan && slices.Equal(p.arm.orders, now.orders) {
+					watch := p.arm
+					w.watch = &watch
+					p.note = ""
+					return w.refresh()
+				}
+				p.note = tr("团队已变化，请重新确认", "Team changed. Confirm again.")
 			}
 		}
+		return nil
+	}
+	if key == "A" {
+		w.previewWatch()
 		return nil
 	}
 	idx, n := w.checkIndex(), len(w.queueItems())
@@ -241,6 +252,9 @@ func (w Workspace) checkBody(width int) []string {
 			lines = append(lines, strings.Split(ansi.Hardwrap(line, width, true), "\n")...)
 		}
 		return lines
+	}
+	if w.watch != nil {
+		lines = append(lines, blue.Render(tr("自动验收开 · Shift+A 关闭", "Auto on · Shift+A off")))
 	}
 	if p.busy != "" {
 		lines = append(lines, blue.Render(tr("验收中 ", "Checking ")+one(p.busy)))
@@ -282,6 +296,9 @@ func (w Workspace) checksScreen() string {
 	if w.width < 48 {
 		hint = tr("↵ 读 h 历史 r 验收 Esc", "↵ Read h Past r Run Esc")
 	}
+	if w.watch != nil || len(w.checkTargets().orders) > 0 {
+		hint = tr("Shift+A 自动  ", "Shift+A Auto  ") + hint
+	}
 	if p.mode != "" {
 		title = tr("验收详情", "Checks")
 		hint = tr("↑↓ 滚动  Esc 返回", "↑↓ Scroll  Esc Back")
@@ -289,10 +306,13 @@ func (w Workspace) checksScreen() string {
 		if p.mode == "history" {
 			title = tr("验收历史 · ", "History · ") + one(p.order)
 		}
-		if p.mode == "preview" {
+		if p.mode == "preview" || p.mode == "auto" {
 			title = tr("确认验收", "Confirm checks")
 			if start+len(lines) >= total {
 				hint = tr("y 执行  Esc 取消", "y Run  Esc Cancel")
+				if p.mode == "auto" {
+					hint = tr("y 启用自动验收  Esc 取消", "y Enable auto  Esc Cancel")
+				}
 			} else {
 				hint = tr("↓ 阅读到底  Esc 取消", "↓ Read to end  Esc Cancel")
 			}

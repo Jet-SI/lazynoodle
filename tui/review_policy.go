@@ -23,23 +23,38 @@ func validScope(files []string) bool {
 	}
 	return true
 }
-func overlap(a, b []string) bool {
+
+// Keep the first matching pair in declaration order, with the original spelling.
+// An unknown scope yields a conflict without a concrete path pair.
+type writeConflict struct {
+	current, prior string
+}
+
+func firstWriteConflict(a, b []string) (writeConflict, bool) {
 	if a != nil && len(a) == 0 || b != nil && len(b) == 0 {
-		return false
+		return writeConflict{}, false
 	}
 	if a == nil || b == nil {
-		return true
+		// No concrete pair can be inferred for an unknown scope.
+		return writeConflict{}, true
 	}
-	for _, x := range a {
-		for _, y := range b {
-			x, y := strings.ToLower(x), strings.ToLower(y)
+	for _, current := range a {
+		x := strings.ToLower(current)
+		for _, prior := range b {
+			y := strings.ToLower(prior)
 			if x == "." || y == "." || x == y || strings.HasPrefix(x, y+"/") || strings.HasPrefix(y, x+"/") {
-				return true
+				return writeConflict{current, prior}, true
 			}
 		}
 	}
-	return false
+	return writeConflict{}, false
 }
+
+func overlap(a, b []string) bool {
+	_, ok := firstWriteConflict(a, b)
+	return ok
+}
+
 func (t *teamRun) serializeWrites() {
 	for i := range t.Steps {
 		x := &t.Steps[i]

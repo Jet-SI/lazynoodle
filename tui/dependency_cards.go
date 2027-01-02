@@ -19,8 +19,31 @@ func dependencyLabel(r row) string {
 	return one(r.Title)
 }
 
+// A shared project/version header often consumes the entire visible title.
+var versionedAssignment = regexp.MustCompile(`^(.{1,60} v?[0-9]+[.][0-9]+(?:[.][0-9]+)? )([A-F])(?:[ ·:：|｜]+)(.+)$`)
+
+func shortAssignments(t *teamRun) []string {
+	if len(t.Steps) < 2 {
+		return nil
+	}
+	labels := make([]string, len(t.Steps))
+	var prefix string
+	for i, step := range t.Steps {
+		parts := versionedAssignment.FindStringSubmatch(one(step.Prompt))
+		if parts == nil || i > 0 && parts[1] != prefix || parts[2] != string(rune('A'+i)) {
+			return nil
+		}
+		prefix = parts[1]
+		labels[i] = parts[2] + " · " + parts[3]
+	}
+	return labels
+}
+
 // Use only complete, shared introductory clauses, never a guessed summary.
 func stepLabels(t *teamRun) []string {
+	if labels := shortAssignments(t); labels != nil {
+		return labels
+	}
 	labels := make([]string, len(t.Steps))
 	var common string
 	for i, s := range t.Steps {
@@ -230,6 +253,7 @@ func (w Workspace) drawDependencyCards(g depLayout, width, h int) []string {
 	glyph := []rune(" │││─╯╮┤─╰╭├─┴┬┼")
 	wires := map[motionCell]int{}
 	styles := map[motionCell]int{}
+	conflictOnly := map[motionCell]bool{}
 	for _, e := range g.links {
 		style := 0
 		if runningState(w.rows[e.to].State) {
@@ -237,6 +261,13 @@ func (w Workspace) drawDependencyCards(g depLayout, width, h int) []string {
 		}
 		if e.from == w.pos || e.to == w.pos {
 			style = 2
+		}
+		conflict := false
+		for _, edge := range w.rows[e.to].graphData.conflicts {
+			if edge.source == e.from {
+				conflict = true
+				break
+			}
 		}
 		for _, c := range g.route(e, width) {
 			mask := up | down
@@ -256,6 +287,13 @@ func (w Workspace) drawDependencyCards(g depLayout, width, h int) []string {
 					mask |= right
 				}
 			}
+			// Shared wires also carry explicit dependencies. Only highlight
+			// segments used exclusively by automatic serialization edges.
+			if wires[c] == 0 {
+				conflictOnly[c] = conflict
+			} else if !conflict {
+				conflictOnly[c] = false
+			}
 			wires[c] |= mask
 			styles[c] = max(styles[c], style)
 		}
@@ -268,8 +306,11 @@ func (w Workspace) drawDependencyCards(g depLayout, width, h int) []string {
 		case 2:
 			color = successStyle
 		}
+		if conflictOnly[c] {
+			color = warnStyle
+		}
 		if lights[c] {
-			color = blue.Bold(true).Foreground(theme.Text)
+			color = color.Bold(true).Reverse(true)
 		}
 		canvas[c.y][c.x] = color.Render(string(glyph[m]))
 	}
@@ -287,11 +328,14 @@ func (w Workspace) drawDependencyCards(g depLayout, width, h int) []string {
 				title = id + " · " + strings.TrimPrefix(rest, string(rune('A'+n-1))+" · ")
 			}
 		}
+		if len(r.graphData.conflicts) > 0 {
+			title = "! " + title
+		}
 		label := fill(title, g.cardW-4)
 		if i == w.pos {
 			label = selectedRow.Render(label)
 		}
-		info := one(r.Agent)
+		info := r.nodeInfo()
 		badge := dependencyStatus(r)
 		if r.Seconds > 0 {
 			elapsed := durationLabel(r.Seconds)
@@ -305,14 +349,16 @@ func (w Workspace) drawDependencyCards(g depLayout, width, h int) []string {
 				info = elapsed + " " + info
 			}
 		}
-		if r.reason != "" {
-			info = r.reason
+		if why := r.why(); why != "" {
+			info = why
 		} else if r.Action != "" {
 			info += " · " + one(r.Action)
 		}
 		body := []string{" " + label, " " + badge, " " + muted.Render(info)}
 		if g.cardH == 4 {
-			if ansi.StringWidth(body[1])+ansi.StringWidth(r.Agent)+1 <= g.cardW-2 {
+			if why := r.why(); why != "" && r.alert.level == 0 {
+				body[1] = " " + warnStyle.Render(fill(why, g.cardW-4))
+			} else if ansi.StringWidth(body[1])+ansi.StringWidth(r.Agent)+1 <= g.cardW-2 {
 				body[1] += " " + muted.Render(one(r.Agent))
 			}
 		}

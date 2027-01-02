@@ -13,29 +13,43 @@ import (
 // The scheduler only releases a step when its declared predecessors finish.
 // An old rejected round is not a prerequisite for its replacement.
 func (w Workspace) waitReason(t *teamRun, step teamStep) string {
+	reason, _ := w.waitTarget(t, step)
+	return reason
+}
+func (w Workspace) waitTarget(t *teamRun, step teamStep) (string, string) {
 	if t.Phase == preview {
-		return tr("等待计划确认", "Awaiting plan approval")
+		return tr("等待计划确认", "Awaiting plan approval"), ""
 	}
 	if t.Phase == halted || t.Failure != nil {
-		return tr("团队已停止", "Team halted")
+		return tr("团队已停止", "Team halted"), ""
 	}
 	if t.Paused || w.snapshot.LoopState == "paused" {
-		return tr("调度已暂停", "Scheduling paused")
+		return tr("调度已暂停", "Scheduling paused"), ""
 	}
 	var pending []string
+	var target string
 	for _, n := range step.After {
 		dep := t.Steps[n-1]
 		id := fmt.Sprintf("#%d", n)
 		if dep.Review.Sent && !dep.Review.Done {
+			if target == "" {
+				target = dep.Review.ID
+			}
 			pending = append(pending, id+tr(" 审核", " review"))
 		} else if !dep.Work.Done {
+			if target == "" {
+				target = dep.Work.ID
+			}
 			pending = append(pending, id)
 		}
 	}
 	if len(pending) > 0 {
-		return tr("等待依赖 ", "Waiting on ") + strings.Join(pending, ", ")
+		return tr("等待依赖 ", "Waiting on ") + strings.Join(pending, ", "), target
 	}
-	return tr("等待调度", "Awaiting dispatch")
+	if c := t.capacity(w.snapshot); c.full() {
+		return c.label(), ""
+	}
+	return tr("等待调度", "Awaiting dispatch"), ""
 }
 
 func (r row) why() string {

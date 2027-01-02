@@ -183,7 +183,9 @@ func (w Workspace) alertButtons() []alertButton {
 		if len(rows) == 1 && rows[0].session != "" {
 			buttons = []alertButton{{tr("解决", "Resolve"), "s"}, {tr("归档", "Archive"), "a"}}
 		}
-		if m.pos >= 0 && m.pos < len(rows) && rows[m.pos].prompt != "" && len(w.replacements(rows[m.pos])) > 0 {
+		if m.pos >= 0 && m.pos < len(rows) && w.monitorSwitch(rows[m.pos]) != "" {
+			buttons = append(buttons, alertButton{tr("改派", "Switch"), "enter"})
+		} else if m.pos >= 0 && m.pos < len(rows) && rows[m.pos].prompt != "" && len(w.replacements(rows[m.pos])) > 0 {
 			buttons = append(buttons, alertButton{tr("预览", "Check"), "enter"})
 		}
 		buttons = append(buttons, alertButton{tr("历史", "Past"), "h"}, back)

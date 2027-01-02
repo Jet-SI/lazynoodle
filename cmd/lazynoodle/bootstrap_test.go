@@ -129,9 +129,39 @@ func TestBootstrapOnline(t *testing.T) {
 	}
 }
 
+func TestBootstrapVersionDiagnostics(t *testing.T) {
+	for _, tc := range []struct {
+		en           bool
+		script, want string
+	}{
+		{true, "echo v0.1.5-jet.5", "v0.1.5-jet.5"},
+		{false, "echo v0.1.5-jet.5", "检测到 Noodle v0.1.5-jet.5"},
+		{true, "echo private-secret; exit 1", "noodle --version"},
+		{false, "printf 'v0.1.5\\nprivate-secret'", "noodle --version"},
+		{true, "printf 'v0.1.5\\033[31mprivate-secret'", "noodle --version"},
+	} {
+		b, _ := bootstrapFixture(t, "y\ny\n")
+		b.en = tc.en
+		bootstrapWrite(t, filepath.Join(os.Getenv("PATH"), "noodle"), "#!/bin/sh\nif [ \"$1\" = --version ]; then "+tc.script+"; exit 0; fi\necho started > invoked; exit 1\n")
+		err := b.run(true)
+		if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "private-secret") {
+			t.Fatalf("%s: %v", tc.script, err)
+		}
+		if _, e := os.Stat(filepath.Join(b.root, "invoked")); !os.IsNotExist(e) {
+			t.Fatal("unexpected start")
+		}
+	}
+}
+
 func TestBootstrapManaged(t *testing.T) {
 	b, out := bootstrapFixture(t, "y\ny\n")
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(b.root, alias); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PWD", alias)
 	bootstrapWrite(t, filepath.Join(os.Getenv("PATH"), "noodle"), `#!/bin/sh
+[ "$PWD" = "$(pwd -P)" ] || exit 77
 if [ "$1" = --version ]; then echo v0.1.5; exit 0; fi
 [ "$#" = 1 ] && [ "$1" = start ] || exit 2
 trap 'exit 0' INT
@@ -240,6 +270,14 @@ func TestBootstrapRecheck(t *testing.T) {
 			b, _ := bootstrapFixture(t, "")
 			path := filepath.Join(b.root, ".noodle.toml")
 			bootstrapWrite(t, path, bootstrapConfig)
+			// Reach confirmation before simulating the concurrent change.
+			for _, skill := range []string{"schedule", "execute"} {
+				dir := filepath.Join(b.root, ".agents", "skills", skill)
+				if err := os.MkdirAll(dir, 0700); err != nil {
+					t.Fatal(err)
+				}
+				bootstrapWrite(t, filepath.Join(dir, "SKILL.md"), "fixture")
+			}
 			b.in = bufio.NewReader(bootstrapAnswer(func() {
 				if change == "config" {
 					bootstrapWrite(t, path, "mode='auto'")

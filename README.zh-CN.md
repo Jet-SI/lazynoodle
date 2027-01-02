@@ -66,9 +66,11 @@ lazynoodle demo --lang zh
 
 | `lazynoodle welcome` | `lazynoodle settings` |
 | --- | --- |
-| ![启动向导中的离线演示、连接和环境检查](docs/welcome-zh.png) | ![语言、主题、Agent 和模型偏好](docs/settings-zh.png) |
+| ![欢迎页选中「初始化或启动」](docs/welcome-zh.png) | ![语言、主题、Agent 和模型偏好](docs/settings-zh.png) |
 
 在没有 `.noodle.toml` 的目录里直接运行 `lazynoodle`，交互终端会打开向导。随时运行 `lazynoodle welcome` 可重新打开。显式指定 `--project-dir` 会跳过向导。
+
+按 **3** 只读检查，按 **4** 初始化或启动。在诊断报告中按 **u** 可沿用当前路径进入启动向导。
 
 - 按 **1** 进入离线演示，按 **q** 返回向导。
 - 按 **2** 输入已启动调度器的可信项目目录。连接失败后按 **d** 检查同一路径。

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -71,8 +72,12 @@ func (w Workspace) dependencyRows(t *teamRun) []row {
 	for _, a := range w.snapshot.Active {
 		for _, o := range w.snapshot.Orders {
 			for _, st := range o.Stages {
-				if st.SessionID == a.ID {
-					byOrder[o.ID] = entry(record{ID: a.ID, Tree: a.WorktreeName, State: a.Status, Seconds: a.DurationSeconds, Action: visibleAction(a.CurrentAction)})
+				if a.ID != "" && st.SessionID == a.ID {
+					liveRow := entry(record{ID: a.ID, Tree: a.WorktreeName, State: a.Status, Seconds: a.DurationSeconds, Action: visibleAction(a.CurrentAction)})
+					if runningState(a.Status) && a.ContextWindowUsagePct > 0 && a.ContextWindowUsagePct <= 1 {
+						liveRow.graphData.context = a.ContextWindowUsagePct
+					}
+					byOrder[o.ID] = liveRow
 				}
 			}
 		}
@@ -113,6 +118,12 @@ func (w Workspace) dependencyRows(t *teamRun) []row {
 	}
 	add(t.Plan, tr("规划 · ", "Plan · ")+one(t.Goal), nil)
 	out[0].Body = t.Goal
+	out[0].graphData.total = len(t.Steps)
+	for _, step := range t.Steps {
+		if step.Work.Done && (!step.Review.Sent || step.Review.Done && (!t.Strict || step.Verdict.Result == "pass")) && !w.snapshot.History.events.terminal[step.Work.ID].failed && !w.snapshot.History.events.terminal[step.Work.ID].rejected {
+			out[0].graphData.done++
+		}
+	}
 	ends := []int{0}
 	labels := stepLabels(t)
 	for i, step := range t.Steps {
@@ -140,8 +151,19 @@ func (w Workspace) dependencyRows(t *teamRun) []row {
 			}
 			first := len(out)
 			add(work, fmt.Sprintf("%d · %s", i+1, title), deps)
+			// Later rounds depend on their previous review, not directly on the original writers.
+			if n == 0 {
+				for _, d := range step.Serialized {
+					if d < 1 || d >= len(ends) || !slices.Contains(step.After, d) {
+						continue
+					}
+					if reason := t.writeReason(i+1, d); reason != "" {
+						out[first].graphData.conflicts = append(out[first].graphData.conflicts, scopeEdge{ends[d], d, reason})
+					}
+				}
+			}
 			if !old && !work.Sent && !work.Done && out[first].State == "waiting" {
-				out[first].reason = w.waitReason(t, step)
+				out[first].reason, out[first].graphData.blocker = w.waitTarget(t, step)
 			}
 			out[first].shortTitle = strings.TrimSuffix(out[first].Title, one(step.Prompt)) + labels[i]
 			if old || review.Sent {
@@ -315,7 +337,7 @@ func dependencyStatus(r row) string {
 func dependencyBadge(r row, width, rail int) string {
 	badge := dependencyStatus(r)
 	if r.alert.level == 0 && width-rail-ansi.StringWidth(badge) < 16 {
-		badge = ""
+		badge = ansi.Truncate(badge, 1, "")
 	}
 	return badge
 }
@@ -428,7 +450,9 @@ func (w Workspace) drawDependencies(width, h int) []string {
 			if k == 0 {
 				badge := dependencyBadge(r, width, rail)
 				gap := " "
-				if w.compactTerminal() && lights[motionCell{rail, y}] {
+				if len(r.graphData.conflicts) > 0 {
+					gap = warnStyle.Render("!")
+				} else if w.compactTerminal() && lights[motionCell{rail, y}] {
 					gap = "•"
 				}
 				title := fill(gap+dependencyLabel(r), width-rail-ansi.StringWidth(badge)-1)
@@ -437,7 +461,7 @@ func (w Workspace) drawDependencies(width, h int) []string {
 				}
 				text = title + " " + badge
 			} else if k == 1 {
-				info := r.Agent
+				info := r.nodeInfo()
 				if r.Seconds > 0 {
 					info += " · " + durationLabel(r.Seconds)
 				}
@@ -450,8 +474,10 @@ func (w Workspace) drawDependencies(width, h int) []string {
 				if len(sources) > 0 {
 					info += "  ← " + strings.Join(sources, ", ")
 				}
-				if note := nonEmpty(r.why(), one(r.Action)); note != "" {
-					info += " · " + note
+				if why := r.why(); why != "" {
+					info = why + " · " + info
+				} else if r.Action != "" {
+					info += " · " + one(r.Action)
 				}
 				text = blue.Render(" " + info)
 			}
@@ -505,7 +531,18 @@ func (w Workspace) previewText(width, space int) depPreview {
 		if r.reason != "" && r.Agent != "" {
 			why = one(r.Agent) + " · " + why
 		}
-		p.body = append([]string{warnStyle.Render(fill(why, width))}, p.body...)
+		var note []string
+		for _, line := range strings.Split(ansi.Hardwrap(why, width, true), "\n") {
+			note = append(note, warnStyle.Render(line))
+		}
+		p.body = append(note, p.body...)
+	}
+	for _, edge := range r.graphData.conflicts {
+		note := fmt.Sprintf(tr("自动串行 ← #%d · %s", "Auto-serial ← #%d · %s"), edge.step, edge.reason)
+		appendText(ansi.Wrap(plain(note), width, ""))
+	}
+	if metric := r.metric(); metric != "" {
+		appendText(metric)
 	}
 	if before, context, after, ok := w.promptContext(r); ok {
 		appendText(before)

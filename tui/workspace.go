@@ -17,6 +17,7 @@ type Workspace struct {
 	HubTarget          *HubTarget
 	pool               *workPanel
 	checks             verificationPanel
+	watch              *checkWatch
 	OwnsScheduler      bool
 	stopBefore         time.Time
 	triage             triageState
@@ -312,6 +313,9 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		next, cmd := w.delegate(msg)
 		w = next.(Workspace)
 		if v.err == nil {
+			if verify := w.pollWatch(); verify != nil {
+				cmd = tea.Batch(cmd, verify)
+			}
 			w.observeActivity()
 			w.restoreSelection()
 			w.focusTarget()

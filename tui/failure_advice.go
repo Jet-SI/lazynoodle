@@ -2,6 +2,18 @@ package tui
 
 func failureAdvice(reason string) string {
 	switch reason {
+	case tr("额度不足", "Quota exhausted"):
+		return tr("查看账户余额和额度重置时间。", "Check balance and quota reset time.")
+	case tr("请求限流", "Rate limited"):
+		return tr("按服务商提示等待，降低并发。", "Wait for the provider reset and reduce concurrency.")
+	case tr("认证失败", "Authentication failed"):
+		return tr("检查执行者的登录状态和密钥配置。", "Check provider sign-in and key configuration.")
+	case tr("上下文过长", "Context too long"):
+		return tr("缩短任务或交接内容后再提交。", "Shorten the prompt or handoff before resubmitting.")
+	case tr("服务不可用", "Service unavailable"):
+		return tr("查看服务状态，恢复后再试。", "Check service status before retrying.")
+	case tr("连接失败", "Connection failed"):
+		return tr("检查服务地址、网络和代理。", "Check the endpoint, network and proxy.")
 	case tr("合并失败", "Merge failed"):
 		return tr("检查主工作区和合并冲突。", "Check the main checkout and merge conflicts.")
 	case tr("要求返工", "Changes requested"):

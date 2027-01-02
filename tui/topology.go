@@ -408,6 +408,17 @@ func (w Workspace) drawGraph(width, height int) []string {
 }
 
 func (w *Workspace) graphKey(key string) bool {
+	if key == "B" && w.dependencyGraph() && w.pos >= 0 && w.pos < len(w.rows) {
+		if target := w.rows[w.pos].graphData.blocker; target != "" {
+			for i := 0; i < w.pos; i++ {
+				if w.rows[i].Order == target {
+					w.choose(i)
+					break
+				}
+			}
+		}
+		return true
+	}
 	if key == "i" {
 		w.openNodeControl()
 		return true

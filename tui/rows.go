@@ -7,6 +7,7 @@ import (
 )
 
 type row struct {
+	graphData    nodeData
 	reason       string
 	alert        activityAlert
 	promptOnly   bool

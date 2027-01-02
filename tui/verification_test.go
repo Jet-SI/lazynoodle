@@ -167,6 +167,95 @@ func TestVerificationLifecycle(t *testing.T) {
 	}
 	merge(false)
 	check(true, "passed")
+	// Confirm the Team watch against a real Git candidate and real local command.
+	t.Run("auto checks", func(t *testing.T) {
+		item := r
+		item.SessionID = "auto"
+		raw, _ := json.Marshal(map[string]any{"items": []loop.PendingReviewItem{item}})
+		put(filepath.Join(dir, "pending-review.json"), string(raw))
+		defer pending()
+		c, err := currentCandidate(root, item.OrderID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		auto := watchedTeam(dir, item, c.id)
+		auditTrees(dir, &auto.snapshot)
+		auto.openChecks()
+		auto.checksKey("A")
+		if auto.checks.mode != "auto" || auto.watch != nil {
+			t.Fatal(auto.checks.note)
+		}
+		auto.checksKey("y")
+		if auto.watch != nil {
+			t.Fatal("confirmed before reading")
+		}
+		auto.checksKey("G")
+		auto.checksKey("y")
+		if auto.watch == nil {
+			t.Fatal("not enabled")
+		}
+		auto.checksKey("esc")
+		cmd := auto.pollWatch()
+		if cmd == nil {
+			t.Fatal(auto.statusLine)
+		}
+		result := cmd().(verificationResult)
+		if result.err != nil {
+			t.Fatal(result.err)
+		}
+		auto.applyChecks(result)
+		if auto.pollWatch() != nil {
+			t.Fatal("repeated")
+		}
+		if e, err := VerifyOrder(root, item.OrderID, false, io.Discard); err != nil || e.State != "passed" || e.Session != "auto" {
+			t.Fatal(e, err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "control.ndjson")); !os.IsNotExist(err) {
+			t.Fatal("unexpected merge")
+		}
+	})
+	// Another verifier can finish between the dashboard poll and command execution.
+	t.Run("auto respects newer evidence", func(t *testing.T) {
+		defer pending()
+		item := r
+		item.SessionID = "concurrent"
+		raw, err := json.Marshal(map[string]any{"items": []loop.PendingReviewItem{item}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(filepath.Join(dir, "pending-review.json"), string(raw))
+		c, err := currentCandidate(root, item.OrderID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, state := range []string{"failed", "running"} {
+			auto := watchedTeam(dir, item, c.id)
+			watch := auto.checkTargets()
+			watch.digest = c.id.Contract
+			auto.watch = &watch
+			cmd := auto.pollWatch()
+			if cmd == nil {
+				t.Fatal("no scheduled check")
+			}
+			newer := acceptance.Evidence{Identity: c.id, At: time.Now().UTC(), State: state, Problem: "concurrent verifier"}
+			if err := acceptance.Record(path, newer); err != nil {
+				t.Fatal(err)
+			}
+			result := cmd().(verificationResult)
+			auto.applyChecks(result)
+			got, err := c.policy.Read(path, c.id)
+			if err != nil || result.err == nil || got.State != state || !got.At.Equal(newer.At) || got.Problem != newer.Problem {
+				t.Fatalf("auto replaced %s with %s, result=%v read=%v", state, got.State, result.err, err)
+			}
+		}
+		// An explicit retry remains available after the other verifier finishes.
+		if err := acceptance.Record(path, acceptance.Evidence{Identity: c.id, At: time.Now().UTC(), State: "failed"}); err != nil {
+			t.Fatal(err)
+		}
+		if e, err := VerifyNext(root, item.OrderID, &c.id, io.Discard); err != nil || e.State != "passed" {
+			t.Fatal(e, err)
+		}
+	})
 	r.SessionID = "retry"
 	pending()
 	check(false, "stale")
