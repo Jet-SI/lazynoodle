@@ -21,6 +21,39 @@ type quotaMotion struct {
 }
 
 const quotaDuration = 500 * time.Millisecond
+const quotaSummaryWidth = 46
+
+// Narrow account lists show percentages only. Only the selected account
+// has a bar in the detail view, even in a narrow split layout.
+func (h *ProjectHub) quotaDetailsOnly() bool {
+	width := h.width
+	if h.split() {
+		width /= 2
+	}
+	return width < quotaSummaryWidth
+}
+
+func (h *ProjectHub) trimQuotaMotion() {
+	if h.quota.from == nil {
+		return
+	}
+	h.filterQuotaKeys(h.quota.from)
+	if len(h.quota.from) == 0 {
+		h.quota.stop()
+	}
+}
+
+func (h *ProjectHub) filterQuotaKeys(values map[quotaKey]float64) {
+	if !h.quotaDetailsOnly() || len(values) == 0 {
+		return
+	}
+	a := h.resources.entries[h.resources.pos].account
+	for k := range values {
+		if k.name != a.Name || k.agent != a.Agent {
+			delete(values, k)
+		}
+	}
+}
 
 func (h *ProjectHub) quotaInterval() time.Duration {
 	if h.tab != 4 || h.width < minCols || h.height < minRows ||
@@ -65,17 +98,40 @@ func (h *ProjectHub) startQuotaMotion(old *resourceBook, now time.Time) tea.Cmd 
 		return nil
 	}
 	before := quotaValues(old)
-	for k, used := range quotaValues(h.resources) {
-		if v, ok := before[k]; ok && v >= 0 && used >= 0 && v != used {
-			if m.from == nil {
-				m.from = make(map[quotaKey]float64)
-			}
-			// A second refresh starts at the last displayed position.
-			m.from[k] = previous.display(k, v)
+	inFlight := previous.interval == delay && now.Sub(previous.start) < quotaDuration
+	changed := false
+	after := quotaValues(h.resources)
+	h.filterQuotaKeys(after)
+	for k, used := range after {
+		v, ok := before[k]
+		if !ok || v < 0 || used < 0 {
+			continue
 		}
+		_, moving := previous.from[k]
+		if v == used && !(inFlight && moving) {
+			continue
+		}
+		if m.from == nil {
+			m.from = make(map[quotaKey]float64)
+		}
+		changed = changed || v != used
+		m.from[k] = v
 	}
 	if len(m.from) == 0 {
 		return nil
+	}
+	if !changed {
+		// Keep the outstanding tick and deadline, dropping removed keys.
+		for k := range m.from {
+			m.from[k] = previous.from[k]
+		}
+		m.start, m.interval, m.progress = previous.start, previous.interval, previous.progress
+		return nil
+	}
+	if inFlight {
+		for k, v := range m.from {
+			m.from[k] = previous.display(k, v)
+		}
 	}
 	m.start, m.interval = now, delay
 	return m.next()

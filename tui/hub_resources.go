@@ -265,7 +265,7 @@ func (h *ProjectHub) resourceView() tea.View {
 				}
 			}
 			left = " " + quotaLeft(l)
-			if w >= 46 {
+			if w >= quotaSummaryWidth {
 				left = " " + fill(one(l.Title), 6) + " " + h.quota.bar(a, l, 7) + left
 			}
 		}

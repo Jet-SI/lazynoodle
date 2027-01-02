@@ -179,3 +179,60 @@ func TestQuotaMotionNavigation(t *testing.T) {
 		}
 	}
 }
+
+func TestQuotaMotionDuplicateRefresh(t *testing.T) {
+	h := quotaFixture(t)
+	quotaRefresh(h, quotaEntry("a", 90))
+	m := &h.quota
+	h.advanceQuota(m.ticket, m.start.Add(200*time.Millisecond))
+	k := quotaKey{"a", "codex", "day"}
+	start, ticket, shown := m.start, m.ticket, m.display(k, 90)
+	if quotaRefresh(h, quotaEntry("a", 90)) != nil || m.ticket != ticket || m.start != start || m.display(k, 90) != shown {
+		t.Fatalf("duplicate refresh moved %v to %v", shown, m.display(k, 90))
+	}
+	if h.advanceQuota(ticket, start.Add(300*time.Millisecond)) == nil || m.display(k, 90) <= shown {
+		t.Fatal("lost pending tick")
+	}
+	if h.advanceQuota(m.ticket, start.Add(quotaDuration)) != nil || m.from != nil {
+		t.Fatal("deadline extended")
+	}
+}
+
+func TestQuotaMotionPartialRefresh(t *testing.T) {
+	h := quotaFixture(t)
+	h.resources.entries = append(h.resources.entries, quotaEntry("b", 10), quotaEntry("c", 10))
+	quotaRefresh(h, quotaEntry("a", 80), quotaEntry("b", 50), quotaEntry("c", 40))
+	m := &h.quota
+	h.advanceQuota(m.ticket, m.start.Add(quotaDuration/2))
+	ticket := m.ticket
+	if quotaRefresh(h, quotaEntry("b", 50), quotaEntry("a", 80)) != nil || m.ticket != ticket || len(m.from) != 2 {
+		t.Fatal("removed account restarted motion")
+	}
+	if quotaRefresh(h, quotaEntry("b", 90), quotaEntry("a", 80)) == nil || m.display(quotaKey{"a", "codex", "day"}, 80) != 50 || m.display(quotaKey{"b", "codex", "day"}, 90) != 30 {
+		t.Fatal("mixed refresh jumped")
+	}
+}
+
+func TestQuotaMotionHiddenAccount(t *testing.T) {
+	for width, visible := range map[int]bool{38: false, 45: false, 46: true, 79: true, 80: false, 91: false, 92: true} {
+		h := quotaFixture(t)
+		h.width, h.height = width, 40
+		h.resources.entries = append(h.resources.entries, quotaEntry("b", 20))
+		cmd := quotaRefresh(h, quotaEntry("a", 20), quotaEntry("b", 90))
+		if (cmd != nil) != visible || (h.quota.from != nil) != visible {
+			t.Errorf("width %d: expected animation %t", width, visible)
+		}
+		if h.resources.entries[1].account.Limits[0].Used != 90 {
+			t.Fatal("missed account update")
+		}
+		if !visible {
+			if quotaRefresh(h, quotaEntry("a", 80), quotaEntry("b", 90)) == nil {
+				t.Fatal("visible detail did not animate")
+			}
+			h.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+			if h.quota.from != nil {
+				t.Fatal("hidden detail kept ticking")
+			}
+		}
+	}
+}
