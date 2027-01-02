@@ -155,8 +155,8 @@ func (t *teamRun) assess(s Snapshot, x *teamStep, waiting bool) {
 		x.Review.Done = false
 		return
 	}
-	if t.Ticket != nil {
-		if !ok || e.session == "" || e.session == x.WorkSession || r.Order != x.Review.ID || r.Agent != t.Ticket.Reviewer || r.Agent == x.Work.Agent {
+	if t.Ticket != nil || t.Factory != nil {
+		if !ok || e.session == "" || e.session == x.WorkSession || r.Order != x.Review.ID || r.Agent != x.Review.Agent || t.Ticket != nil && r.Agent != t.Ticket.Reviewer || r.Agent == x.Work.Agent {
 			t.stop(tr("独立审核者或会话无法核实", "Independent reviewer or session could not be verified"))
 			return
 		}
@@ -203,7 +203,7 @@ func (t *teamRun) mergeWarning(id, head string) (string, bool) {
 			continue
 		}
 		if head == "" || head != x.Head || x.Verdict.Head != head || x.Verdict.Result != "pass" {
-			return tr("未通过当前提交的交叉审核 · ", "Current commit lacks approval · ") + x.Verdict.label(), t.Phase < finished
+			return tr("未通过当前提交的交叉审核 · ", "Current commit lacks approval · ") + x.Verdict.label(), t.Phase < finished || t.Factory != nil
 		}
 		return x.Verdict.label() + " · " + x.Verdict.Summary, false
 	}

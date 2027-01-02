@@ -8,6 +8,8 @@
 
 LazyNoodle 是为 [Noodle](https://github.com/poteto/noodle) 做的开源终端看板，操作方式参考 Lazygit。工作流图能标出哪个任务长时间没有输出。选中待审任务，就能查看对应工作树的改动。
 
+**[v3.0 · Agent Factory](docs/agent-factory.md#中文)**　在 Team 分工预览按 **a**，核对模型备选、独立并发和失败接续策略。最终合并仍由你确认。
+
 ```sh
 brew install Jet-SI/tap/lazynoodle
 lazynoodle demo --lang zh

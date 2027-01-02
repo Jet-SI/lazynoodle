@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -23,6 +24,28 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 	w.editor = nil
 	from := t.Phase
 	switch k.String() {
+	case "a":
+		if t.Phase == preview {
+			if t.Factory != nil {
+				t.Factory = nil
+			} else {
+				t.Factory = w.factoryDraft()
+			}
+			w.teamScroll = 0
+		}
+	case "c", "l", "y", "m":
+		if t.Phase == preview && t.Factory != nil {
+			f := t.Factory
+			if k.String() == "m" {
+				f.Minutes = map[int]int{120: 240, 240: 30, 30: 60, 60: 120}[f.Minutes]
+			} else {
+				p := map[string]string{"c": "codex", "l": "claude", "y": "agy"}[k.String()]
+				if n := f.Limits[p]; n > 0 {
+					f.Limits[p] = n%6 + 1
+				}
+			}
+			w.teamScroll = 0
+		}
 	case "v":
 		if t.Phase == executing {
 			w.openChecks()
@@ -32,9 +55,15 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 	case "r":
 		if t.Phase == halted && !t.confirmRetry && w.canRecover() {
 			t.confirmRetry = true
+			if t.Factory != nil {
+				t.retryChoice = t.handoffHead(w.snapshot)
+			}
 			w.teamScroll = 0
 		}
 	case "e":
+		if t.Factory != nil {
+			return nil
+		}
 		w.startEditing()
 		if w.editing() {
 			w.editor.notice = tr("预设 ABC 存 abc 取", "Slots ABC save abc load")
@@ -45,7 +74,7 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 			w.teamScroll = 0
 		}
 	case "f7":
-		if t.Phase == halted && t.confirmRetry {
+		if t.Phase == halted && t.confirmRetry && t.Factory == nil {
 			if t.retryChoice != "" {
 				t.retryChoice = ""
 			} else {
@@ -54,6 +83,9 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 			w.teamScroll = 0
 		}
 		if t.Phase == preview {
+			if t.Factory != nil {
+				return nil
+			}
 			w.acceptAdvice()
 		}
 		if t.Phase == proposed {
@@ -118,6 +150,12 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 			if t.budgetReached(w.snapshot.History) {
 				w.teamScroll = 0
 				return nil
+			}
+			if t.Factory != nil {
+				t.Started = time.Now().UTC()
+				if !t.validFactory() {
+					return nil
+				}
 			}
 			t.undoRoster = nil
 			t.Phase = executing
@@ -184,6 +222,15 @@ func (w Workspace) teamLines() []string {
 			}
 		}
 		switch {
+		case t.Factory != nil && w.canRecover():
+			r := t.Factory.Routes[t.Failure.Step-1]
+			add(blue.Render(fmt.Sprintf(tr("接续 → %s/%s · 审核 %s", "Continue → %s/%s · reviewer %s"), r.Alternate, r.NextModel, r.NextReviewer)))
+			if t.confirmRetry {
+				add(tr("Enter 发送原任务和只读参考提交 · Esc 取消", "Enter sends prompt and read-only commit reference · Esc cancels"))
+				add(t.retryChoice)
+			} else {
+				add(tr("r 预览接续 · 保留原工作树", "r Preview handoff · original tree retained"))
+			}
 		case !w.canRecover():
 			add(warnStyle.Render(tr("无法安全重试，请核对调度器、失败记录和费用。", "Retry blocked. Check scheduler, failure and budget.")))
 		case t.confirmRetry:
@@ -203,13 +250,27 @@ func (w Workspace) teamLines() []string {
 			add(tr("r 查看重试 · 保留已完成结果", "r Review retry · Keep completed work"))
 		}
 		add(t.Failure.Order)
+		add(w.snapshot.recoveryPreview(t.Failure.Order, t.Failure.Session))
 		if t.confirmRetry && x != nil {
-			add(blue.Render(tr("原任务及交接 · ", "Prompt and handoff · ") + x.Review.Agent + tr(" 审核", " reviews")))
+			peer := x.Review.Agent
+			if t.Factory != nil {
+				peer = t.Factory.Routes[t.Failure.Step-1].NextReviewer
+			}
+			add(blue.Render(tr("原任务及交接 · ", "Prompt and handoff · ") + peer + tr(" 审核", " reviews")))
 			add(plain(x.Work.Prompt))
 		}
 	}
 	if (t.Phase == executing || t.Phase == planning || t.Phase == preview) && w.snapshot.MaxConcurrency > 0 {
 		add(blue.Render(t.capacity(w.snapshot).label()))
+	}
+	if t.Factory != nil {
+		t.factoryLines(add)
+	} else if t.Phase == preview {
+		if w.factoryDraft() != nil {
+			add(blue.Render(tr("a 启用 Agent Factory · 预览自动重排与并发", "a Agent Factory · preview replanning and limits")))
+		} else {
+			add(muted.Render(tr("Factory 需标准计划、明确路径及可用的独立审核组合", "Factory needs built-in plan, declared scopes and supported review pair")))
+		}
 	}
 	if w.singleSuggested() {
 		add(blue.Render(tr("范围集中 · s 转单任务草稿，跳过规划与交叉审核", "Focused edit · s opens a single draft without planning or peer review")))
@@ -218,9 +279,9 @@ func (w Workspace) teamLines() []string {
 		add(blue.Render(hint))
 	}
 	if t.Phase == preview {
-		if t.undoRoster != nil {
+		if t.Factory == nil && t.undoRoster != nil {
 			add(blue.Render(tr("F7 撤销分配 · 恢复原模型", "F7 Undo assignments and restore models")))
-		} else {
+		} else if t.Factory == nil {
 			advice = w.planAdvice()
 		}
 		t.previewLines(add)
@@ -262,7 +323,7 @@ func (w Workspace) teamLines() []string {
 	if t.Phase == proposed && RetryOnce {
 		fallback = Fallback
 	}
-	if fallback != "" {
+	if t.Factory == nil && fallback != "" {
 		add(tr("失败接管 · ", "Fallback · ") + fallback)
 	}
 	if t.Phase == executing {
@@ -379,7 +440,10 @@ func (w Workspace) teamScreen() string {
 	if t.Phase == preview {
 		footer = tr("e 编辑  Enter 确认  F7 采用全部建议  F4 费用  j/k 滚动  X 放弃  Esc 返回", "e Edit  Enter Dispatch  F7 Apply all  F4 Budget  j/k Scroll  X Discard  Esc Back")
 	}
-	if t.Phase == preview && t.undoRoster != nil {
+	if t.Factory != nil && t.Phase == preview {
+		footer = tr("a 关闭工厂  Enter 确认  F4 费用  j/k 滚动  Esc 返回", "a Disable Factory  Enter Dispatch  F4 Budget  j/k Scroll  Esc Back")
+	}
+	if t.Factory == nil && t.Phase == preview && t.undoRoster != nil {
 		footer = tr("F7 撤销分配  e 编辑  Enter 确认  F4 费用  j/k 滚动  Esc 返回", "F7 Undo  e Edit  Enter Dispatch  F4 Budget  j/k Scroll  Esc Back")
 	}
 	if t.Phase >= finished {

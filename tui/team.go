@@ -115,6 +115,8 @@ func (x *teamStep) setWorker(agent string) {
 }
 
 type teamRun struct {
+	Roles             []roleBinding `json:",omitempty"`
+	Factory           *factoryPlan  `json:",omitempty"`
 	undoRoster        roster
 	undoPlanner       string
 	Ticket            *workSpec
@@ -272,8 +274,8 @@ func (t *teamRun) nextAvailable(s Snapshot, available map[string]bool) *job {
 			return nil
 		}
 		if waiting {
-			if t.Ticket != nil {
-				if p.Provider != t.Ticket.Worker || p.SessionID == "" || x.WorkSession != "" && x.WorkSession != p.SessionID {
+			if t.Ticket != nil || t.Factory != nil {
+				if p.Provider != x.Work.Agent || t.Ticket != nil && p.Provider != t.Ticket.Worker || p.SessionID == "" || x.WorkSession != "" && x.WorkSession != p.SessionID {
 					t.stop(tr("执行者或会话不匹配", "Worker or session mismatch"))
 					return nil
 				}
@@ -282,7 +284,11 @@ func (t *teamRun) nextAvailable(s Snapshot, available map[string]bool) *job {
 			x.WasPending = true
 		}
 		if !waiting {
-			if t.tryFallback(s, x) {
+			if t.Factory != nil && t.replan(s, i) {
+				// Checkpoint the new routes and refresh the source before dispatch.
+				return nil
+			}
+			if t.Factory == nil && t.tryFallback(s, x) {
 				complete = false
 				continue
 			}
@@ -345,13 +351,14 @@ func (t *teamRun) nextAvailable(s Snapshot, available map[string]bool) *job {
 	}
 	var candidate *job
 	for _, review := range reviews {
-		if capacity.prefer(review, candidate, available) {
+		if t.slot(capacity, review.Agent) && capacity.prefer(review, candidate, available) {
 			candidate = review
 		}
 	}
 	if candidate != nil {
 		return candidate
 	}
+	ranks, bestRank := t.pathRanks(), 0
 	for i := range t.Steps {
 		x := &t.Steps[i]
 		if x.Work.Sent {
@@ -365,7 +372,15 @@ func (t *teamRun) nextAvailable(s Snapshot, available map[string]bool) *job {
 				break
 			}
 		}
-		if ready && capacity.prefer(&x.Work, candidate, available) {
+		if !ready || !t.slot(capacity, x.Work.Agent) {
+			continue
+		}
+		rank := 0
+		if ranks != nil {
+			rank = ranks[i]
+		}
+		if rank > bestRank || rank == bestRank && capacity.prefer(&x.Work, candidate, available) {
+			bestRank = rank
 			candidate = &x.Work
 		}
 	}
@@ -411,6 +426,25 @@ func (w *Workspace) dispatchTeam() tea.Cmd {
 	if t == nil || w.err != nil {
 		return nil
 	}
+	if t.Factory != nil {
+		if t.budgetReached(w.snapshot.History) {
+			t.stop(tr("已达费用上限，停止后续派发", "Reported limit reached. Dispatch stopped."))
+			return nil
+		}
+		if !t.validFactory() || t.factoryExpired() || w.client == nil || w.client.pid != t.Scheduler || w.client.review == unknownReview {
+			t.stop(tr("工厂时限已到或派发条件变化，请核对", "Factory expired or dispatch conditions changed. Inspect before continuing."))
+			return nil
+		}
+	}
+	if t.Factory != nil && t.Failure != nil && t.Phase == executing {
+		if t.Paused || t.Sending != "" {
+			return nil
+		}
+		if !t.continueCommit(w.snapshot) {
+			t.stop(tr("接续现场已变化，停止派发", "Handoff source changed. Dispatch stopped."))
+			return nil
+		}
+	}
 	var j *job
 	if t.Phase == executing && t.Failure != nil {
 		if t.Paused || t.Sending != "" {
@@ -445,6 +479,10 @@ func (w *Workspace) dispatchTeam() tea.Cmd {
 		step := &t.Steps[i]
 		if j != &step.Work {
 			continue
+		}
+		if t.Factory != nil && !t.sourceCurrent(w.snapshot, i) {
+			t.stop(tr("原工作树或订单已变化，请复核", "Source tree or order changed. Inspect again."))
+			return nil
 		}
 		model = step.model()
 		if len(step.Rounds) > 0 || strings.HasSuffix(j.ID, "-retry") {

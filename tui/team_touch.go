@@ -30,7 +30,7 @@ func (w Workspace) teamTouchButtons() []teamTouchButton {
 	case w.team.Phase == halted && w.canRecover():
 		if w.team.confirmRetry {
 			back.label = tr("取消", "Cancel")
-			if w.team.retryChoice != "" {
+			if w.team.Factory == nil && w.team.retryChoice != "" {
 				buttons = append(buttons, teamTouchButton{tr("撤销", "Undo"), tea.KeyF7})
 			} else if w.retrySuggestion() != "" {
 				buttons = append(buttons, teamTouchButton{tr("改派", "Swap"), tea.KeyF7})
@@ -51,6 +51,8 @@ func (w Workspace) teamTouchButtons() []teamTouchButton {
 		if w.singleSuggested() {
 			buttons = append(buttons, teamTouchButton{tr("单项", "Solo"), 's'})
 		}
+	case w.team.Phase == preview && w.team.Factory != nil:
+		buttons = append(buttons, teamTouchButton{tr("关闭", "Off"), 'a'}, teamTouchButton{tr("时限", "Time"), 'm'}, budget)
 	case w.team.Phase == preview:
 		if len(w.team.Steps) > 0 {
 			buttons = append(buttons, teamTouchButton{tr("编辑", "Edit"), 'e'},
@@ -60,6 +62,9 @@ func (w Workspace) teamTouchButtons() []teamTouchButton {
 			buttons[len(buttons)-1].label = tr("撤销", "Undo")
 		}
 		buttons = append(buttons, budget)
+		if w.factoryDraft() != nil {
+			buttons = append(buttons, teamTouchButton{tr("工厂", "AF"), 'a'})
+		}
 	}
 	if w.width < 34 && english && w.editing() {
 		buttons[3].label = "Rev"

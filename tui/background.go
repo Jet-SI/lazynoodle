@@ -73,6 +73,9 @@ func (s runStore) load() (*teamRun, error) {
 			}
 		}
 	}
+	if !t.validFactory() {
+		return nil, errors.New("invalid factory checkpoint")
+	}
 	if t.RetryAgent != "" && (t.Phase != executing || !t.validReplacement(t.RetryAgent)) {
 		return nil, errors.New("invalid retry provider")
 	}
@@ -142,7 +145,15 @@ func (s runStore) change(t *teamRun, from teamPhase) error {
 			t.Started = time.Now().UTC()
 		}
 		if prev != nil {
+			t.Roles = prev.rememberRoles()
 			t.Superseded = append([]string(nil), prev.Superseded...)
+			if prev.Factory != nil {
+				for _, x := range prev.Steps {
+					if x.Work.Sent && !x.Work.Done && x.Verdict.Result != "pass" {
+						t.Superseded = append(t.Superseded, x.Work.ID)
+					}
+				}
+			}
 		}
 		if prev != nil && prev.Phase < finished {
 			return errors.New(tr("已有团队任务，请刷新", "Another team is active"))
@@ -165,6 +176,9 @@ func (s runStore) change(t *teamRun, from teamPhase) error {
 		// A stale panel cannot approve another failure of the same plan.
 		if t.RetryAgent != "" && !prev.validReplacement(t.RetryAgent) {
 			return errors.New(tr("改派目标无效", "Invalid replacement"))
+		}
+		if prev.Factory != nil && t.Factory != nil && factoryHash.MatchString(t.Factory.ApprovedHead) {
+			prev.Factory.ApprovedHead = t.Factory.ApprovedHead
 		}
 		prev.Phase, prev.Problem, prev.RetryAgent = executing, "", t.RetryAgent
 		if prev.Failure == nil || prev.Sending != "" || !reflect.DeepEqual(prev, t) {
@@ -347,11 +361,16 @@ func RunTeamWorker(dir, id string, port int) error {
 			return s.change(t, from)
 		}
 		snap.History = loadArchive(dir, w.snapshot.History, snap)
-		if len(snap.PendingReviews) > 0 {
+		if t.Factory != nil && len(snap.History.events.terminal) > 0 && factoryNeedsAudit(t, snap) {
+			auditTrees(dir, &snap)
+		} else if len(snap.PendingReviews) > 0 {
 			snap.Branch, snap.Trees = worktrees(filepath.Dir(dir))
 		}
 		w.snapshot = snap
 		more, e := s.advance(&w, id)
+		if w.team != nil {
+			t = w.team
+		}
 		if e != nil || !more {
 			return e
 		}

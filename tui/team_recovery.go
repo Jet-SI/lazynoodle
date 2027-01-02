@@ -133,7 +133,7 @@ func (w Workspace) canRecover() bool {
 		return false
 	}
 	x := t.failedStep()
-	return x != nil && matchesFailure(s, x, t.Failure.Session) && retryClear(s, x.Work.ID, t.Failure.Session)
+	return x != nil && (t.Factory == nil || t.handoffHead(s) != "") && matchesFailure(s, x, t.Failure.Session) && retryClear(s, x.Work.ID, t.Failure.Session)
 }
 
 func (w *Workspace) recoverJob() *job {
@@ -162,7 +162,7 @@ func (w *Workspace) recoverJob() *job {
 // Keep the failed job intact until the worker verifies the original stage.
 // A replacement is a separate, explicit approval, never an automatic fallback.
 func (t *teamRun) validReplacement(agent string) bool {
-	if agent == "" || !t.Strict || t.Ticket != nil || t.PolicyHash != "" || t.Template == builtinCount || t.Custom != (workflow{}) || !slices.Contains(agents, agent) {
+	if t.Factory != nil || agent == "" || !t.Strict || t.Ticket != nil || t.PolicyHash != "" || t.Template == builtinCount || t.Custom != (workflow{}) || !slices.Contains(agents, agent) {
 		return false
 	}
 	x := t.failedStep()
@@ -193,6 +193,14 @@ func (w Workspace) retrySuggestion() string {
 func (w *Workspace) confirmRecovery() bool {
 	t := w.team
 	defer func() { t.confirmRetry = false; t.retryChoice = "" }()
+	if t.Factory != nil {
+		if !t.confirmRetry || !w.canRecover() || t.retryChoice == "" || t.retryChoice != t.handoffHead(w.snapshot) {
+			return false
+		}
+		t.Factory.ApprovedHead = t.retryChoice
+		t.Phase, t.Problem = executing, ""
+		return true
+	}
 	if !t.confirmRetry || !w.canRecover() || t.retryChoice != "" && t.retryChoice != w.retrySuggestion() {
 		return false
 	}

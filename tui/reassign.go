@@ -24,7 +24,7 @@ func (s runStore) reassign(view *teamRun, pid, orderID, provider string) (*teamR
 	if t.Phase != executing || !t.Paused || t.Sending != "" || t.Failure != nil {
 		return nil, errors.New(tr("请先暂停执行并等待派发结束", "Pause execution and wait for dispatch to finish"))
 	}
-	if !t.Strict || t.Ticket != nil || t.PolicyHash != "" || t.Template == builtinCount || t.Custom != (workflow{}) {
+	if t.Factory != nil || !t.Strict || t.Ticket != nil || t.PolicyHash != "" || t.Template == builtinCount || t.Custom != (workflow{}) {
 		return nil, errors.New(tr("当前流程不支持改派", "This workflow does not support reassignment"))
 	}
 	for i := range t.Steps {

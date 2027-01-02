@@ -8,6 +8,8 @@
 
 LazyNoodle is an open-source, Lazygit-style dashboard for [Noodle](https://github.com/poteto/noodle). The workflow graph highlights quiet stages. Select a task awaiting review to see exactly what changed in its Git worktree.
 
+**[v3.0 · Agent Factory](docs/agent-factory.md)** — Press **a** in Team plan preview to inspect model fallback, per-provider limits and recovery before dispatch. You retain final merge approval.
+
 ```sh
 brew install Jet-SI/tap/lazynoodle
 lazynoodle demo

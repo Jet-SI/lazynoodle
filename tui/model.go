@@ -804,6 +804,9 @@ func (m Model) confirmReview(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 						if e != nil {
 							return controlResultMsg{action: action, err: e}
 						}
+						if !run.reviewMatches(cur.OrderID, cur.SessionID, cur.Provider) {
+							return controlResultMsg{action: action, err: errors.New(tr("执行会话或独立审核已变化", "Worker session or independent review changed"))}
+						}
 						if note, blocked := run.mergeWarning(r.OrderID, m.reviewTree.Head); blocked {
 							return controlResultMsg{action: action, err: errors.New(note)}
 						}

@@ -1,5 +1,25 @@
 # Release history · 版本记录
 
+## v3.0.0
+
+### Agent Factory
+
+From the new-task form, request a Team plan with **F5 → Enter**. In the built-in plan preview, press **a** to inspect the primary and backup models, reviewers, concurrency and time limits before approving dispatch.
+
+- Recover from a verified service failure with one bounded route switch. Inspect the original worktree and explicitly approve a read-only commit handoff when earlier work exists.
+- Prioritize reviews and longer dependency chains. Replan unsent assignments within approved routes. Preserve completed work and stop on uncertain dispatch.
+- Use project-local role history to assess assignments. Review approval follows the worker session and commit. Merges remain manual.
+
+### 中文
+
+在新任务中按 **F5 → Enter** 请求 Team 规划，在内置分工预览按 **a** 开启 Agent Factory。确认后才会派发。
+
+- 服务故障且原工作树核验干净时可自动切换一次。有独有提交时，先核对提交，再授权备选执行者只读参考。
+- 独立设置并发和时限，优先审核与较长依赖链。只在批准范围内重排未派发步骤，保留完成结果。派发状态不明时停止。
+- 按项目和角色汇总执行结果，审核绑定执行会话与提交，最终合并由人确认。
+
+[Guide · 使用指南](https://github.com/Jet-SI/lazynoodle/blob/v3.0.0/docs/agent-factory.md) · [Changes · 变更](https://github.com/Jet-SI/lazynoodle/compare/v2.5.0...v3.0.0)
+
 ## v2.5.0
 
 ### Setup and recovery

@@ -48,7 +48,7 @@ func (w *Workspace) openNodeControl() {
 	c.canSteer = exactLive(w.snapshot, r.ID, r.Agent)
 	if t := w.team; t != nil && w.dependencyGraph() && (t.Phase == executing || t.Phase == planning) && t.Scheduler == w.client.pid {
 		c.team = t
-		if t.Phase == executing && t.Paused && t.Failure == nil && t.Strict && t.PolicyHash == "" && t.Template != builtinCount && t.Ticket == nil && t.Custom == (workflow{}) && t.Sending == "" && w.client.review != unknownReview {
+		if t.Phase == executing && t.Paused && t.Failure == nil && t.Strict && t.PolicyHash == "" && t.Template != builtinCount && t.Factory == nil && t.Ticket == nil && t.Custom == (workflow{}) && t.Sending == "" && w.client.review != unknownReview {
 			for _, x := range t.Steps {
 				if x.Work.ID != r.Order || x.Work.Sent || x.Work.Done || x.Review.Sent || x.Review.Done || len(x.Rounds) != 0 {
 					continue

@@ -251,6 +251,7 @@ func (w Workspace) confirmLines() []string {
 		add(tr("按 Enter 确认派发 → ", "Enter to dispatch to ") + one(w.monitor.target))
 	}
 	add(r.id)
+	add(w.snapshot.recoveryPreview(r.id, r.session))
 	add(r.prompt)
 
 	return lines
