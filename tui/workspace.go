@@ -690,7 +690,7 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 var muted = lipgloss.NewStyle().Foreground(lipgloss.Color("#9297aa"))
 var blue = lipgloss.NewStyle().Foreground(theme.Info)
-var selectedRow = lipgloss.NewStyle().Background(lipgloss.Color("#30374a")).Foreground(theme.Brand).Bold(true)
+var selectedRow = selectedRowStyle
 
 func fill(s string, n int) string {
 	if n <= 0 {

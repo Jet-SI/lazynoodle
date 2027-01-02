@@ -167,10 +167,10 @@ func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "G", "end":
 			p.pos = len(p.items) - 1
 		case "right":
-			h.offset = max(0, min(h.offset+h.width/2, ansi.StringWidth(one(item.Root))-h.detailWidth()))
+			h.offset = max(0, min(h.offset+h.pathStep(), ansi.StringWidth(one(item.Root))-h.detailWidth()))
 			return h, nil
 		case "left":
-			h.offset = max(0, h.offset-h.width/2)
+			h.offset = max(0, h.offset-h.pathStep())
 			return h, nil
 		case "s", "*":
 			err := updateProjects(func(history *projectHistory) {
@@ -260,6 +260,10 @@ func (h *ProjectHub) detailWidth() int {
 	}
 	return h.width
 }
+
+// Overlap pages so a wide character crossing the boundary remains readable.
+func (h *ProjectHub) pathStep() int { return max(1, min(h.width/2, h.detailWidth()-2)) }
+
 func (h *ProjectHub) pathLine(root string) string {
 	return ansi.Cut(one(root), h.offset, h.offset+h.detailWidth())
 }

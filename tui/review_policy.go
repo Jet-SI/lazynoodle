@@ -72,6 +72,15 @@ type verdict struct{ Head, Result, Summary string }
 
 func parseVerdict(body, head string) verdict {
 	bad := verdict{Result: "risk", Summary: tr("审查格式无效或提交不匹配，请人工核对", "Invalid report or mismatched commit. Inspect manually.")}
+	// Accept one complete Markdown JSON block, never extract JSON from prose.
+	body = strings.TrimSpace(strings.ReplaceAll(body, "\r\n", "\n"))
+	if inner, ok := strings.CutPrefix(body, "```json\n"); ok {
+		var closed bool
+		body, closed = strings.CutSuffix(inner, "\n```")
+		if !closed {
+			return bad
+		}
+	}
 	dec := json.NewDecoder(strings.NewReader(body))
 	// A repeated field must not turn a request for changes into a pass.
 	start, err := dec.Token()

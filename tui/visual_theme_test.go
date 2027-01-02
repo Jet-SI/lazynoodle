@@ -79,7 +79,7 @@ func TestVisualThemeDashboard(t *testing.T) {
 				w.focus = focus
 				screen := w.screen()
 				lines := strings.Split(screen, "\n")
-				if !utf8.ValidString(screen) || len(lines) != w.height || strings.Contains(screen, "48;2;") {
+				if !utf8.ValidString(screen) || len(lines) != w.height || strings.Contains(strings.ReplaceAll(screen, "48;2;32;52;71", ""), "48;2;") {
 					t.Fatalf("%v focus=%v invalid size, encoding or background: %q", size, focus, screen)
 				}
 				for _, line := range lines {
@@ -98,6 +98,21 @@ func TestVisualThemeDashboard(t *testing.T) {
 						}
 					}
 				}
+			}
+		}
+	}
+}
+
+func TestPhoneGraphFocusWithoutColor(t *testing.T) {
+	w := motionBoard(t, false)
+	w.width, w.height = 48, 40
+	w.graph.compact = true
+	for _, pos := range []int{0, 1} {
+		w.pos = pos
+		rows := w.phoneGraph(46, 30)
+		for i := 0; i < 2; i++ {
+			if strings.HasPrefix(ansi.Strip(rows[i]), "›") != (pos == i) {
+				t.Fatal(pos, i, rows[i])
 			}
 		}
 	}

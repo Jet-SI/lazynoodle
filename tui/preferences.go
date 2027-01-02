@@ -107,6 +107,7 @@ func LoadPreferences() error {
 		switch name {
 		case "focus":
 			theme.Success = lipgloss.Color(v)
+			selectedRow = selectedRow.Foreground(theme.Success)
 		case "accent":
 			blue = blue.Foreground(lipgloss.Color(v))
 		case "selection":

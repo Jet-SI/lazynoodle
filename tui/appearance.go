@@ -11,11 +11,6 @@ import (
 var palettes = []string{"", "ocean", "ember", "contrast"}
 var keyNames = []string{"new", "logs", "search", "diff", "previous", "next", "help"}
 
-// Install the transparent default before file preferences and palettes override it.
-func init() {
-	selectedRow = selectedRowStyle
-}
-
 // Managed bindings override only the corresponding action in tui.toml.
 func (d Defaults) mergedKeys(in map[string]string) (map[string]string, error) {
 	out := map[string]string{}

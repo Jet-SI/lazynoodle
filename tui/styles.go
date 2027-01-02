@@ -60,7 +60,7 @@ var (
 	labelStyle   = lipgloss.NewStyle().Foreground(theme.Secondary)
 	keybarStyle  = lipgloss.NewStyle().Foreground(theme.Brand)
 
-	selectedRowStyle = lipgloss.NewStyle().Foreground(theme.Success).Bold(true)
+	selectedRowStyle = lipgloss.NewStyle().Foreground(theme.Success).Background(lipgloss.Color("#203447")).Bold(true)
 
 	railStyle = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).

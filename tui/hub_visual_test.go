@@ -131,3 +131,39 @@ func TestHubVisualRoutePreview(t *testing.T) {
 		}
 	}
 }
+
+func TestHubTightestWindow(t *testing.T) {
+	h := visualHub()
+	h.tab = 4
+	a := &h.resources.entries[0].account
+	a.Limits = []ofstats.Limit{{Title: "5h", Used: 15}, {Title: "Week", Used: 97}}
+	for _, width := range []int{28, 48, 100} {
+		h.width = width
+		row := visualLines(t, h)[2]
+		if !strings.Contains(row, "3%") || strings.Contains(row, "85%") {
+			t.Fatal(row)
+		}
+	}
+}
+
+func TestHubPathPaging(t *testing.T) {
+	for _, width := range []int{80, 81, 100, 101} {
+		for _, tab := range []int{0, 1} {
+			h := visualHub()
+			h.width = width
+			path := strings.Repeat("a", h.detailWidth()) + "XYZ" + strings.Repeat("b", width)
+			h.picker.items[0].Root = path
+			h.picker.items[0].tasks[0].Root = path
+			h.tab = tab
+			h.move(0)
+			h.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+			if !strings.Contains(h.pathLine(path), "XYZ") {
+				t.Fatal(width, tab, h.offset)
+			}
+			h.Update(tea.KeyPressMsg{Code: tea.KeyLeft})
+			if h.offset != 0 {
+				t.Fatal(h.offset)
+			}
+		}
+	}
+}

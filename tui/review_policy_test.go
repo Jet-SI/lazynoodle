@@ -96,3 +96,19 @@ func TestRevisionLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestVerdictSingleJSONFence(t *testing.T) {
+	const risk = `{"head":"abc","verdict":"risk","summary":"inspect"}`
+	const fenced = "\x60\x60\x60json\r\n" + risk + "\r\n\x60\x60\x60"
+	if v := parseVerdict(fenced, "abc"); v.Head != "abc" || v.Result != "risk" || v.Summary != "inspect" {
+		t.Fatal(v)
+	}
+	for _, body := range []string{"extra " + fenced, fenced + "extra", fenced + fenced, fenced[:len(fenced)-3], "\x60\x60\x60json\n" + risk + risk + "\n\x60\x60\x60"} {
+		if v := parseVerdict(body, "abc"); v.Head != "" || v.Result != "risk" {
+			t.Fatal(v)
+		}
+	}
+	if v := parseVerdict(fenced, "def"); v.Head != "" {
+		t.Fatal(v)
+	}
+}

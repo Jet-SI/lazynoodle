@@ -159,10 +159,10 @@ func (h *ProjectHub) taskKey(key string) tea.Cmd {
 	case "end", "G":
 		h.move(len(rows) - 1)
 	case "left":
-		h.offset = max(0, h.offset-h.width/2)
+		h.offset = max(0, h.offset-h.pathStep())
 	case "right":
 		if i >= 0 {
-			h.offset = max(0, min(h.offset+h.width/2, ansi.StringWidth(one(rows[i].Root))-h.detailWidth()))
+			h.offset = max(0, min(h.offset+h.pathStep(), ansi.StringWidth(one(rows[i].Root))-h.detailWidth()))
 		}
 	case "enter":
 		if i < 0 {
@@ -212,7 +212,7 @@ func (h *ProjectHub) taskView() tea.View {
 		text := strings.TrimSpace(t.Provider + " " + nonEmpty(t.Title, one(nonEmpty(t.Order, t.Session))))
 		line := fill(badge, min(13, w/3)) + " " + fill(name, min(20, w/4)) + " " + text
 		if j == i {
-			line = selectedRow.Render(fill(line, w))
+			line = selectedRow.Render(fill("›"+line, w))
 		} else if t.Alert {
 			line = warnStyle.Render(fill(line, w))
 		}

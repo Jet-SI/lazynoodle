@@ -33,7 +33,11 @@ func (w Workspace) phoneGraph(width, h int) []string {
 		if r.parent != "root" && r.Agent != "" && r.Step != "" {
 			title = one(r.Agent) + " · " + one(r.Step)
 		}
-		s := fill(r.prefix+title, width-1-ansi.StringWidth(badge))
+		cursor := " "
+		if i == w.pos {
+			cursor = "›"
+		}
+		s := fill(cursor+r.prefix+title, width-1-ansi.StringWidth(badge))
 		if i == w.pos {
 			s = selectedRow.Render(s)
 		}

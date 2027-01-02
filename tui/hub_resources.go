@@ -256,7 +256,13 @@ func (h *ProjectHub) resourceView() tea.View {
 		}
 		left := ""
 		if len(a.Limits) > 0 {
+			// The tightest window limits routing even when the first is nearly full.
 			l := a.Limits[0]
+			for _, window := range a.Limits[1:] {
+				if window.Used > l.Used {
+					l = window
+				}
+			}
 			left = " " + quotaLeft(l)
 			if w >= 46 {
 				left = " " + fill(one(l.Title), 6) + " " + quotaBar(l, 7) + left
