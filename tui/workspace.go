@@ -45,6 +45,7 @@ type Workspace struct {
 	pausedID           string
 	pausedLog          []EventLine
 	animationPending   bool
+	motion             motionClock
 	SkippedProjects    int
 	leftovers          bool
 	graph              graphState
@@ -145,24 +146,25 @@ func (w Workspace) delegate(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return w, cmd
 }
 
-// Only the visible workflow graph needs animation. Other views repaint on
-// input and snapshots, without a permanent five-Hz idle timer.
 func (w Workspace) Init() tea.Cmd { return w.refresh() }
 func (w Workspace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if _, ok := msg.(shimmerMsg); ok {
-		w.animationPending = false
-		w.shimmerIndex = (w.shimmerIndex + 1) % 14
-		return w.scheduleAnimation(nil)
+	switch m := msg.(type) {
+	case motionTick:
+		if w.motion.interval == 0 || m != w.motion.ticket {
+			return w, nil
+		}
+		if w.motionInterval() != w.motion.interval {
+			return w.scheduleAnimation(nil)
+		}
+		w.motion.frame++
+		cmd := w.motion.next()
+		return w, cmd
+	case shimmerMsg:
+		// The embedded Model's legacy timer must never rearm in Workspace.
+		return w, nil
 	}
 	next, cmd := w.update(msg)
 	return next.(Workspace).scheduleAnimation(cmd)
-}
-func (w Workspace) scheduleAnimation(cmd tea.Cmd) (tea.Model, tea.Cmd) {
-	if !w.animationPending && len(w.snapshot.Active) > 0 && w.graphOpen() && !w.picker.open && !w.teamOpen && !w.help && !w.taskEditor.open && !w.steerOpen && w.confirm == "" {
-		w.animationPending = true
-		return w, tea.Batch(cmd, shimmerCmd())
-	}
-	return w, cmd
 }
 func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if _, ok := msg.(tea.WindowSizeMsg); ok {

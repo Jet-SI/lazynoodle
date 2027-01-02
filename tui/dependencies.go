@@ -222,19 +222,14 @@ func (w *Workspace) moveDependency(key string) {
 
 // One vertical lane per source, recycled only after its last child.
 // Corners mark joins, crossings without a junction remain independent.
-func (w Workspace) drawDependencies(width, h int) []string {
-	if width <= 0 || h <= 0 || len(w.rows) == 0 {
-		return nil
-	}
-	pitch := w.depPitch(h)
-	start, count := w.depWindow(h)
-	last := make([]int, len(w.rows))
+func (w Workspace) dependencyLanes() (last, lane []int, rail int) {
+	last = make([]int, len(w.rows))
 	for i, r := range w.rows {
 		for _, d := range r.deps {
 			last[d] = i
 		}
 	}
-	lane := make([]int, len(last))
+	lane = make([]int, len(last))
 	var until []int
 	for i, end := range last {
 		if end == 0 {
@@ -250,70 +245,169 @@ func (w Workspace) drawDependencies(width, h int) []string {
 		until[n] = end
 		lane[i] = n
 	}
-	rail := 2*len(until) + 2
+	rail = 2*len(until) + 2
+	return
+}
+
+func (w Workspace) dependencyCells(i, k int, last, lane []int, rail int) []rune {
+	r := w.rows[i]
+	cells := []rune(strings.Repeat(" ", rail))
+	for j, end := range last {
+		if j < i && end > i || j < i && end == i && k == 0 {
+			cells[2*lane[j]] = '│'
+		}
+	}
+	if k == 0 {
+		for _, d := range r.deps {
+			c := lane[d] * 2
+			for n := c + 1; n < rail; n++ {
+				switch cells[n] {
+				case '│':
+					cells[n] = '╳'
+				case ' ':
+					cells[n] = '─'
+				}
+			}
+			if last[d] == i {
+				cells[c] = '╰'
+				for _, other := range r.deps {
+					if lane[other] < lane[d] {
+						cells[c] = '┴'
+					}
+				}
+			} else {
+				cells[c] = '├'
+			}
+		}
+		if len(r.deps) > 0 {
+			cells[rail-1] = '▶'
+		}
+	} else if last[i] > 0 {
+		c := lane[i] * 2
+		cells[c] = '│'
+		if k == 1 {
+			cells[c] = '╭'
+			for n := c + 1; n < rail; n++ {
+				if cells[n] == '│' {
+					cells[n] = '╳'
+				} else {
+					cells[n] = '─'
+				}
+			}
+		}
+	}
+	return cells
+}
+
+func dependencyBadge(r row, width, rail int) string {
+	badge := r.badge()
+	if r.alert.level == 0 && r.audit.state() == "clean" && r.Decision == "" {
+		badge = stateBadge(r.State)
+	}
+	if r.alert.level == 0 && width-rail-ansi.StringWidth(badge) < 16 {
+		badge = ""
+	}
+	return badge
+}
+
+func (w Workspace) dependencyPaths(width, h int, live []bool) []motionPath {
+	start, count := w.depWindow(h)
+	pitch := w.depPitch(h)
+	last, lane, rail := w.dependencyLanes()
+	var paths []motionPath
+	// Shared lanes can occur in several paths. Resolve each visible line only once.
+	lines := make([][]rune, min(h, count*pitch))
+	for i := start; i < start+count; i++ {
+		if !live[i] || len(w.rows[i].deps) == 0 {
+			continue
+		}
+		end := (i - start) * pitch
+		if w.compactTerminal() {
+			if end < h && width-rail-ansi.StringWidth(dependencyBadge(w.rows[i], width, rail)) > 1 {
+				paths = append(paths, motionPath{{rail, end}})
+			}
+			continue
+		}
+		for _, d := range w.rows[i].deps {
+			var path motionPath
+			x := 2 * lane[d]
+			begin := (d-start)*pitch + 1
+			for y := max(0, begin); y <= end && y < h; y++ {
+				row := start + y/pitch
+				if row == w.pos {
+					continue
+				}
+				if lines[y] == nil {
+					lines[y] = w.dependencyCells(row, y%pitch, last, lane, rail)
+				}
+				cells := lines[y]
+				switch y {
+				case begin:
+					for k := min(width, rail) - 1; k > x; k-- {
+						if cells[k] == '─' {
+							path = append(path, motionCell{k, y})
+						}
+					}
+				case end:
+					for k := x + 1; k < min(width, rail); k++ {
+						if cells[k] == '─' {
+							path = append(path, motionCell{k, y})
+						}
+					}
+				default:
+					if x < width && cells[x] == '│' {
+						path = append(path, motionCell{x, y})
+					}
+				}
+			}
+			if len(path) > 0 {
+				paths = append(paths, path)
+			}
+		}
+	}
+	return paths
+}
+
+func (w Workspace) drawDependencies(width, h int) []string {
+	if width <= 0 || h <= 0 || len(w.rows) == 0 {
+		return nil
+	}
+	pitch := w.depPitch(h)
+	start, count := w.depWindow(h)
+	last, lane, rail := w.dependencyLanes()
+	lights := w.motion.lights()
 	lines := []string{}
 	for i := start; i < start+count; i++ {
 		r := w.rows[i]
 		for k := 0; k < pitch && len(lines) < h; k++ {
-			cells := []rune(strings.Repeat(" ", rail))
-			for j, end := range last {
-				if j < i && end > i || j < i && end == i && k == 0 {
-					cells[2*lane[j]] = '│'
-				}
-			}
-			if k == 0 {
-				for _, d := range r.deps {
-					c := lane[d] * 2
-					for n := c + 1; n < rail; n++ {
-						switch cells[n] {
-						case '│':
-							cells[n] = '╳'
-						case ' ':
-							cells[n] = '─'
-						}
-					}
-					if last[d] == i {
-						cells[c] = '╰'
-						for _, other := range r.deps {
-							if lane[other] < lane[d] {
-								cells[c] = '┴'
-							}
-						}
-					} else {
-						cells[c] = '├'
-					}
-				}
-				if len(r.deps) > 0 {
-					cells[rail-1] = '▶'
-				}
-			} else if last[i] > 0 {
-				c := lane[i] * 2
-				cells[c] = '│'
-				if k == 1 {
-					cells[c] = '╭'
-					for n := c + 1; n < rail; n++ {
-						if cells[n] == '│' {
-							cells[n] = '╳'
-						} else {
-							cells[n] = '─'
-						}
-					}
-				}
-			}
+			cells := w.dependencyCells(i, k, last, lane, rail)
+			y := len(lines)
 			lead := muted.Render(string(cells))
 			if i == w.pos {
 				lead = successStyle.Render(string(cells))
+			} else if len(lights) > 0 && !w.compactTerminal() {
+				var b strings.Builder
+				from := 0
+				for x, c := range cells {
+					if lights[motionCell{x, y}] && (c == '─' || c == '│') {
+						b.WriteString(muted.Render(string(cells[from:x])))
+						b.WriteString(motionLight(string(c)))
+						from = x + 1
+					}
+				}
+				if from > 0 {
+					b.WriteString(muted.Render(string(cells[from:])))
+					lead = b.String()
+				}
 			}
 			text := ""
 			if k == 0 {
-				badge := r.badge()
-				if r.alert.level == 0 && r.audit.state() == "clean" && r.Decision == "" {
-					badge = stateBadge(r.State)
+				badge := dependencyBadge(r, width, rail)
+				gap := " "
+				if w.compactTerminal() && lights[motionCell{rail, y}] {
+					gap = "•"
 				}
-				if r.alert.level == 0 && width-rail-ansi.StringWidth(badge) < 16 {
-					badge = ""
-				}
-				title := fill(" "+r.Title, width-rail-ansi.StringWidth(badge)-1)
+				title := fill(gap+r.Title, width-rail-ansi.StringWidth(badge)-1)
 				if i == w.pos {
 					title = selectedRow.Render(title)
 				}

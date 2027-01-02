@@ -25,6 +25,7 @@ func (w Workspace) phoneWindow(h int) (start, n, pitch int) {
 func (w Workspace) phoneGraph(width, h int) []string {
 	start, n, pitch := w.phoneWindow(h)
 	var lines []string
+	lights := w.motion.lights()
 	for i := start; i < start+n; i++ {
 		r := w.rows[i]
 		badge := r.badge()
@@ -36,7 +37,11 @@ func (w Workspace) phoneGraph(width, h int) []string {
 		if i == w.pos {
 			s = selectedRow.Render(s)
 		}
-		lines = append(lines, s+" "+badge)
+		gap := " "
+		if lights[motionCell{y: i}] {
+			gap = blue.Bold(true).Render("•")
+		}
+		lines = append(lines, fill(s+gap+badge, width))
 		if pitch == 2 {
 			meta := one(r.Tree)
 			if r.Seconds > 0 {

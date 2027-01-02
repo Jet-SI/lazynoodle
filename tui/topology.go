@@ -2,8 +2,10 @@ package tui
 
 import (
 	"fmt"
-	"github.com/charmbracelet/x/ansi"
+	"slices"
 	"strings"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 type graphState struct {
@@ -216,6 +218,47 @@ func (w Workspace) graphCard(i int, g network) []string {
 	}
 	return card
 }
+
+// The one-row gap is also the fork. Leave every branch junction intact,
+// including siblings crossed on the way to a more distant running child.
+func (w Workspace) graphPaths(width, h int, live []bool) []motionPath {
+	g := w.network(width, h)
+	var paths []motionPath
+	for _, v := range g.nodes {
+		y := g.oy + v.y + g.cardH
+		if y < 0 || y >= h || len(v.children) == 0 {
+			continue
+		}
+		mid := g.ox + v.x + g.cardW/2
+		junction := map[int]bool{}
+		for _, j := range v.children {
+			junction[g.ox+g.nodes[j].x+g.cardW/2] = true
+		}
+		for _, j := range v.children {
+			if !live[j] {
+				continue
+			}
+			x := g.ox + g.nodes[j].x + g.cardW/2
+			var path motionPath
+			if len(v.children) == 1 && x >= 0 && x < width {
+				path = append(path, motionCell{x, y})
+			}
+			for k := max(0, min(mid, x)+1); k < min(width, max(mid, x)); k++ {
+				if !junction[k] {
+					path = append(path, motionCell{k, y})
+				}
+			}
+			if x < mid {
+				slices.Reverse(path)
+			}
+			if len(path) > 0 {
+				paths = append(paths, path)
+			}
+		}
+	}
+	return paths
+}
+
 func (w Workspace) drawGraph(width, height int) []string {
 	if w.portrait() {
 		return w.phoneGraph(width, height)
@@ -244,14 +287,12 @@ func (w Workspace) drawGraph(width, height int) []string {
 			continue
 		}
 		mid := g.ox + v.x + g.cardW/2
-		top := g.oy + v.y + g.cardH
+		fork := g.oy + v.y + g.cardH
+		if fork < 0 || fork >= height {
+			continue
+		}
 		first, last := v.children[0], v.children[len(v.children)-1]
 		left, right := g.ox+g.nodes[first].x+g.cardW/2, g.ox+g.nodes[last].x+g.cardW/2
-		bottom := g.oy + g.nodes[first].y
-		fork := (top + bottom - 1) / 2
-		for y := top; y < fork; y++ {
-			put(mid, y, muted.Render("│"))
-		}
 		for x := max(0, left); x <= min(width-1, right); x++ {
 			put(x, fork, muted.Render("─"))
 		}
@@ -274,43 +315,26 @@ func (w Workspace) drawGraph(width, height int) []string {
 			}
 			color := muted
 			active := isActiveStatus(w.rows[j].State) || w.rows[j].State == "active"
-			if active && fork >= 0 && fork < height {
+			if active {
 				color = blue
+				for k := max(0, min(mid, x)+1); k < min(width, max(mid, x)); k++ {
+					if canvas[fork][k] == muted.Render("─") {
+						put(k, fork, blue.Render("─"))
+					}
+				}
 			} else if j == w.pos || i == w.pos {
 				color = successStyle
 			}
-			if active && fork >= 0 && fork < height {
-				for k := max(0, min(mid, x)+1); k < min(width, max(mid, x)); k++ {
-					if canvas[fork][k] != muted.Render("─") {
-						continue
-					}
-					mark := "─"
-					if (k-mid)*sign(x-mid)%7 == w.shimmerIndex%7 {
-						mark = "━"
-					}
-					put(k, fork, blue.Render(mark))
-				}
-				if x == mid && left == right {
-					for y := top; y <= fork; y++ {
-						mark := "│"
-						if w.shimmerIndex%(bottom-top+1) == y-top {
-							mark = "▼"
-						}
-						put(x, y, blue.Render(mark))
-					}
-					ch = ""
-				}
-			}
-			if ch != "" {
-				put(x, fork, color.Render(ch))
-			}
-			for y := fork + 1; y < bottom; y++ {
-				mark := "│"
-				if active && w.shimmerIndex%(bottom-top+1) == y-top {
-					mark = "▼"
-				}
-				put(x, y, color.Render(mark))
-			}
+			put(x, fork, color.Render(ch))
+		}
+	}
+	for cell := range w.motion.lights() {
+		if cell.y >= height || cell.x >= width {
+			continue
+		}
+		wire := ansi.Strip(canvas[cell.y][cell.x])
+		if wire == "─" || wire == "│" {
+			put(cell.x, cell.y, motionLight(wire))
 		}
 	}
 	for i, v := range g.nodes {
@@ -367,12 +391,6 @@ func (w Workspace) drawGraph(width, height int) []string {
 	return lines
 }
 
-func sign(x int) int {
-	if x < 0 {
-		return -1
-	}
-	return 1
-}
 func (w *Workspace) graphKey(key string) bool {
 	switch key {
 	case "up", "down":
