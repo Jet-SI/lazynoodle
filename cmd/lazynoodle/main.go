@@ -211,7 +211,7 @@ func run() error {
 		tui.SetEnglish(en)
 	}
 	if demo {
-		board := tui.NewDemo()
+		board := tui.NewTeamDemo()
 		if !interactive() {
 			fmt.Println(ansi.Strip(board.View().Content))
 			return nil

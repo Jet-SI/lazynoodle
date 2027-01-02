@@ -368,6 +368,12 @@ func (w Workspace) screen() string {
 	if w.tooSmall() {
 		return w.sizeNotice()
 	}
+	if w.controlNode != nil {
+		return w.nodeScreen()
+	}
+	if w.showActivity {
+		return w.activityScreen()
+	}
 	if w.pool != nil {
 		return w.workScreen()
 	}
@@ -533,6 +539,9 @@ func (w Workspace) screen() string {
 			help += tr("  PgUp/Dn 正文  + 全图", "  PgUp/Dn Text  + Graph")
 		}
 		help += tr("  z 紧凑  ? 帮助", "  z Compact  ? Help")
+	}
+	if w.graphOpen() {
+		help = tr("i 操作  a 活动  ", "i Actions  a Activity  ") + help
 	}
 	if w.graphOpen() && w.freshBoard() {
 		help = tr("F1 入门  n 新建  ? 帮助  q 退出", "F1 Guide  n New  ? Help  q Quit")

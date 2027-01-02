@@ -7,6 +7,7 @@ import (
 )
 
 type row struct {
+	reason       string
 	alert        activityAlert
 	promptOnly   bool
 	shortTitle   string
@@ -32,7 +33,7 @@ func rowsFor(s Snapshot, page int) []row {
 	inQueue := map[string]bool{}
 	active := map[string]record{}
 	for _, v := range s.Active {
-		r := record{ID: v.ID, Title: nonEmpty(v.Title, nonEmpty(v.DisplayName, v.ID)), Step: v.TaskKey, Agent: v.Provider, Model: v.Model, State: v.Status, Action: one(v.CurrentAction), Seconds: v.DurationSeconds}
+		r := record{ID: v.ID, Title: nonEmpty(v.Title, nonEmpty(v.DisplayName, v.ID)), Step: v.TaskKey, Agent: v.Provider, Model: v.Model, State: v.Status, Action: visibleAction(v.CurrentAction), Seconds: v.DurationSeconds}
 		active[r.ID] = r
 		if page == 0 {
 			rows = append(rows, entry(r))

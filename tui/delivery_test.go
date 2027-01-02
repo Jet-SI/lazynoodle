@@ -68,6 +68,9 @@ func TestDeliveryAgainstIntegrationBranch(t *testing.T) {
 		t.Fatal("accepted changes to dirty tree")
 	}
 	d := s.Trees[0].audit
+	if d.Paths != [3]string{"tracked", "file with space", "new file"} {
+		t.Fatal(d.Paths)
+	}
 	if d.Tracked != 1 || d.Untracked != 2 || d.state() != "dirty" || d.Ahead != 0 {
 		t.Fatalf("%+v", d)
 	}

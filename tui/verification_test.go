@@ -138,6 +138,15 @@ func TestVerificationLifecycle(t *testing.T) {
 	}
 	w.applyChecks(result)
 	check(false, "passed")
+	// Approval must survive changes made after the dialog was opened.
+	put(filepath.Join(root, "local"), "pending")
+	git(root, "add", "local")
+	merge(false)
+	if items, err := loop.ReadPendingReview(dir); err != nil || len(items) != 1 {
+		t.Fatal("lost pending review", err)
+	}
+	git(root, "restore", "--staged", "local")
+	merge(true)
 	h := w.checksKey("h")
 	w.applyChecks(h().(verificationResult))
 	if w.checks.mode != "history" || len(w.checks.lines) < 4 {

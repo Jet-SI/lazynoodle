@@ -72,7 +72,7 @@ func (w Workspace) dependencyRows(t *teamRun) []row {
 		for _, o := range w.snapshot.Orders {
 			for _, st := range o.Stages {
 				if st.SessionID == a.ID {
-					byOrder[o.ID] = entry(record{ID: a.ID, Tree: a.WorktreeName, State: a.Status, Seconds: a.DurationSeconds, Action: a.CurrentAction})
+					byOrder[o.ID] = entry(record{ID: a.ID, Tree: a.WorktreeName, State: a.Status, Seconds: a.DurationSeconds, Action: visibleAction(a.CurrentAction)})
 				}
 			}
 		}
@@ -140,6 +140,9 @@ func (w Workspace) dependencyRows(t *teamRun) []row {
 			}
 			first := len(out)
 			add(work, fmt.Sprintf("%d · %s", i+1, title), deps)
+			if !old && !work.Sent && !work.Done && out[first].State == "waiting" {
+				out[first].reason = w.waitReason(t, step)
+			}
 			out[first].shortTitle = strings.TrimSuffix(out[first].Title, one(step.Prompt)) + labels[i]
 			if old || review.Sent {
 				label := tr("审查", "Review")
@@ -447,6 +450,9 @@ func (w Workspace) drawDependencies(width, h int) []string {
 				if len(sources) > 0 {
 					info += "  ← " + strings.Join(sources, ", ")
 				}
+				if note := nonEmpty(r.why(), one(r.Action)); note != "" {
+					info += " · " + note
+				}
 				text = blue.Render(" " + info)
 			}
 			lines = append(lines, fill(lead+text, width))
@@ -494,6 +500,12 @@ func (w Workspace) previewText(width, space int) depPreview {
 		for i, line := range p.body {
 			p.body[i] = blue.Render(line)
 		}
+	}
+	if why := r.why(); why != "" {
+		if r.reason != "" && r.Agent != "" {
+			why = one(r.Agent) + " · " + why
+		}
+		p.body = append([]string{warnStyle.Render(fill(why, width))}, p.body...)
 	}
 	if before, context, after, ok := w.promptContext(r); ok {
 		appendText(before)

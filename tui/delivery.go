@@ -15,6 +15,7 @@ import (
 type delivery struct {
 	Base, Problem, Owner      string
 	Ahead, Tracked, Untracked int
+	Paths                     [3]string
 	Conflict, Equivalent      bool
 }
 
@@ -100,6 +101,9 @@ func inspectTree(ctx context.Context, t gitTree, base, hash string) delivery {
 		if len(line) < 3 {
 			continue
 		}
+		if n := d.Tracked + d.Untracked; n < len(d.Paths) {
+			d.Paths[n] = one(line[3:])
+		}
 		switch line[:2] {
 		case "??":
 			d.Untracked++
@@ -131,6 +135,10 @@ func auditTrees(dir string, s *Snapshot) {
 	s.Leftovers = 0
 	s.Unchecked = 0
 	root := filepath.Dir(dir)
+	s.mergeBlock = ""
+	if len(s.PendingReviews) > 0 {
+		s.mergeBlock = rootMergeBlock(root)
+	}
 	s.Branch, s.Trees = worktrees(root)
 	if s.Branch == "" {
 		s.AuditError = tr("Git 工作树列表不可用", "Git worktree list unavailable")

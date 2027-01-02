@@ -44,7 +44,7 @@ func (w Workspace) recommend(agent string, write bool, exclude string) recommend
 		load[a.Provider]++
 	}
 	for _, other := range providers {
-		if other == agent || other == exclude || !w.available[other] || w.issue(other, write) != "" {
+		if other == agent || other == exclude || !w.canSuggest(other, write) {
 			continue
 		}
 		if r.alternative == "" || load[other] < load[r.alternative] || load[other] == load[r.alternative] && betterRecord(w.snapshot.History, other, r.alternative) {
@@ -64,25 +64,56 @@ func (w Workspace) taskAdvice() recommendation {
 	if e.edit || !e.open || e.provider >= len(providers) {
 		return recommendation{}
 	}
-	return w.recommend(providers[e.provider], taskTypes[e.taskType] == "execute", "")
+	if e.plan != "" {
+		return recommendation{}
+	}
+	role := ""
+	if one(e.prompt) != "" {
+		role = e.adviceRole()
+	}
+	return w.workerAdvice(w.assignmentData(), providers[e.provider], role, "", taskTypes[e.taskType] == "execute")
 }
+
+type taskChoice struct {
+	provider, model int
+	manual          bool
+}
+
+func (e TaskEditor) choice() taskChoice { return taskChoice{e.provider, e.model, e.manual} }
+
 func (w *Workspace) applyAdvice() {
 	e := &w.taskEditor
+	if old := e.undoAdvice; old != nil && e.open && !e.edit && e.plan == "" {
+		e.provider, e.model, e.manual = old.provider, old.model, old.manual
+		e.undoAdvice = nil
+		e.route()
+		return
+	}
 	if agent := w.taskAdvice().alternative; agent != "" {
+		old := e.choice()
+		e.undoAdvice = &old
 		e.provider = slices.Index(providers, agent)
 		e.manual = true
 		e.resetModel()
 	}
 }
-func (w Workspace) stepAdvice(s teamStep) (recommendation, recommendation) {
-	writer := w.recommend(s.Work.Agent, s.Files == nil || len(s.Files) > 0, "")
+func (w Workspace) stepAdvice(s teamStep, data assignmentData) (recommendation, recommendation) {
+	write := s.Files == nil || len(s.Files) > 0
+	writer := w.recommend(s.Work.Agent, write, "")
+	if writer.reason != "" {
+		// A missing worker may require moving the reviewer too. Include
+		// earlier replacements from this wave when choosing between them.
+		writer = w.workerAdvice(data, s.Work.Agent, s.Role, "", write)
+	} else if s.model() == "default" {
+		writer = w.workerAdvice(data, s.Work.Agent, s.Role, s.Review.Agent, write)
+	}
 	review := w.recommend(s.Review.Agent, false, s.Work.Agent)
 	if writer.alternative != "" {
 		// Keep the review independent, and display any reviewer change in advance.
 		if writer.alternative == s.Review.Agent || review.reason != "" {
 			review.alternative = ""
 			for _, agent := range providers {
-				if agent != writer.alternative && w.available[agent] {
+				if agent != writer.alternative && w.canSuggest(agent, false) {
 					review.alternative = agent
 					break
 				}
@@ -97,15 +128,35 @@ func (w Workspace) stepAdvice(s teamStep) (recommendation, recommendation) {
 	return writer, review
 }
 func (w *Workspace) acceptAdvice() {
-	for i := range w.team.Steps {
+	t := w.team
+	if t == nil || t.Phase != preview || t.Ticket != nil || t.PolicyHash != "" {
+		return
+	}
+	if old := t.undoRoster; old != nil {
+		t.undoRoster = nil
+		if len(old) != len(t.Steps) {
+			return
+		}
+		for i, x := range old {
+			s := &t.Steps[i]
+			s.Work.Agent, s.WorkModel, s.Review.Agent = x.Worker, x.Model, x.Reviewer
+		}
+		w.teamScroll = 0
+		return
+	}
+	before := currentRoster(t.Steps)
+	for i, advice := range w.planAdvice() {
 		s := &w.team.Steps[i]
-		writer, review := w.stepAdvice(*s)
+		writer, review := advice.worker, advice.review
 		if writer.alternative != "" {
 			s.setWorker(writer.alternative)
 		}
 		if review.alternative != "" {
 			s.Review.Agent = review.alternative
 		}
+	}
+	if !slices.Equal(before, currentRoster(t.Steps)) {
+		t.undoRoster = before
 	}
 	w.teamScroll = 0
 }

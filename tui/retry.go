@@ -42,6 +42,9 @@ func (a attempts) next(s Snapshot, now time.Time) (loop.ControlCommand, bool) {
 				continue
 			}
 			delete(a, id)
+			if s.retryBlocked(id, st.SessionID) {
+				continue
+			}
 			for _, v := range s.ActiveOrderIDs {
 				if v == id {
 					return loop.ControlCommand{}, false

@@ -11,13 +11,15 @@ import (
 )
 
 type devState struct {
-	trends         bool
-	toolSession    string
-	seq            int
-	editing        bool
-	query, before  string
-	previousScroll int
-	index          *devPatchCache
+	quality, allQuality bool
+	qualityOffset       int
+	trends              bool
+	toolSession         string
+	seq                 int
+	editing             bool
+	query, before       string
+	previousScroll      int
+	index               *devPatchCache
 }
 
 type devPatchCache struct {
@@ -59,6 +61,30 @@ func (w *Workspace) devKey(k string) bool {
 		switch k {
 		case "esc", "q", "f10", "left", "h":
 			d.trends = false
+			d.quality = false
+		case "tab", "shift+tab":
+			d.quality = !d.quality
+			d.qualityOffset = 0
+		default:
+			if d.quality {
+				switch k {
+				case "r":
+					d.allQuality = !d.allQuality
+					d.qualityOffset = 0
+				case "j", "down":
+					w.scrollQuality(1)
+				case "k", "up":
+					w.scrollQuality(-1)
+				case "pgdown":
+					w.scrollQuality(w.height - 2)
+				case "pgup":
+					w.scrollQuality(2 - w.height)
+				case "g":
+					d.qualityOffset = 0
+				case "G":
+					w.scrollQuality(1 << 30)
+				}
+			}
 		}
 		return true
 	}
@@ -276,6 +302,9 @@ func (w Workspace) devScreen() string {
 		return ""
 	}
 	if w.dev.trends {
+		if w.dev.quality {
+			return w.qualityScreen()
+		}
 		return w.trendScreen()
 	}
 	id := w.logID()

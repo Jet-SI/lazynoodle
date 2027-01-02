@@ -21,6 +21,8 @@ type QueueItem struct {
 	Plan                                                                  []string
 }
 type Snapshot struct {
+	mergeBlock           string
+	activityTail         map[string][]EventLine
 	evidence             map[string]acceptance.Evidence
 	Leftovers, Unchecked int
 	AuditError           string
@@ -164,6 +166,11 @@ func (c *Client) checkRouting(a *workSpec) error {
 	return nil
 }
 func (c *Client) post(cmd loop.ControlCommand, mode string) error {
+	if cmd.Action == "merge" {
+		if reason := rootMergeBlock(filepath.Dir(c.dir)); reason != "" {
+			return fmt.Errorf("%s", reason)
+		}
+	}
 	if dispatchAction(cmd.Action) && (c.review == unknownReview || mode != "supervised") {
 		return reviewError()
 	}

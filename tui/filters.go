@@ -338,6 +338,10 @@ func (w Workspace) dialog() string {
 				}
 			}
 		}
+		if w.confirm == "merge" && w.snapshot.mergeBlock != "" {
+			lines[3] = warnStyle.Render(" " + w.snapshot.mergeBlock)
+			hint = tr("暂不可合并 · 保留待审 · Esc 返回", "Merge blocked · Review retained · Esc Back")
+		}
 		if w.confirm == "reject" {
 			lines = append(lines, errorStyle.Render(tr(" 拒绝将删除工作树，Esc 保留", " Reject removes the worktree. Esc keeps it.")))
 		}

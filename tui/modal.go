@@ -48,7 +48,8 @@ func (w Workspace) helpContent() ([]string, int) {
 	sections := []helpSection{
 		{tr("面板", "Panels"), []string{
 			tr("F1   快速入门", "F1   Quick start"),
-			tr("F10   用量趋势  日志 t 只看工具", "F10   Usage trends  t in logs for tools"),
+			tr("F10   用量趋势 · Tab 执行质量", "F10   Usage trends · Tab Agent quality"),
+			tr("t   在日志中只看工具", "t   Tools only in logs"),
 			tr("F9   偏好设置，窄屏按 9", "F9   Settings, 9 on narrow screens"),
 			tr("1–5   工作台、工作流、实验室、知识库、审核", "1–5   Board, workflow, lab, knowledge, review"),
 			tr("0   聚焦详情", "0   Focus details"),
@@ -57,7 +58,7 @@ func (w Workspace) helpContent() ([]string, int) {
 			tr("F5   新建时规划团队任务 / 查看分工", "F5   Plan a team task / view assignments"),
 			tr("F3   团队规划前切换自动返工", "F3   Toggle revisions before team planning"),
 			tr("F4   团队派发前设置费用阈值", "F4   Reported spend threshold in team mode"),
-			tr("F7   采用执行者建议，Enter 再派发", "F7   Apply suggestions before Enter"),
+			tr("F7   采用或撤销建议，Enter 派发", "F7   Apply or undo before Enter"),
 			tr("F8   监控与接管，按 h 查历史问题", "F8   Monitor failures, h for history"),
 			tr("e    团队预览中编辑分工", "e    Edit assignments in team preview"),
 			tr("F4   恢复本次连接中的新任务草稿", "F4   Resume a new task draft in this connection"),
@@ -71,6 +72,8 @@ func (w Workspace) helpContent() ([]string, int) {
 		}},
 		{tr("工作流拓扑", "Workflow graph"), []string{
 			tr("2   打开工作流拓扑", "2   Open graph"),
+			tr("i   节点操作 · 指令、团队派发与改派", "i   Node actions · steer, pause Team or reassign"),
+			tr("a   实时活动，t 事件，e 执行时间线", "a   Live activity, t events, e runs"),
 			tr("↑ / ↓   父子节点，手机列表逐行选择", "↑ / ↓   Parent/child, by row on mobile"),
 			tr("Shift+←/→   同层或依赖节点", "Shift+←/→   Siblings or dependencies"),
 			tr("z / t   紧凑布局或显示历史", "z / t   Compact layout / show history"),

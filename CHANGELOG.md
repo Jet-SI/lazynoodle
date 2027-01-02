@@ -1,5 +1,23 @@
 # Release history · 版本记录
 
+## v2.4.0
+
+### Team operations and recovery
+
+- Open **a** on the workflow graph for live activity, **t** for tool events and alerts, or **e** for the execution timeline. Observed changes use the time the dashboard saw them. Tap the header to switch views on mobile.
+- Press **i** to steer a running session or pause Team dispatch. While paused, reassign eligible work before it starts. Steering can restart a session.
+- Compare agent outcomes with **F10 → Tab**. Assignment suggestions consider similar tasks, concurrent work and availability. **F7** applies or undoes the suggestion before dispatch.
+- For eligible failed Team work, press **F5 → r** to inspect the original prompt and upstream handoff. **F7** selects a replacement using its default model. **Enter** confirms one retry. Switching providers shares the prompt and handoff with the selected provider. Check for repeated side effects and charges.
+- Merge failures and review decisions no longer count as execution failures in provider suggestions or trigger retries when identified by scheduler records. The client checks the main checkout again before requesting a merge.
+
+### 团队操作与故障恢复
+
+- 工作流拓扑按 **a** 看实时活动，**t** 看工具事件和告警，**e** 看执行时间线。「观察」表示看板首次看到变化的时间。手机点标题切换视图。
+- 按 **i** 向运行中的会话追加指令或暂停 Team 派发。暂停后可改派符合条件的未启动任务。追加指令可能重启会话。
+- **F10 → Tab** 对比执行质量。分配建议参考同类任务表现、并行负载和执行者可用性。派发前按 **F7** 采用建议，再按一次撤销。
+- 符合条件的 Team 执行任务失败后，按 **F5 → r** 核对原任务和上游交接。**F7** 选择替代执行者的默认模型，**Enter** 确认重试一次。改派会向新服务商发送原任务和交接内容，请先核对重复操作和计费风险。
+- 有调度记录可识别的合并失败和人工审核决定不再触发重试，也不会拉低分配建议中的执行成功率。请求合并前重新核验主工作区。
+
 ## [v2.3.0](https://github.com/Jet-SI/lazynoodle/releases/tag/v2.3.0)
 
 ### Team workflow graph

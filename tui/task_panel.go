@@ -12,6 +12,16 @@ func (w Workspace) taskScreen() string {
 	width, h, slots := layout.width, layout.height, layout.slots
 	r := width - 4
 	e := w.taskEditor
+	var advice recommendation
+	if old := e.undoAdvice; old != nil && e.plan == "" {
+		target := providers[old.provider]
+		if !old.manual && len(routes) > 0 {
+			target = tr("自动分配", "Auto")
+		}
+		advice = recommendation{reason: tr("F7 撤销 → ", "F7 Undo → ") + target}
+	} else {
+		advice = w.taskAdvice()
+	}
 	title := tr("新建任务", "New task")
 	if e.edit {
 		title = tr("编辑任务", "Edit task")
@@ -41,7 +51,7 @@ func (w Workspace) taskScreen() string {
 	text := strings.Split(ansi.Hardwrap(prompt, r, false), "\n")
 	if w.compactTerminal() && e.plan == "" {
 		label += "  " + muted.Render(tr("Enter 提交", "Enter send"))
-		if a := w.taskAdvice(); a.reason != "" {
+		if a := advice; a.reason != "" {
 			label = warnStyle.Render(a.label())
 		}
 	}
@@ -90,7 +100,14 @@ func (w Workspace) taskScreen() string {
 			if e.manual {
 				mode = tr("手动 · F3 自动分配", "Manual · F3 Auto")
 			}
-			lines = append(lines, blue.Render(" "+mode+" · "+one(providers[e.provider])))
+			summary := " " + mode + " · " + one(providers[e.provider])
+			if one(e.prompt) != "" {
+				detail := " · " + adviceRoleLabel(e.adviceRole())
+				if ansi.StringWidth(summary+detail) <= r {
+					summary += detail
+				}
+			}
+			lines = append(lines, blue.Render(summary))
 		}
 	}
 	if len(lines)+1 <= h {
@@ -103,7 +120,7 @@ func (w Workspace) taskScreen() string {
 		}
 		if w.compactTerminal() {
 			hint = tr("点字段后用 ‹ › 切换", "Tap a field · ‹ › change")
-			if w.taskAdvice().reason != "" {
+			if advice.reason != "" {
 				hint = tr("Enter 仍提交给 ", "Enter still sends to ") + one(providers[e.provider])
 			}
 		}
@@ -135,7 +152,7 @@ func (w Workspace) taskScreen() string {
 	if !e.edit {
 		hint = tr("F5 团队  ", "F5 Team  ") + hint
 	}
-	if a := w.taskAdvice(); a.reason != "" {
+	if a := advice; a.reason != "" {
 		hint = warnStyle.Render(a.label()) + tr("  ·  Enter 仍提交给 ", "  ·  Enter keeps ") + providers[e.provider]
 	}
 	if e.plan != "" {

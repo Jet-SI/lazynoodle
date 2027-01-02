@@ -24,14 +24,23 @@ type alertKey struct{ id, session string }
 // The first snapshot may include old failures. Surface them on the board,
 // but only send desktop notifications for changes observed while attached.
 func (w *Workspace) newAlerts() int {
-	current := map[alertKey]bool{}
+	current := map[alertKey]int{}
+	levels := map[string]int{}
+	now := w.alertTime()
+	for _, s := range w.snapshot.Active {
+		levels[s.ID] = activity(s, now).level
+	}
 	fresh := 0
 	for _, r := range w.incidents() {
 		key := alertKey{r.id, r.session}
-		if w.notified != nil && !w.notified[key] && !current[key] {
+		level := stalled + 1
+		if r.session == "" && levels[r.id] > 0 {
+			level = levels[r.id]
+		}
+		if w.notified != nil && level > w.notified[key] && current[key] == 0 {
 			fresh++
 		}
-		current[key] = true
+		current[key] = level
 	}
 	w.notified = current
 	return fresh

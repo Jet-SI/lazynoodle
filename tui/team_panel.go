@@ -24,7 +24,7 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 	from := t.Phase
 	switch k.String() {
 	case "r":
-		if t.Phase == halted && w.canRecover() {
+		if t.Phase == halted && !t.confirmRetry && w.canRecover() {
 			t.confirmRetry = true
 			w.teamScroll = 0
 		}
@@ -39,11 +39,22 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 			w.teamScroll = 0
 		}
 	case "f7":
+		if t.Phase == halted && t.confirmRetry {
+			if t.retryChoice != "" {
+				t.retryChoice = ""
+			} else {
+				t.retryChoice = w.retrySuggestion()
+			}
+			w.teamScroll = 0
+		}
 		if t.Phase == preview {
 			w.acceptAdvice()
 		}
 		if t.Phase == proposed {
-			if alt := w.recommend(t.Plan.Agent, false, "").alternative; alt != "" {
+			if t.undoPlanner != "" {
+				t.Plan.Agent, t.undoPlanner = t.undoPlanner, ""
+			} else if alt := w.workerAdvice(w.assignmentData(), t.Plan.Agent, "plan", "", false).alternative; alt != "" {
+				t.undoPlanner = t.Plan.Agent
 				t.Plan.Agent = alt
 			}
 		}
@@ -65,7 +76,7 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 		w.teamScroll = w.teamMaxScroll()
 	case "esc", "f5", "q":
 		if t.confirmRetry {
-			t.confirmRetry = false
+			t.confirmRetry, t.retryChoice = false, ""
 			return nil
 		}
 		w.teamOpen = false
@@ -85,17 +96,16 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 	case "enter":
 		if w.err != nil || w.snapshot.Mode != "supervised" || (w.snapshot.LoopState != "running" && w.snapshot.LoopState != "idle") {
-			t.confirmRetry = false
+			t.confirmRetry, t.retryChoice = false, ""
 			return nil
 		}
 		switch t.Phase {
 		case halted:
-			if !t.confirmRetry || !w.canRecover() {
-				t.confirmRetry = false
+			if !w.confirmRecovery() {
 				return nil
 			}
-			t.Phase, t.Problem, t.confirmRetry = executing, "", false
 		case proposed:
+			t.undoPlanner = ""
 			t.Phase = planning
 			w.taskEditor.Close()
 		case preview:
@@ -103,6 +113,7 @@ func (w *Workspace) teamKey(k tea.KeyPressMsg) tea.Cmd {
 				w.teamScroll = 0
 				return nil
 			}
+			t.undoRoster = nil
 			t.Phase = executing
 		default:
 			return nil
@@ -152,6 +163,7 @@ func (t *teamRun) usage(history archive) []string {
 }
 
 func (w Workspace) teamLines() []string {
+	var advice []stepRecommendation
 	t := w.team
 	width := max(8, min(96, w.width-2))
 	var lines []string
@@ -159,28 +171,53 @@ func (w Workspace) teamLines() []string {
 	if t.Phase == halted && t.Failure != nil {
 		x := t.failedStep()
 		if x != nil {
-			add(fmt.Sprintf("#%d %s · %s", t.Failure.Step, x.Work.Agent, x.model()))
+			reason := sessionFailure(w.snapshot, t.Failure.Session)
+			add(fmt.Sprintf("#%d %s · %s · %s", t.Failure.Step, x.Work.Agent, x.model(), reason))
+			if !t.confirmRetry {
+				add(failureAdvice(reason))
+			}
 		}
 		switch {
 		case !w.canRecover():
 			add(warnStyle.Render(tr("无法安全重试，请核对调度器、失败记录和费用。", "Retry blocked. Check scheduler, failure and budget.")))
 		case t.confirmRetry:
+			if t.retryChoice != "" {
+				if w.retrySuggestion() != t.retryChoice {
+					add(warnStyle.Render(tr("改派已失效 · F7 撤销", "Switch unavailable · F7 Undo")))
+				} else {
+					add(blue.Render("→ " + t.retryChoice + " · default · " + tr("F7 撤销", "F7 Undo")))
+				}
+				add(tr("原任务及上游交接将发送给新执行者。", "The new provider receives the prompt and upstream handoff."))
+			} else if alt := w.retrySuggestion(); alt != "" {
+				add(blue.Render(tr("F7 建议改派 → ", "F7 Suggested switch → ") + alt))
+			}
 			add(warnStyle.Render(tr("Enter 确认 · Esc 取消", "Enter Confirm · Esc Cancel")))
-			add(tr("重试后继续依赖任务，可能产生费用。", "Retry and resume dependencies. Charges may apply."))
+			add(tr("重试后继续依赖任务，可能重复操作或计费。", "Resumes dependencies. Actions and charges may repeat."))
 		default:
 			add(tr("r 查看重试 · 保留已完成结果", "r Review retry · Keep completed work"))
 		}
 		add(t.Failure.Order)
+		if t.confirmRetry && x != nil {
+			add(blue.Render(tr("原任务及交接 · ", "Prompt and handoff · ") + x.Review.Agent + tr(" 审核", " reviews")))
+			add(plain(x.Work.Prompt))
+		}
 	}
 	if hint := w.interventionHint(); hint != "" {
 		add(blue.Render(hint))
 	}
 	if t.Phase == preview {
+		if t.undoRoster != nil {
+			add(blue.Render(tr("F7 撤销分配 · 恢复原模型", "F7 Undo assignments and restore models")))
+		} else {
+			advice = w.planAdvice()
+		}
 		t.previewLines(add)
 	}
 	add(blue.Render(t.templateName() + " · " + t.Plan.Agent + " · " + t.Plan.ID))
 	if t.Phase == proposed {
-		if a := w.recommend(t.Plan.Agent, false, ""); a.reason != "" {
+		if t.undoPlanner != "" {
+			add(blue.Render(tr("F7 撤销 → ", "F7 Undo → ") + t.undoPlanner))
+		} else if a := w.workerAdvice(w.assignmentData(), t.Plan.Agent, "plan", "", false); a.reason != "" {
 			add(warnStyle.Render(a.label()))
 		}
 	}
@@ -241,8 +278,8 @@ func (w Workspace) teamLines() []string {
 		}
 		add(blue.Render(fmt.Sprintf("%d · %s / %s · %s · %s", i+1, x.Role, x.Work.Agent, dep, state)))
 		add(tr("执行模型 · ", "Worker model · ") + x.model())
-		if t.Phase == preview {
-			a, b := w.stepAdvice(x)
+		if i < len(advice) {
+			a, b := advice[i].worker, advice[i].review
 			if a.reason != "" {
 				add(warnStyle.Render(tr("执行 · ", "Work · ") + a.label()))
 			}
@@ -312,6 +349,9 @@ func (w Workspace) teamScreen() string {
 	}
 	if t.Phase == preview {
 		footer = tr("e 编辑  Enter 确认  F7 采用全部建议  F4 费用  j/k 滚动  X 放弃  Esc 返回", "e Edit  Enter Dispatch  F7 Apply all  F4 Budget  j/k Scroll  X Discard  Esc Back")
+	}
+	if t.Phase == preview && t.undoRoster != nil {
+		footer = tr("F7 撤销分配  e 编辑  Enter 确认  F4 费用  j/k 滚动  Esc 返回", "F7 Undo  e Edit  Enter Dispatch  F4 Budget  j/k Scroll  Esc Back")
 	}
 	if t.Phase >= finished {
 		footer = tr("Esc 关闭  j/k 滚动", "Esc Close  j/k Scroll")

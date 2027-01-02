@@ -40,7 +40,7 @@ func failedOrder(s Snapshot, id string) (incident, bool) {
 		}
 	}
 	e := s.History.events.terminal[id]
-	if !e.failed || e.rejected || e.session == "" {
+	if !e.failed || e.session == "" || s.retryBlocked(id, e.session) {
 		return incident{}, false
 	}
 	if _, ok := s.History.events.terminal[retry]; ok {

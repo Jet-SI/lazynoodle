@@ -30,7 +30,7 @@ func (m *motionClock) next() tea.Cmd {
 }
 
 func (w Workspace) motionInterval() time.Duration {
-	if w.err != nil || w.tooSmall() || w.pool != nil || w.checks.open || w.dev.trends ||
+	if w.controlNode != nil || w.showActivity || w.err != nil || w.tooSmall() || w.pool != nil || w.checks.open || w.dev.trends ||
 		w.settings != nil || w.studio.menu != "" || w.monitor != nil || w.picker.open || w.teamOpen ||
 		w.steerOpen || w.confirm != "" || w.help || w.taskEditor.open || strings.EqualFold(strings.TrimSpace(os.Getenv("LAZYNOODLE_MOTION")), "off") {
 		return 0

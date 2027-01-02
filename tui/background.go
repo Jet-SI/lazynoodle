@@ -73,6 +73,9 @@ func (s runStore) load() (*teamRun, error) {
 			}
 		}
 	}
+	if t.RetryAgent != "" && (t.Phase != executing || !t.validReplacement(t.RetryAgent)) {
+		return nil, errors.New("invalid retry provider")
+	}
 	if t.Failure != nil && (t.Phase != halted && t.Phase != executing || t.failedStep() == nil) {
 		return nil, errors.New(tr("团队失败记录无效", "Invalid team failure record"))
 	}
@@ -160,7 +163,10 @@ func (s runStore) change(t *teamRun, from teamPhase) error {
 	if from == halted {
 		// Compare the entire checkpoint, including the exact failed session.
 		// A stale panel cannot approve another failure of the same plan.
-		prev.Phase, prev.Problem = executing, ""
+		if t.RetryAgent != "" && !prev.validReplacement(t.RetryAgent) {
+			return errors.New(tr("改派目标无效", "Invalid replacement"))
+		}
+		prev.Phase, prev.Problem, prev.RetryAgent = executing, "", t.RetryAgent
 		if prev.Failure == nil || prev.Sending != "" || !reflect.DeepEqual(prev, t) {
 			return errors.New(tr("失败记录已变化，请刷新", "Failure changed. Refresh first."))
 		}
@@ -273,8 +279,10 @@ func (w *Workspace) syncTeam() {
 		return
 	}
 	if t.Phase == halted && w.team != nil && w.team.confirmRetry {
-		t.confirmRetry = true
-		t.confirmRetry = reflect.DeepEqual(t, w.team)
+		t.confirmRetry, t.retryChoice = true, w.team.retryChoice
+		if !reflect.DeepEqual(t, w.team) {
+			t.confirmRetry, t.retryChoice = false, ""
+		}
 	}
 	w.team = t
 	if t.Phase == executing || t.Phase == planning || t.Phase == preview {

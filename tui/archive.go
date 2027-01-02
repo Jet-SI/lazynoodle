@@ -28,21 +28,24 @@ type record struct {
 // Event indexes are immutable after publication. A refresh can run while
 // the previous snapshot is still being drawn.
 type terminalEvent struct {
-	session  string
-	failed   bool
-	rejected bool
+	deliveryFailure bool
+	session         string
+	failed          bool
+	rejected        bool
 }
 type eventIndex struct {
+	ends      map[string]stageEnd
 	terminal  map[string]terminalEvent
 	file      os.FileInfo
 	stages    map[string]stageRef
 	decisions map[string]string
 }
 type archive struct {
-	events  eventIndex
-	source  map[string]record
-	Records []record
-	Index   map[string]record
+	liveStarts map[string]time.Time
+	events     eventIndex
+	source     map[string]record
+	Records    []record
+	Index      map[string]record
 }
 
 func plain(s string) string {
@@ -85,6 +88,7 @@ func readIndex(dir string, prev eventIndex) eventIndex {
 	if prev.file != nil && os.SameFile(prev.file, info) && prev.file.ModTime().Equal(info.ModTime()) && prev.file.Size() == info.Size() {
 		return prev
 	}
+	ends := make(map[string]stageEnd)
 	terminal := make(map[string]terminalEvent)
 	out := make(map[string]stageRef)
 	decisions := make(map[string]string)
@@ -93,14 +97,24 @@ func readIndex(dir string, prev eventIndex) eventIndex {
 	scan.Buffer(nil, 2<<20)
 	for scan.Scan() {
 		var v struct {
+			At      json.RawMessage
 			Type    string
 			Payload stageRef
 		}
 		if json.Unmarshal(scan.Bytes(), &v) != nil {
 			continue
 		}
+		if v.Payload.Order != "" && v.Payload.Session != "" && (v.Type == "stage.completed" || v.Type == "stage.failed") {
+			// Malformed timestamps must not drop the underlying scheduler evidence.
+			var at time.Time
+			_ = json.Unmarshal(v.At, &at)
+			ends[v.Payload.Session] = stageEnd{at: at, order: v.Payload.Order, index: v.Payload.Index, failed: v.Type == "stage.failed", reason: v.Payload.Reason}
+		}
 		if v.Payload.Order != "" && v.Payload.Index == 0 && (v.Type == "stage.completed" || v.Type == "stage.failed") {
-			terminal[v.Payload.Order] = terminalEvent{v.Payload.Session, v.Type == "stage.failed", v.Payload.Reason == "rejected by user"}
+			terminal[v.Payload.Order] = terminalEvent{
+				session: v.Payload.Session, failed: v.Type == "stage.failed", rejected: v.Payload.Reason == "rejected by user",
+				deliveryFailure: v.Type == "stage.failed" && deliveryReason(v.Payload.Reason) != noDeliveryOutcome,
+			}
 		}
 		if v.Type == "worktree.merged" && v.Payload.Tree != "" {
 			decisions["tree:"+v.Payload.Tree] = "merged"
@@ -126,7 +140,7 @@ func readIndex(dir string, prev eventIndex) eventIndex {
 	if scan.Err() != nil || err != nil || end.Size() != info.Size() || !end.ModTime().Equal(info.ModTime()) {
 		info = nil
 	}
-	return eventIndex{terminal: terminal, file: info, stages: out, decisions: decisions}
+	return eventIndex{ends: ends, terminal: terminal, file: info, stages: out, decisions: decisions}
 }
 func past(dir string, id string, old record) record {
 	base := filepath.Join(dir, "sessions", id)
@@ -168,7 +182,7 @@ func past(dir string, id string, old record) record {
 	return r
 }
 func loadArchive(dir string, old archive, s Snapshot) archive {
-	a := archive{Index: map[string]record{}, source: map[string]record{}, events: readIndex(dir, old.events)}
+	a := archive{liveStarts: map[string]time.Time{}, Index: map[string]record{}, source: map[string]record{}, events: readIndex(dir, old.events)}
 	live := map[string]bool{}
 	for _, v := range s.Active {
 		live[v.ID] = true
@@ -180,7 +194,22 @@ func loadArchive(dir string, old archive, s Snapshot) archive {
 	paths, _ := os.ReadDir(filepath.Join(dir, "sessions"))
 	decisions, lookup := a.events.decisions, a.events.stages
 	for _, p := range paths {
-		if !p.IsDir() || live[p.Name()] {
+		if !p.IsDir() {
+			continue
+		}
+		if id := p.Name(); live[id] {
+			// Read creation metadata once per active session. Only use directory
+			// entries, never a path supplied by a scheduler snapshot.
+			at := old.liveStarts[id]
+			if at.IsZero() {
+				var meta struct {
+					At time.Time `json:"created_at"`
+				}
+				if b, err := os.ReadFile(filepath.Join(dir, "sessions", id, "spawn.json")); err == nil && json.Unmarshal(b, &meta) == nil {
+					at = meta.At
+				}
+			}
+			a.liveStarts[id] = at
 			continue
 		}
 		r := past(dir, p.Name(), old.source[p.Name()])

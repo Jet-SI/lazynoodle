@@ -56,6 +56,10 @@ lazynoodle demo
 
 Press **1** for the activity pulse and **2** for the animated graph. On a live board, ✓ or × appears briefly when an observed running task finishes or fails. On quota refresh, percentages update immediately and bars settle in half a second. Set `LAZYNOODLE_MOTION=off` to disable motion.
 
+Try the controls offline. On a running agent, press **i → s**, enter a sample instruction and press **Enter**. Use **i → p → Enter** to pause dispatch. Select **4 · Integration checks**, press **i → r → Enter** to reassign it, then resume with **i → p → Enter**. Changes stay in the demo.
+
+Open **2 → a** for live activity. The demo shows three parallel agents and an integration check waiting for all three. **Esc** returns to the graph. Press **r** in the demo graph to simulate Codex resuming output, then press **r** again to restore the idle alert.
+
 Press **F8** (**8** on compact screens) to see why Codex is flagged after 2m 35s without output. Press **Esc** to return. Press **5** for Review, then **d** to inspect a sample diff. Press **Esc** to return and **q** to quit. The demo uses sample data, runs without Noodle or agents and never dispatches work. Redirecting output prints one frame.
 
 ## First launch
@@ -130,6 +134,12 @@ The dashboard includes Board, Workflow, Lab, Knowledge and Review. Use **1–5**
 | Tab, Shift+Tab, [ and ] | Change panel or tab |
 | → / Enter, ← / Esc | Read details or reports, return to the list. Use d for diffs. |
 | ↑↓, j/k, Shift+←/→ | Navigate vertically, step through rows, move between siblings or dependencies |
+| Node actions | Press **i** on a live graph node. **s** sends an instruction and may restart the session. **p** pauses or resumes Team dispatch. While paused, **r** reassigns eligible undispatched work. Enter confirms, Esc cancels. |
+| Team recovery | In **F5**, press **r** on eligible failed work to inspect the prompt. **F7** switches provider or undoes the switch. **Enter** confirms one retry. |
+| Assignment suggestions | Compare current workloads and recent results for similar tasks. **F7** applies suggestions. Press again to undo before **Enter** confirms dispatch. |
+| Agent quality | **F10 → Tab** compares execution success, manual rework, median duration and total tokens. Press **r** for the last 20 sessions per agent or all history. Scroll with arrows or the wheel. |
+| Execution timeline | **a → e** on the graph shows starts, waits, reassignments and stage results. Tap the activity header to cycle views. **Seen** indicates observation time. |
+| Live activity | On the workflow graph press **a**, then **t** to switch between agents and the timeline. In the demo, press **r** on the graph first to see an alert clear. Use ↑↓, PgUp/PgDn or the wheel to scroll, Esc to return. Shows up to four recent tool/test events per active session and three uncommitted paths per matching worktree. Test progress requires reported events. Two minutes without output means idle, not failure. |
 | Team graph | Drag the divider to resize. Shift+wheel pans sideways. PgUp/PgDn scroll the preview. Space toggles the attached request. |
 | Space, z, +, t | Fold history groups or nodes, compact, fullscreen, toggle graph history |
 | n, F2 | New task, cycle templates while editing |

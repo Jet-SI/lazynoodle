@@ -13,12 +13,13 @@ import (
 
 // TaskEditor is the inline task creator/editor overlay.
 type TaskEditor struct {
-	plan   string
-	manual bool
-	preset int
-	open   bool
-	edit   bool   // true when editing an existing item
-	itemID string // queue item ID when editing
+	undoAdvice *taskChoice
+	plan       string
+	manual     bool
+	preset     int
+	open       bool
+	edit       bool   // true when editing an existing item
+	itemID     string // queue item ID when editing
 
 	prompt   string
 	taskType int
@@ -45,6 +46,7 @@ const (
 
 // OpenNew opens the task editor in create mode.
 func (e *TaskEditor) OpenNew() {
+	e.undoAdvice = nil
 	e.plan = ""
 	e.open = true
 	e.edit = false
@@ -62,6 +64,7 @@ func (e *TaskEditor) OpenNew() {
 
 // OpenEdit opens the task editor prefilled from an existing queue item.
 func (e *TaskEditor) OpenEdit(item QueueItem) {
+	e.undoAdvice = nil
 	e.plan = ""
 	e.open = true
 	e.manual = false
@@ -84,6 +87,7 @@ func (e *TaskEditor) OpenEdit(item QueueItem) {
 
 // Close closes the editor without submitting.
 func (e *TaskEditor) Close() {
+	e.undoAdvice = nil
 	e.open = false
 	e.edit = false
 	e.itemID = ""
@@ -91,11 +95,15 @@ func (e *TaskEditor) Close() {
 
 // HandleKey processes key events when the editor is open.
 func (e *TaskEditor) HandleKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	before := e.choice()
 	defer func() {
 		if e.preset != 0 && !strings.HasPrefix(e.prompt, templatePrefix(e.preset)) {
 			e.preset = 0
 		}
 		e.route()
+		if before != e.choice() || msg.Code == tea.KeyF3 {
+			e.undoAdvice = nil
+		}
 	}()
 	if msg.Code == tea.KeyF2 && !e.edit {
 		e.template()

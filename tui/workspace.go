@@ -13,6 +13,7 @@ import (
 )
 
 type Workspace struct {
+	controlNode        *nodeControl
 	HubTarget          *HubTarget
 	pool               *workPanel
 	checks             verificationPanel
@@ -28,7 +29,11 @@ type Workspace struct {
 	sizeKnown          bool
 	studio             studioState
 	attemptedTakeovers map[string]bool
-	notified           map[alertKey]bool
+	notified           map[alertKey]int
+	historyActivity    activityHistory
+	timelineOpen       bool
+	executionOpen      bool
+	execution          executionHistory
 	monitor            *monitor
 	editor             *assignmentEditor
 	available          map[string]bool
@@ -62,6 +67,8 @@ type Workspace struct {
 	pos, scroll, helpScroll int
 	follow                  bool
 	NextProject             bool
+	showActivity            bool
+	activityOffset          int
 	focus, logs, zoom, help bool
 	quickStart              bool
 	cursors                 [5]int
@@ -124,6 +131,9 @@ func (w *Workspace) rebuild() {
 	}
 }
 func (w Workspace) delegate(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if _, ok := msg.(tickMsg); ok && w.showActivity && w.client != nil {
+		return w, w.Model.refreshSnapshot(true)
+	}
 	if _, ok := msg.(tickMsg); ok && w.detailSession == "" && len(w.rows) > 0 && w.patch == "" {
 		selected := w.rows[w.pos]
 		for _, agent := range w.snapshot.Active {
@@ -238,6 +248,12 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return w, nil
 		}
 	}
+	if cmd, handled := w.nodeInput(msg, w.applyNode); handled {
+		return w, cmd
+	}
+	if w.activityInput(msg) {
+		return w, nil
+	}
 	if w.patch == "" && w.resizeInput(msg) {
 		return w, nil
 	}
@@ -253,6 +269,13 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return w, nil
 			}
 		case tea.MouseClickMsg, tea.MouseWheelMsg:
+			if wheel, ok := msg.(tea.MouseWheelMsg); ok && w.dev.trends && w.dev.quality {
+				if wheel.Button == tea.MouseWheelUp {
+					w.scrollQuality(-3)
+				} else if wheel.Button == tea.MouseWheelDown {
+					w.scrollQuality(3)
+				}
+			}
 			if w.dev.trends || w.patch != "" && w.dev.editing {
 				return w, nil
 			}
@@ -289,6 +312,7 @@ func (w Workspace) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		next, cmd := w.delegate(msg)
 		w = next.(Workspace)
 		if v.err == nil {
+			w.observeActivity()
 			w.restoreSelection()
 			w.focusTarget()
 			if notify := w.notifyAlerts(); notify != nil {

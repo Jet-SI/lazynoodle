@@ -89,6 +89,9 @@ func (w *Workspace) taskTouchKey(m tea.Mouse) rune {
 	if x < 1 || x >= layout.width-1 || y < 0 || y >= layout.height {
 		return 0
 	}
+	if y == 0 && e.plan == "" && (e.undoAdvice != nil || w.taskAdvice().alternative != "") {
+		return tea.KeyF7
+	}
 	if y <= layout.slots {
 		e.field = fieldPrompt
 		return 0

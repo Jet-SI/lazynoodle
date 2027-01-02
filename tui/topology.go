@@ -221,7 +221,12 @@ func (w Workspace) graphCard(i int, g network) []string {
 	if v.depth == 2 {
 		title = nonEmpty(one(r.Agent), one(r.Step))
 		detail = one(r.Step)
-		if r.Seconds > 0 {
+		if action := one(r.Action); action != "" && isActiveStatus(r.State) {
+			detail = action
+			if r.Seconds > 0 {
+				detail = durationLabel(r.Seconds) + " · " + action
+			}
+		} else if r.Seconds > 0 {
 			detail += " · " + durationLabel(r.Seconds)
 		}
 		if g.cardH == 4 && r.Step != "" && r.Agent != "" {
@@ -403,6 +408,16 @@ func (w Workspace) drawGraph(width, height int) []string {
 }
 
 func (w *Workspace) graphKey(key string) bool {
+	if key == "i" {
+		w.openNodeControl()
+		return true
+	}
+	if key == "a" {
+		w.showActivity = true
+		w.timelineOpen, w.executionOpen = false, false
+		w.activityOffset = 0
+		return true
+	}
 	if w.dependencyGraph() && (key == "up" || key == "down" || key == "shift+left" || key == "shift+right") {
 		_, width, h := w.cols()
 		if g, ok := w.cardLayout(width, h); ok {

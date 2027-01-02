@@ -115,6 +115,8 @@ func (x *teamStep) setWorker(agent string) {
 }
 
 type teamRun struct {
+	undoRoster        roster
+	undoPlanner       string
 	Ticket            *workSpec
 	Created, Started  time.Time
 	PolicyHash        string
@@ -122,6 +124,8 @@ type teamRun struct {
 	ShareSummaries    bool         `json:",omitempty"`
 	Failure           *teamFailure `json:",omitempty"`
 	confirmRetry      bool
+	retryChoice       string
+	RetryAgent        string `json:",omitempty"`
 	Custom            workflow
 	BudgetUSD         int
 	Superseded        []string
@@ -149,6 +153,7 @@ func (t *teamRun) stop(reason string) {
 	t.Problem = reason
 	t.Failure = nil
 	t.confirmRetry = false
+	t.retryChoice, t.RetryAgent = "", ""
 }
 func (t *teamRun) acceptPlan(body string) {
 	tasks, err := parsePlan(body)

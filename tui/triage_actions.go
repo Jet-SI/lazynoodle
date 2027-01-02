@@ -17,6 +17,14 @@ func sessionFailure(s Snapshot, id string) string {
 }
 
 func failureLabel(s Snapshot, r record) string {
+	switch s.History.events.delivery(r.Order, r.ID, r.Index) {
+	case mergeFailed:
+		return tr("合并失败", "Merge failed")
+	case changesRequested:
+		return tr("要求返工", "Changes requested")
+	case deliveryRejected:
+		return tr("已拒绝", "Rejected")
+	}
 	for _, text := range []string{s.History.events.stages[r.ID].Reason, r.Action, r.Body} {
 		switch {
 		case interrupted(text):

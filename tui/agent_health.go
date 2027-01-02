@@ -33,7 +33,7 @@ func agentHealth(history archive, agent string) healthStats {
 		event, ok := history.events.terminal[r.Order]
 		matched := ok && event.session == r.ID
 		switch {
-		case r.Decision == "rejected" || (matched && event.rejected):
+		case history.events.delivery(r.Order, r.ID, r.Index) != noDeliveryOutcome || r.Decision == "rejected" || (matched && event.rejected):
 			stats.Unknown++
 		case !isActiveStatus(r.State) && blockedWriteReport(r):
 			stats.Blocked++

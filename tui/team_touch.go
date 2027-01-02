@@ -30,6 +30,11 @@ func (w Workspace) teamTouchButtons() []teamTouchButton {
 	case w.team.Phase == halted && w.canRecover():
 		if w.team.confirmRetry {
 			back.label = tr("取消", "Cancel")
+			if w.team.retryChoice != "" {
+				buttons = append(buttons, teamTouchButton{tr("撤销", "Undo"), tea.KeyF7})
+			} else if w.retrySuggestion() != "" {
+				buttons = append(buttons, teamTouchButton{tr("改派", "Swap"), tea.KeyF7})
+			}
 		} else {
 			buttons = append(buttons, teamTouchButton{tr("重试", "Retry"), 'r'})
 		}
@@ -38,10 +43,18 @@ func (w Workspace) teamTouchButtons() []teamTouchButton {
 		if w.team.Template != 2 {
 			buttons = append(buttons, teamTouchButton{tr("返工", "Redo"), tea.KeyF3})
 		}
+		if w.team.undoPlanner != "" {
+			buttons = append(buttons, teamTouchButton{tr("撤销", "Undo"), tea.KeyF7})
+		} else if w.workerAdvice(w.assignmentData(), w.team.Plan.Agent, "plan", "", false).alternative != "" {
+			buttons = append(buttons, teamTouchButton{tr("建议", "Auto"), tea.KeyF7})
+		}
 	case w.team.Phase == preview:
 		if len(w.team.Steps) > 0 {
 			buttons = append(buttons, teamTouchButton{tr("编辑", "Edit"), 'e'},
 				teamTouchButton{tr("建议", "Auto"), tea.KeyF7})
+		}
+		if w.team.undoRoster != nil {
+			buttons[len(buttons)-1].label = tr("撤销", "Undo")
 		}
 		buttons = append(buttons, budget)
 	}

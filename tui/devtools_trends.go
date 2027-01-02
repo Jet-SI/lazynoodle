@@ -60,7 +60,7 @@ func (w Workspace) trendScreen() string {
 	row := func(date, tok, cost, dur string) string {
 		return fill(date, 5) + " " + alignCellRight(tok, width, blue) + " " + alignCellRight(cost, costWidth, costStyle) + " " + alignCellRight(dur, width, sectionStyle)
 	}
-	lines := []string{titleStyle.Render(tr("近7天 · 按开始日  Esc 返回", "7 days by start · Esc back")),
+	lines := []string{titleStyle.Render(tr("近7天 · Tab 质量  Esc 返回", "7 days · Tab Quality  Esc")),
 		row(tr("日期", "Date"), "Tokens", tr("费用$", "USD"), tr("耗时", "Time"))}
 	for _, d := range usageWeek(w.snapshot, now) {
 		cell := func(n int, value string, number float64, limit int) string {

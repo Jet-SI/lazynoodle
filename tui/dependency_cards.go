@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // Strip only an explicit routing preamble. Reports keep the complete prompt.
@@ -290,13 +292,29 @@ func (w Workspace) drawDependencyCards(g depLayout, width, h int) []string {
 			label = selectedRow.Render(label)
 		}
 		info := one(r.Agent)
-		if r.Seconds > 0 {
-			info += " · " + durationLabel(r.Seconds)
-		}
 		badge := dependencyStatus(r)
+		if r.Seconds > 0 {
+			elapsed := durationLabel(r.Seconds)
+			available := g.cardW - 4 - ansi.StringWidth(badge)
+			if available <= len(elapsed) {
+				elapsed, _, _ = strings.Cut(elapsed, " ")
+			}
+			if gap := available - len(elapsed); gap > 0 {
+				badge += strings.Repeat(" ", gap) + elapsed
+			} else {
+				info = elapsed + " " + info
+			}
+		}
+		if r.reason != "" {
+			info = r.reason
+		} else if r.Action != "" {
+			info += " · " + one(r.Action)
+		}
 		body := []string{" " + label, " " + badge, " " + muted.Render(info)}
 		if g.cardH == 4 {
-			body[1] += " " + muted.Render(one(r.Agent))
+			if ansi.StringWidth(body[1])+ansi.StringWidth(r.Agent)+1 <= g.cardW-2 {
+				body[1] += " " + muted.Render(one(r.Agent))
+			}
 		}
 		card := alertFrame("", "", body, g.cardW, g.cardH, i == w.pos, r.alert.level)
 		connectCard(card, g.cardW, len(r.deps) > 0, len(v.children) > 0)

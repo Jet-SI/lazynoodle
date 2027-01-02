@@ -92,11 +92,15 @@ func readRoster(slot string) (roster, error) {
 	return r, nil
 }
 
-func saveRoster(slot string, steps []teamStep) error {
+func currentRoster(steps []teamStep) roster {
 	r := make(roster, len(steps))
 	for i, x := range steps {
 		r[i] = rosterEntry{x.Work.Agent, x.WorkModel, x.Review.Agent}
 	}
+	return r
+}
+func saveRoster(slot string, steps []teamStep) error {
+	r := currentRoster(steps)
 	if !r.valid() {
 		return errors.New("invalid assignments")
 	}

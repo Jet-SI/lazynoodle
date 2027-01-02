@@ -700,7 +700,8 @@ func (m *Model) findSessionForQueueItem(queueItemID string) string {
 	return ""
 }
 
-func (m Model) refresh() tea.Cmd {
+func (m Model) refresh() tea.Cmd { return m.refreshSnapshot(false) }
+func (m Model) refreshSnapshot(activityOpen bool) tea.Cmd {
 	if m.client == nil {
 		return nil
 	}
@@ -709,6 +710,9 @@ func (m Model) refresh() tea.Cmd {
 		if err == nil {
 			snap.History = loadArchive(m.runtimeDir, m.snapshot.History, snap)
 			auditTrees(m.runtimeDir, &snap)
+			if activityOpen {
+				snap.supplementActivity(m.runtimeDir)
+			}
 		}
 		return snapshotMsg{snapshot: snap, err: err}
 	}
@@ -737,6 +741,11 @@ func sendControlCmd(runtimeDir string, now func() time.Time, client *Client, cmd
 		cmd.ID = fmt.Sprintf("tui-%d", cmd.At.UnixNano())
 		if client != nil {
 			return controlResultMsg{command: cmd, action: action, err: client.send(cmd)}
+		}
+		if action == "merge" {
+			if reason := rootMergeBlock(filepath.Dir(runtimeDir)); reason != "" {
+				return controlResultMsg{action: action, err: errors.New(reason)}
+			}
 		}
 		if dispatchAction(action) {
 			return controlResultMsg{command: cmd, action: action, err: reviewError()}

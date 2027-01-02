@@ -8,6 +8,33 @@
 
 **→ 或 Enter** 都能阅读选中项，包括待审报告、工作树详情和历史分组摘要。**← 或 Esc** 返回。按 **d** 查看差异，按**空格**展开或折叠分组。按 **j/k** 逐行选择，在拓扑里按 **Shift+←/→** 切换同层节点或沿依赖关系移动。表单和确认弹窗里的 Enter 仍按提示执行。
 
+## Node actions · 节点操作
+
+Open **2 → i** on the live graph. Select the agent stage, not the order heading, to send a message. The offline demo never sends controls.
+
+- **s** sends text to the selected active session only. The target is checked again before sending. Mentions such as `@schedule` are plain text. The scheduler may interrupt or restart the worker. Acknowledgement confirms receipt only.
+- **p** pauses or resumes dispatch for the whole Team. Running tasks and work already handed to the scheduler continue. Resuming may start paid work.
+- **r** appears on eligible unsent tasks in a paused Team when another worker is available. Use **←/→** to choose. Reassignment preserves the reviewer and resets the model to default. Resume separately. Tickets, custom workflows and rework rounds are excluded.
+
+在已连接调度器的工作流中按 **i** 打开节点操作，按 **Enter** 确认或 **Esc** 取消。离线演示不会发出控制指令。
+
+- 选中具体的 Agent 节点，按 **s** 追加指令。发送前重新核对会话，正文中的 `@schedule` 按普通文本处理。调度器可能中断或重启该会话。收到回执只表示调度器已接收。
+- **p** 暂停或恢复整个 Team 的后续派发。已派发和运行中的任务继续执行。恢复后可能启动新的付费任务。
+- 暂停后选中尚未派发的任务，有符合条件的替代执行者时按 **r**，再用 **←/→** 选择。改派后保留审核人，模型恢复默认，需另行恢复派发。工单池任务、自定义工作流和返工轮次不支持改派。
+
+## Agent quality · 执行质量
+
+**F10 → Tab** compares archived sessions in the current project. Press **r** to switch between the last 20 per agent and all available history. The sample excludes active sessions and pending reviews. Success divides successful executions by successes, failures and reported write blocks combined. Manual rework divides explicit change requests by merges, rejections and change requests combined. Automated reviews, retries and merge errors alone do not indicate rework. Time and token figures use positive reports only. Counts in parentheses show coverage. Different task mixes and incomplete reporting limit comparisons. These figures do not change routing.
+
+**F10 → Tab** 查看当前项目的归档会话，按 **r** 切换每人最近 20 次和全部历史。运行中和待审会话不纳入样本。成功率的分母为成功、失败和报告显示写入受阻的执行次数之和。人工返工率的分母为已合并、拒绝和明确要求修改的次数之和。自动复核、重试和合并受阻本身不算人工返工。耗时和 Token 仅采纳正数上报，括号中标出覆盖次数。各执行者的任务类型和上报完整度可能不同，统计结果不改变自动分配。
+
+## Merge checks · 合并前检查
+
+LazyNoodle checks the main checkout when reviews are pending and checks again before sending a merge. Staged or unstaged changes to tracked files, or a failed Git check, block submission and leave the review pending. Untracked files alone do not trigger this check. The scheduler still performs the final merge.
+
+有待审任务时，LazyNoodle 会检查主工作区，并在发送合并请求前复查。已跟踪文件有改动（包括已暂存的改动）或无法核验 Git 状态时，任务保留待审。仅有未跟踪文件不会触发这项检查。最终合并仍由调度器执行。
+
+
 ## Narrow terminals and workspaces · 手机布局与工作区
 
 At 28–67 columns with at least 10 rows, or 68–96 columns with 10–20 rows, the standard workflow tree stacks above a report preview. From the scheduler, Enter opens the failed node shown in the preview. Press 8 for alerts. The bottom bar supports taps when the terminal forwards mouse clicks. Below 28 columns or 10 rows, input pauses until the terminal grows. Hide the keyboard or reduce the font size to resume.
@@ -139,17 +166,41 @@ In **2**, follow each team's original work, review, revision and re-review. Sele
 
 按 **2** 查看团队拓扑，逐轮跟踪原稿、审核、返工与复审。选择节点查看已有的提交号和审核摘要，按 Enter 阅读原报告。下游依赖指向最新轮次。
 
+## Execution timeline · 执行时间线
+
+Press **a** on the workflow graph, then **e** for execution history or **t** for tool events and alerts. Tap the header to cycle through the three views. Scroll with arrows or the wheel. The latest entries appear first, grouped by local date.
+
+The board uses session creation times and matching scheduler stage results for up to 64 recent archived sessions. Elapsed time runs to the stage result and can include review. **Seen** marks first observations during this dashboard session, including waits, retries and worker changes. Up to 64 changes stay in memory. A missing session does not imply success.
+
+在工作流拓扑按 **a**，再按 **e** 查看执行记录，或按 **t** 查看工具事件和告警。手机点顶部标题轮换三个视图。方向键或滚轮翻阅，按本地日期分组，最新记录在前。
+
+看板读取会话创建时间和匹配的调度器阶段结果，最多展示最近 64 条归档会话。耗时截至阶段结果，可能包含审核时间。「观察」表示本次打开看板后首次看到的状态，包括等待、重试和换人。最多保留 64 条内存记录。任务消失不会被判为成功。
+
+## Recover failed Team work · 团队故障恢复
+
+In **F5**, press **r** after an eligible execution failure. Check the failure category against the logs, inspect the original prompt and check the old worktree. **Enter** retries once with the same worker and model. When offered, **F7** selects a different worker with its default model. Press **F7** again to undo, or **Esc** to cancel. On mobile tap **Swap** or **Undo**. Only **Enter** confirms.
+
+Switching sends the original task and upstream handoff to another provider. Completed steps and the independent reviewer stay in place. A retry starts a new order. It does not copy the failed session or its uncommitted files. Side effects and charges may repeat. The background worker rechecks the failed order, budget and eligibility before dispatch.
+
+在 **F5** 中，符合重试条件的执行任务失败后，按 **r** 查看原指令。先对照日志核实故障分类，并检查旧工作树。默认按 **Enter** 由原执行者和模型重试一次。有替代建议时，按 **F7** 选择新执行者的默认模型，再按一次撤销。手机可点「改派」或「撤销」。**Esc** 取消，只有 **Enter** 确认派发。
+
+改派会把原任务和上游交接内容发送给另一家服务商。已完成步骤和独立审核者保留。重试创建新工单，不复制失败会话或未提交文件，可能重复操作或计费。后台派发前会重新检查失败工单、预算和改派条件。
+
 ## Provider checks and team spend · 执行者预检与费用
 
 The new-task dialog and F5 inspect the client's PATH and recent reports in this project. A missing local CLI or a recent write denial for a writing task triggers a warning. The scheduler may have another PATH. This check neither runs the CLI nor verifies credentials or grants permissions. Among eligible alternatives, fewer active sessions take priority.
 
-**F7** changes the proposed provider and resets its model in a new single task. In F5 it can change the planner before planning or apply **all** suggestions in the assignment preview, including changes needed for independent review. Inspect the resulting assignments before **Enter**. Ignoring the advisory keeps your selection.
+For new tasks and Team previews, suggestions compare active workloads and up to 20 recent sessions of the same type per agent. With equal workloads and no warning, a switch requires at least five known outcomes on each side and a success rate advantage of at least 20 percentage points. Team counts proposed parallel work within each dependency wave. On narrow touch screens, tap the single-task F7 suggestion to apply it.
+
+**F7** changes the proposed provider and resets its model in a new single task. In F5 it can change the planner before planning or apply **all** suggestions in the assignment preview, including changes needed for independent review. Inspect the resulting assignments before **Enter**. Ignoring the advisory keeps your selection. Press **F7** again before dispatch to undo the last suggestion, including model and reviewer changes. On mobile tap **Undo**. This one-step undo stays in memory only. Manual provider or model changes and confirming a team edit clear it. Restoring Auto uses the current prompt.
 
 **F4 inside F5** cycles off, $1, $5, $10 and $25 before planning or dispatch. A team reaching the threshold stops before the next dispatch, including reviews and revisions. It does not cancel running work. Only positive costs from archived team sessions count, including planning. Unknown costs and work in flight can exceed the threshold. This is a local dispatch rule, not a billing cap. The board's normal F4 shortcut still restores drafts.
 
 新建任务和 F5 团队窗口会检查当前终端的 PATH 和本项目近期报告。找不到执行者命令，或写入任务对应的执行者近期被拒绝写入时，会显示提醒。调度器可能有不同的 PATH。预检不会调用模型、验证登录或调整权限。候选执行者中优先推荐当前运行任务较少的。
 
-单任务按 **F7** 采用建议，模型恢复到对应默认值。团队模式请求规划前可以替换规划者，在分工预览时按 **F7** 会采用全部建议，包括为保持独立审核而调整审核者。检查后再按 **Enter** 派发。忽略提示会保留原选择。
+新建任务和 Team 分工预览会比较当前负载，以及每位执行者最近最多 20 条同类会话。负载相同且没有预警时，双方各有至少 5 个已知结果、成功率相差至少 20 个百分点，才建议换人。Team 预览会把同一批可并行的任务计入预计负载。手机窄屏可轻点单任务顶部的 F7 建议。
+
+单任务按 **F7** 采用建议，模型恢复到对应默认值。团队模式请求规划前可以替换规划者，在分工预览时按 **F7** 会采用全部建议，包括为保持独立审核而调整审核者。检查后再按 **Enter** 派发。忽略提示会保留原选择。派发前再按一次 **F7** 或在手机上点「撤销」，可恢复原分工、审核者和模型。仅在内存中保留一步撤销，手动更换执行者、模型或确认团队编辑后清除。恢复自动分配时按当前描述重新选人。
 
 **F5 内按 F4** 在关闭、1、5、10 和 25 美元之间切换。请求规划前或确认分工前均可设置。达到阈值时停止下一次派发，包括审核和返工，已运行的任务继续。仅累计本次团队已归档会话的正数费用，包括规划费用。未上报和在途费用可能导致实际账单超额。普通看板上的 F4 仍用于恢复草稿。
 
@@ -175,11 +226,11 @@ Press **m** on a step to type or paste its worker model ID. **Ctrl+U** clears it
 
 The Tasks and Agents lists put alerts first. Red marks a stuck session or red health. Orange shows whole minutes without activity, starting at two minutes. A quiet agent may still be working. The workflow graph also highlights the affected stage and its parent order. Tap the **F8 !** count in the two-line header to inspect alerts.
 
-On macOS, start with `LAZYNOODLE_NOTIFY=1 lazynoodle up` to request desktop notifications while attached. The first snapshot is silent. Each refresh groups new incidents into one count without task text. Continuous alerts stay silent until they clear. Delivery depends on macOS notification settings.
+On macOS, start with `LAZYNOODLE_NOTIFY=1 lazynoodle up` to request desktop notifications while attached. The first snapshot is silent. Each refresh groups new incidents into one count without task text. An escalation from idle to red or stuck triggers a new alert. Unchanged alerts stay silent. In the workflow graph, press **a**, then **t** to see timestamped events from active sessions alongside the last 64 alert observations and changes. This in-memory view resets on exit. A session leaving the active list does not imply recovery. Delivery depends on macOS notification settings.
 
 任务和 Agent 列表会把异常置顶。红色表示调度器标记卡住或健康状态为红色。连续两分钟没有活动记录时，橙色显示静默分钟数，任务仍可能正常运行。拓扑会同时标记阶段和上级工单。双行顶栏可点 **F8 !** 数字查看详情。
 
-macOS 下用 `LAZYNOODLE_NOTIFY=1 lazynoodle up` 启用本次看板的系统通知。首次加载不通知，后续每次刷新只汇总新增异常数量，不发送任务正文。持续异常在恢复前不会重复通知。能否显示取决于系统通知设置。
+macOS 下用 `LAZYNOODLE_NOTIFY=1 lazynoodle up` 启用本次看板的系统通知。首次加载不通知，后续每次刷新只汇总新增异常数量，不发送任务正文。静默升级为红色或卡住会再次通知，同级异常不会重复通知。工作流拓扑按 **a**，再按 **t**，可查看活跃会话带时间的事件和最近 64 条告警观察及变更记录。记录只在内存中保留，退出后清空。会话从活跃列表消失不会被算作恢复。能否显示取决于系统通知设置。
 
 **F8** reports red health, stuck status or at least two minutes without reported activity. It never interrupts a running process. In supervised mode, a failed single-stage execute order with a matching failure event can be handed off manually while visible in the queue. Team orders, pending reviews, rejected deliveries, named skills and prior retries are excluded. Manual takeover is disabled with automatic retry. **Enter** opens the original prompt, **Tab** changes provider and **Enter** requests a fresh order with the default model. Check the old worktree before resending. The provider receives the prompt and may repeat side effects or charges. The original failed order is retained.
 

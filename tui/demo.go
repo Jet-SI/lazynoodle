@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -44,6 +46,39 @@ func NewDemo() Demo {
 	return Demo{board: w}
 }
 
+// NewTeamDemo exercises the real dependency view without starting a scheduler.
+func NewTeamDemo() Demo {
+	d := NewDemo()
+	w := &d.board
+	s := &w.snapshot
+	t := &teamRun{Phase: executing, Goal: tr("发布搜索功能", "Ship search"), Plan: job{ID: "demo-plan", Agent: "codex", Sent: true, Done: true}}
+	for i, a := range s.Active {
+		s.Active[i].WorktreeName = a.ID
+		t.Steps = append(t.Steps, teamStep{proposal: proposal{Prompt: a.Title}, Work: job{ID: a.ID, Agent: a.Provider, Sent: true, Prompt: a.Title}})
+	}
+	t.Steps = append(t.Steps, teamStep{proposal: proposal{Prompt: tr("集成验证", "Integration checks"), After: []int{1, 2, 3}}, Work: job{ID: "verify", Agent: "codex"}})
+	s.EventsBySession = map[string][]EventLine{
+		"stream": {{Label: "Read", Body: "stream.go"}},
+		"api":    {{Label: "Edit", Body: "api/search.go"}},
+		"tests":  {{Label: "Bash", Body: "go test ./search"}, {Label: "test_progress", Body: tr("已运行 8/12", "8/12 run")}},
+	}
+	s.Trees = []gitTree{{Name: "api", audit: delivery{Tracked: 1, Paths: [3]string{"api/search.go"}}}}
+	now := w.alertTime()
+	for _, item := range []struct {
+		id   string
+		ages []int
+	}{{"stream", []int{155}}, {"api", []int{19}}, {"tests", []int{47, 8}}} {
+		for i, age := range item.ages {
+			s.EventsBySession[item.id][i].At = now.Add(-time.Duration(age) * time.Second)
+		}
+	}
+	w.team = t
+	w.observeActivity()
+	w.ShowWorkflow()
+	w.choose(1)
+	return d
+}
+
 func (Demo) Init() tea.Cmd { return nil }
 
 func (d Demo) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -65,8 +100,65 @@ func (d Demo) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return d, cmd
 }
 
+// Demo controls have no client, store, or command dispatch path.
+func (d *Demo) openNode() {
+	w := &d.board
+	r := w.rows[w.pos]
+	c := &nodeControl{simulation: true, team: w.team, id: r.ID, agent: r.Agent, title: dependencyLabel(r), order: r.Order, canSteer: exactLive(w.snapshot, r.ID, r.Agent)}
+	if w.team.Paused && r.Order == "verify" {
+		for _, p := range []string{"codex", "agy"} {
+			if p != r.Agent {
+				c.choices = append(c.choices, p)
+			}
+		}
+	}
+	w.controlNode = c
+}
+
+func (d *Demo) simulateNode(c *nodeControl) tea.Cmd {
+	w := &d.board
+	t := *w.team
+	t.Steps = slices.Clone(t.Steps)
+	switch c.mode {
+	case "pause":
+		t.Paused = !t.Paused
+	case "reassign":
+		for i, x := range t.Steps {
+			if t.Paused && x.Work.ID == c.order && !x.Work.Sent {
+				t.Steps[i].setWorker(c.choices[c.choice])
+			}
+		}
+	case "steer":
+		s := &w.snapshot
+		s.Active = slices.Clone(s.Active)
+		for i, a := range s.Active {
+			if a.ID == c.id {
+				s.Active[i].IdleSeconds = 0
+				s.Active[i].CurrentAction = tr("模拟收到指令", "Simulated instruction received")
+			}
+		}
+		w.observeActivity()
+	}
+	w.team = &t
+	w.observeExecution(w.alertTime())
+	w.rebuild()
+	return nil
+}
+
 func (d *Demo) handleInput(msg tea.Msg) tea.Cmd {
 	w := &d.board
+	if k, ok := msg.(tea.KeyPressMsg); ok && k.String() == "ctrl+c" {
+		return tea.Quit
+	}
+	if cmd, handled := w.nodeInput(msg, d.simulateNode); handled {
+		return cmd
+	}
+	if k, ok := msg.(tea.KeyPressMsg); ok && k.String() == "q" {
+		return tea.Quit
+	}
+	if w.activityInput(msg) {
+		return nil
+	}
 	switch m := msg.(type) {
 	case tea.WindowSizeMsg:
 		w.width, w.height = m.Width, m.Height
@@ -93,6 +185,25 @@ func (d *Demo) handleInput(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		switch key {
+		case "i":
+			if w.graphOpen() && w.team != nil && w.dependencyGraph() {
+				d.openNode()
+			}
+		case "r":
+			if w.graphOpen() && w.team != nil {
+				s := &w.snapshot
+				s.Active = slices.Clone(s.Active)
+				a := &s.Active[0]
+				if a.IdleSeconds >= 120 {
+					a.IdleSeconds = 0
+					a.CurrentAction = tr("已重连，正在同步消息", "Reconnected, syncing messages")
+				} else {
+					a.IdleSeconds = 155
+					a.CurrentAction = tr("检查重连后的未读消息", "Checking unread messages after reconnecting")
+				}
+				w.observeActivity()
+				w.rebuild()
+			}
 		case "esc", "left":
 			if w.patch != "" {
 				w.closePatch()
@@ -116,6 +227,10 @@ func (d *Demo) handleInput(msg tea.Msg) tea.Cmd {
 		case "enter", "right":
 			if !w.focus && len(w.rows) > 0 {
 				w.readSelection()
+			}
+		case "a", "pgup", "pgdown", "z", "+", "space", " ":
+			if w.graphOpen() {
+				w.graphKey(key)
 			}
 		case "j", "k", "up", "down", "shift+left", "shift+right":
 			if w.graphOpen() && w.graphKey(key) {
@@ -141,19 +256,37 @@ func (d *Demo) handleInput(msg tea.Msg) tea.Cmd {
 func (d Demo) View() tea.View {
 	w := d.board
 	lines := strings.Split(w.screen(), "\n")
-	if !w.tooSmall() {
+	if !w.tooSmall() && w.controlNode == nil {
 		hint := tr("演示 · 只读", "Demo · read only")
 		if w.width < 54 {
 			hint = tr("演示", "Demo")
 		}
 		action := tr("5 审核", "5 Review")
+		if w.graphOpen() {
+			action = tr("a 活动", "a Activity") + "  " + action
+		}
+		if w.team != nil && w.graphOpen() {
+			action = tr("i 操作  ", "i Actions  ") + action
+			if w.team.Paused {
+				action = tr("已暂停  ", "Paused  ") + action
+			}
+		}
+		if w.team != nil && w.graphOpen() && w.width >= 54 {
+			if w.snapshot.Active[0].IdleSeconds >= 120 {
+				action += tr("  r 恢复", "  r Recover")
+			} else {
+				action += tr("  r 静默", "  r Idle")
+			}
+		}
 		if w.page == 2 {
 			action = tr("d 差异", "d Diff")
 		}
 		if w.focus {
 			action = tr("Esc 返回", "Esc Back")
 		}
-		if w.monitor != nil {
+		if w.showActivity {
+			action = w.activityHelp()
+		} else if w.monitor != nil {
 			action = tr("Esc 返回", "Esc Back")
 		} else if w.patch == "" {
 			key := "F8"
@@ -167,12 +300,15 @@ func (d Demo) View() tea.View {
 			help = hint + "  " + action + "  q"
 		}
 		more := tr("  1–5 切页  ↑↓ 选择  → 阅读", "  1–5 Pages  ↑↓ Select  → Read")
-		if w.monitor == nil && w.patch == "" && !w.focus && ansi.StringWidth(help+more) <= w.width {
+		if !w.showActivity && w.monitor == nil && w.patch == "" && !w.focus && ansi.StringWidth(help+more) <= w.width {
 			help += more
 		}
 		lines[len(lines)-1] = warnStyle.Render(fill(help, w.width))
 	}
 	v := tea.NewView(strings.Join(lines, "\n"))
 	v.AltScreen = true
+	if w.showActivity {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
 	return v
 }

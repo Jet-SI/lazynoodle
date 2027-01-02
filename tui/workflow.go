@@ -133,6 +133,7 @@ func (w *Workspace) editAssignment(k, text string) {
 	case "esc", "q", "f5":
 		w.editor = nil
 	case "enter":
+		w.team.undoRoster = nil
 		w.team.Steps = e.draft.Steps
 		w.editor = nil
 		w.teamScroll = 0
