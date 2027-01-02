@@ -128,7 +128,7 @@ func (h *ProjectHub) resourceKey(key string) {
 
 func (h *ProjectHub) clampResourceScroll() {
 	b := h.resources
-	b.scroll = max(0, min(b.scroll, len(h.resourceDetails())-h.resourceHeight()))
+	b.scroll = max(0, min(b.scroll, len(h.resourceDetails(nil))-h.resourceHeight()))
 }
 
 func quotaLeft(l ofstats.Limit) string {
@@ -140,7 +140,7 @@ func quotaBar(l ofstats.Limit, n int) string {
 	return strings.Repeat("█", full) + strings.Repeat("░", n-full)
 }
 
-func (e resourceEntry) lines(width int, motion quotaMotion) []string {
+func (e resourceEntry) lines(width int, motion quotaMotion, bars map[quotaKey]int) []string {
 	a, u := e.account, e.usage
 	lines := []string{blue.Render(one(strings.Join([]string{a.Name, a.Plan, a.State}, " ")))}
 	if len(a.Limits) == 0 {
@@ -151,6 +151,9 @@ func (e resourceEntry) lines(width int, motion quotaMotion) []string {
 		label := fmt.Sprintf(tr("剩余 %s", "%s left"), quotaLeft(l))
 		title := one(l.Title)
 		n := max(5, min(20, width-ansi.StringWidth(label+title)-4))
+		if bars != nil {
+			bars[quotaKey{a.Name, a.Agent, l.Title}] = len(lines)
+		}
 		line := label + "  " + motion.bar(a, l, n) + "  " + title
 		if l.Used >= 95 {
 			line = warnStyle.Render(line)
@@ -212,13 +215,39 @@ func (e resourceEntry) lines(width int, motion quotaMotion) []string {
 	return lines
 }
 
-func (h *ProjectHub) resourceDetails() []string {
+func (h *ProjectHub) resourceDetails(bars map[quotaKey]int) []string {
 	b := h.resources
-	body := b.entries[b.pos].lines(h.detailWidth(), h.quota)
+	body := b.entries[b.pos].lines(h.detailWidth(), h.quota, bars)
 	if h.routes != nil {
+		for k := range bars {
+			bars[k]++
+		}
 		body = slices.Insert(body, 1, muted.Render(tr("e 路由预览 · 实际未知", "e Preview · Actual unknown")))
 	}
 	return body
+}
+
+func tightestLimit(a ofstats.Account) ofstats.Limit {
+	l := a.Limits[0]
+	for _, window := range a.Limits[1:] {
+		if window.Used > l.Used {
+			l = window
+		}
+	}
+	return l
+}
+
+func (h *ProjectHub) resourceWindow(bars map[quotaKey]int) []string {
+	body := h.resourceDetails(bars)
+	n := h.resourceHeight()
+	start := min(h.resources.scroll, max(0, len(body)-n))
+	end := min(len(body), start+n)
+	for k, i := range bars {
+		if i < start || i >= end {
+			delete(bars, k)
+		}
+	}
+	return body[start:end]
 }
 
 func (h *ProjectHub) resourceView() tea.View {
@@ -258,12 +287,7 @@ func (h *ProjectHub) resourceView() tea.View {
 		left := ""
 		if len(a.Limits) > 0 {
 			// The tightest window limits routing even when the first is nearly full.
-			l := a.Limits[0]
-			for _, window := range a.Limits[1:] {
-				if window.Used > l.Used {
-					l = window
-				}
-			}
+			l := tightestLimit(a)
 			left = " " + quotaLeft(l)
 			if w >= quotaSummaryWidth {
 				left = " " + fill(one(l.Title), 6) + " " + h.quota.bar(a, l, 7) + left
@@ -276,8 +300,5 @@ func (h *ProjectHub) resourceView() tea.View {
 		}
 		return line
 	}
-	body := h.resourceDetails()
-	n := h.resourceHeight()
-	start := min(b.scroll, max(0, len(body)-n))
-	return h.columns(head, len(order), pos, row, body[start:min(len(body), start+n)], footer)
+	return h.columns(head, len(order), pos, row, h.resourceWindow(nil), footer)
 }

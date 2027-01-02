@@ -43,8 +43,8 @@ func TestQuotaMotionMatchAndRender(t *testing.T) {
 		t.Fatal("missing tick")
 	}
 	m := &h.quota
-	if h.resources.pos != 1 || len(m.from) != 3 || m.from[quotaKey{"b", "codex", "day"}] != 10 || m.from[quotaKey{"a", "codex", "week"}] != 60 {
-		t.Fatalf("bad match: %+v", m.from)
+	if h.resources.pos != 1 || len(m.bars) != 3 || m.bars[quotaKey{"b", "codex", "day"}].from != 10 || m.bars[quotaKey{"a", "codex", "week"}].from != 60 {
+		t.Fatalf("bad match: %+v", m.bars)
 	}
 	check := func(used float64) {
 		t.Helper()
@@ -60,7 +60,7 @@ func TestQuotaMotionMatchAndRender(t *testing.T) {
 	}
 	check(20)
 	first := m.ticket
-	if h.advanceQuota(first, m.start.Add(quotaDuration/2)) == nil {
+	if h.advanceQuota(first, m.bars[quotaKey{"a", "codex", "day"}].start.Add(quotaDuration/2)) == nil {
 		t.Fatal("ended early")
 	}
 	check(50)
@@ -70,7 +70,7 @@ func TestQuotaMotionMatchAndRender(t *testing.T) {
 	check(50)
 	stale := m.ticket
 	quotaRefresh(h, quotaEntry("a", 90))
-	if _, cmd := h.Update(stale); cmd != nil || m.from[quotaKey{"a", "codex", "day"}] != 50 || m.progress != 0 {
+	if _, cmd := h.Update(stale); cmd != nil || m.bars[quotaKey{"a", "codex", "day"}].from != 50 || m.bars[quotaKey{"a", "codex", "day"}].progress != 0 {
 		t.Fatal("stale frame or discontinuous refresh")
 	}
 }
@@ -93,7 +93,7 @@ func TestQuotaMotionDisabled(t *testing.T) {
 			} else {
 				setup(h)
 			}
-			if quotaRefresh(h, quotaEntry("a", 80)) != nil || h.quota.from != nil || h.resources.entries[0].account.Limits[0].Used != 80 {
+			if quotaRefresh(h, quotaEntry("a", 80)) != nil || h.quota.bars != nil || h.resources.entries[0].account.Limits[0].Used != 80 {
 				t.Fatal("expected immediate refresh without motion")
 			}
 		})
@@ -132,9 +132,9 @@ func TestQuotaMotionClock(t *testing.T) {
 				if elapsed > 600*time.Millisecond || m.interval == 0 {
 					t.Fatal("unbounded animation")
 				}
-				cmd = h.advanceQuota(m.ticket, m.start.Add(elapsed))
+				cmd = h.advanceQuota(m.ticket, m.bars[quotaKey{"a", "codex", "day"}].start.Add(elapsed))
 			}
-			if elapsed < quotaDuration || m.from != nil || h.resources != book || h.imports != state {
+			if elapsed < quotaDuration || m.bars != nil || h.resources != book || h.imports != state {
 				t.Fatal("unexpected final state")
 			}
 			if _, cmd = h.Update(m.ticket); cmd != nil {
@@ -160,7 +160,7 @@ func TestQuotaMotionNavigation(t *testing.T) {
 	quotaRefresh(h, quotaEntry("b", 10), next)
 	tick := h.quota.ticket
 	h.Update(tea.KeyPressMsg{Code: 'e'})
-	if !h.routes.open || h.routes.pos != 1 || h.resources.scroll != 1 || h.quota.from != nil {
+	if !h.routes.open || h.routes.pos != 1 || h.resources.scroll != 1 || h.quota.bars != nil {
 		t.Fatal("route or scroll changed")
 	}
 	h.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
@@ -170,11 +170,11 @@ func TestQuotaMotionNavigation(t *testing.T) {
 	for i, msg := range []tea.Msg{tea.KeyPressMsg{Code: '1'}, tea.WindowSizeMsg{Width: 80, Height: minRows - 1}} {
 		h.tab = 4
 		quotaRefresh(h, quotaEntry("a", float64(60+i)))
-		if h.quota.from == nil {
+		if h.quota.bars == nil {
 			t.Fatal("expected motion")
 		}
 		h.Update(msg)
-		if h.quota.from != nil {
+		if h.quota.bars != nil {
 			t.Fatal("hidden animation")
 		}
 	}
@@ -184,16 +184,16 @@ func TestQuotaMotionDuplicateRefresh(t *testing.T) {
 	h := quotaFixture(t)
 	quotaRefresh(h, quotaEntry("a", 90))
 	m := &h.quota
-	h.advanceQuota(m.ticket, m.start.Add(200*time.Millisecond))
+	h.advanceQuota(m.ticket, m.bars[quotaKey{"a", "codex", "day"}].start.Add(200*time.Millisecond))
 	k := quotaKey{"a", "codex", "day"}
-	start, ticket, shown := m.start, m.ticket, m.display(k, 90)
-	if quotaRefresh(h, quotaEntry("a", 90)) != nil || m.ticket != ticket || m.start != start || m.display(k, 90) != shown {
+	start, ticket, shown := m.bars[quotaKey{"a", "codex", "day"}].start, m.ticket, m.display(k, 90)
+	if quotaRefresh(h, quotaEntry("a", 90)) != nil || m.ticket != ticket || m.bars[quotaKey{"a", "codex", "day"}].start != start || m.display(k, 90) != shown {
 		t.Fatalf("duplicate refresh moved %v to %v", shown, m.display(k, 90))
 	}
 	if h.advanceQuota(ticket, start.Add(300*time.Millisecond)) == nil || m.display(k, 90) <= shown {
 		t.Fatal("lost pending tick")
 	}
-	if h.advanceQuota(m.ticket, start.Add(quotaDuration)) != nil || m.from != nil {
+	if h.advanceQuota(m.ticket, start.Add(quotaDuration)) != nil || m.bars != nil {
 		t.Fatal("deadline extended")
 	}
 }
@@ -203,12 +203,12 @@ func TestQuotaMotionPartialRefresh(t *testing.T) {
 	h.resources.entries = append(h.resources.entries, quotaEntry("b", 10), quotaEntry("c", 10))
 	quotaRefresh(h, quotaEntry("a", 80), quotaEntry("b", 50), quotaEntry("c", 40))
 	m := &h.quota
-	h.advanceQuota(m.ticket, m.start.Add(quotaDuration/2))
+	h.advanceQuota(m.ticket, m.bars[quotaKey{"a", "codex", "day"}].start.Add(quotaDuration/2))
 	ticket := m.ticket
-	if quotaRefresh(h, quotaEntry("b", 50), quotaEntry("a", 80)) != nil || m.ticket != ticket || len(m.from) != 2 {
+	if quotaRefresh(h, quotaEntry("b", 50), quotaEntry("a", 80)) != nil || m.ticket != ticket || len(m.bars) != 2 {
 		t.Fatal("removed account restarted motion")
 	}
-	if quotaRefresh(h, quotaEntry("b", 90), quotaEntry("a", 80)) == nil || m.display(quotaKey{"a", "codex", "day"}, 80) != 50 || m.display(quotaKey{"b", "codex", "day"}, 90) != 30 {
+	if quotaRefresh(h, quotaEntry("b", 90), quotaEntry("a", 80)) != nil || m.ticket != ticket || m.display(quotaKey{"a", "codex", "day"}, 80) != 50 || m.display(quotaKey{"b", "codex", "day"}, 90) != 30 {
 		t.Fatal("mixed refresh jumped")
 	}
 }
@@ -219,7 +219,7 @@ func TestQuotaMotionHiddenAccount(t *testing.T) {
 		h.width, h.height = width, 40
 		h.resources.entries = append(h.resources.entries, quotaEntry("b", 20))
 		cmd := quotaRefresh(h, quotaEntry("a", 20), quotaEntry("b", 90))
-		if (cmd != nil) != visible || (h.quota.from != nil) != visible {
+		if (cmd != nil) != visible || (h.quota.bars != nil) != visible {
 			t.Errorf("width %d: expected animation %t", width, visible)
 		}
 		if h.resources.entries[1].account.Limits[0].Used != 90 {
@@ -230,9 +230,73 @@ func TestQuotaMotionHiddenAccount(t *testing.T) {
 				t.Fatal("visible detail did not animate")
 			}
 			h.Update(tea.KeyPressMsg{Code: tea.KeyRight})
-			if h.quota.from != nil {
+			if h.quota.bars != nil {
 				t.Fatal("hidden detail kept ticking")
 			}
 		}
+	}
+}
+
+func TestQuotaMotionViewport(t *testing.T) {
+	h := quotaFixture(t)
+	h.width, h.height = 38, 14
+	entry := func(v float64) resourceEntry {
+		e := quotaEntry("a", v)
+		e.usage.Days = make([]ofstats.Day, 30)
+		return e
+	}
+	h.resources.entries[0] = entry(20)
+	h.resourceKey("end")
+	if quotaRefresh(h, entry(90)) != nil {
+		t.Error("scrolled detail scheduled a tick")
+	}
+	h.resourceKey("home")
+	if quotaRefresh(h, entry(60)) == nil {
+		t.Fatal("visible detail did not animate")
+	}
+	h.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
+	if h.quota.bars != nil {
+		t.Error("scrolling away kept clock alive")
+	}
+	h = quotaFixture(t)
+	h.resources.entries = append(h.resources.entries, quotaEntry("b", 20, 90))
+	if quotaRefresh(h, quotaEntry("a", 20), quotaEntry("b", 80, 90)) != nil {
+		t.Error("hidden secondary window scheduled a tick")
+	}
+}
+
+func TestQuotaMotionIndependentDeadline(t *testing.T) {
+	h := quotaFixture(t)
+	h.resources.entries = append(h.resources.entries, quotaEntry("b", 20))
+	quotaRefresh(h, quotaEntry("a", 90), quotaEntry("b", 20))
+	start := h.quota.bars[quotaKey{"a", "codex", "day"}].start
+	h.advanceQuota(h.quota.ticket, start.Add(333*time.Millisecond))
+	old := h.resources
+	h.resources = &resourceBook{entries: []resourceEntry{quotaEntry("a", 90), quotaEntry("b", 80)}}
+	h.startQuotaMotion(old, start.Add(400*time.Millisecond))
+	h.advanceQuota(h.quota.ticket, start.Add(650*time.Millisecond))
+	if got := h.quota.display(quotaKey{"a", "codex", "day"}, 90); got != 90 {
+		t.Errorf("first bar extended: %v", got)
+	}
+	if got := h.quota.display(quotaKey{"b", "codex", "day"}, 80); got != 50 {
+		t.Errorf("second bar jumped: %v", got)
+	}
+}
+
+func TestQuotaMotionSummaryOutsideViewport(t *testing.T) {
+	h := quotaFixture(t)
+	h.height = minRows
+	for _, name := range []string{"b", "c", "d", "e", "f", "g", "h", "i"} {
+		h.resources.entries = append(h.resources.entries, quotaEntry(name, 20))
+	}
+	entries := append([]resourceEntry(nil), h.resources.entries...)
+	entries[len(entries)-1] = quotaEntry("i", 80)
+	if quotaRefresh(h, entries...) != nil {
+		t.Fatal("offscreen account started clock")
+	}
+	entries = append([]resourceEntry(nil), entries...)
+	entries[1] = quotaEntry("b", 80)
+	if quotaRefresh(h, entries...) == nil {
+		t.Fatal("visible summary did not animate")
 	}
 }

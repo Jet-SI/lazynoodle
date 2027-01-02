@@ -233,3 +233,33 @@ func TestResultInterruptedArchive(t *testing.T) {
 		})
 	}
 }
+
+func TestResultArrivesBehindHelp(t *testing.T) {
+	w := motionBoard(t, false)
+	w.switchTo(0)
+	w.motion.effects.started = true
+	w.snapshot.Active = []Session{{ID: "a", Status: "running"}}
+	apply := func(msg tea.Msg) { m, _ := w.Update(msg); w = m.(Workspace) }
+	poll := func(state string) {
+		snap := w.snapshot
+		snap.Active = nil
+		snap.History.Index = map[string]record{"a": {State: state}}
+		apply(snapshotMsg{snapshot: snap})
+	}
+	poll("unknown")
+	apply(tea.KeyPressMsg{Code: '?'})
+	poll("failed")
+	poll("failed")
+	if !w.help || w.motion.interval != 0 {
+		t.Fatal("hidden clock")
+	}
+	apply(tea.KeyPressMsg{Code: tea.KeyEsc})
+	if w.help || ansi.Strip(w.resultMark()) != "×" || w.motion.interval == 0 {
+		t.Fatal("lost delayed failure")
+	}
+	w.motion.effects.advance(time.Second)
+	poll("failed")
+	if w.resultMark() != " " {
+		t.Fatal("replayed failure")
+	}
+}

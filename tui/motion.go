@@ -53,12 +53,16 @@ func (w Workspace) scheduleAnimation(cmd tea.Cmd) (tea.Model, tea.Cmd) {
 		e.logo = 0
 		e.outcome = 0
 	}
+	if e.deferred && !w.help && w.navHeight() == 2 && w.motionInterval() > 0 {
+		e.deferred = false
+		e.outcome = outcomeSpan
+	}
 	delay := w.motionInterval()
 	w.motion.paths = nil
 	w.animationPending = false
 	if delay == 0 {
 		// Pausing presentation must not discard outstanding archive lookups.
-		*e = boardEffects{started: e.started, awaiting: e.awaiting}
+		*e = boardEffects{started: e.started, awaiting: e.awaiting, deferred: e.deferred, failed: e.deferred && e.failed}
 	}
 	if delay > 0 && w.graphOpen() && len(w.rows) > 0 && len(w.snapshot.Active) > 0 {
 		live := w.runningRows()

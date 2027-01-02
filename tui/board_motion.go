@@ -19,6 +19,7 @@ type boardEffects struct {
 	started              bool
 	logo, focus, outcome time.Duration
 	failed, pulse        bool
+	deferred             bool
 	awaiting             map[string]int
 }
 
@@ -83,8 +84,12 @@ func (w *Workspace) observeBoard(before Workspace, msg tea.Msg) {
 	}
 	e.awaiting = pending
 	if done || failed {
-		e.failed = failed
-		e.outcome = outcomeSpan
+		e.failed = failed || (e.deferred && e.failed)
+		if w.help {
+			e.deferred = true
+		} else {
+			e.outcome = outcomeSpan
+		}
 	}
 }
 
