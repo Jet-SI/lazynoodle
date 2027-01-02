@@ -2,6 +2,7 @@ package tui
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,46 +13,55 @@ import (
 type quotaKey struct{ name, agent, title string }
 type quotaTick uint64
 
-type quotaMotion struct {
-	ticket   quotaTick
-	from     map[quotaKey]float64
+type quotaTransition struct {
+	from     float64
 	start    time.Time
 	progress float64
+}
+
+type quotaMotion struct {
+	ticket   quotaTick
+	bars     map[quotaKey]quotaTransition
 	interval time.Duration
 }
 
 const quotaDuration = 500 * time.Millisecond
 const quotaSummaryWidth = 46
 
-// Narrow account lists show percentages only. Only the selected account
-// has a bar in the detail view, even in a narrow split layout.
-func (h *ProjectHub) quotaDetailsOnly() bool {
-	width := h.width
-	if h.split() {
-		width /= 2
+// Use the same detail rows, summary window and limiting quota as the view.
+// Recompute only on refresh or navigation, never on animation ticks.
+func (h *ProjectHub) visibleQuotaBars() map[quotaKey]int {
+	bars := make(map[quotaKey]int)
+	b := h.resources
+	if len(b.entries) == 0 {
+		return bars
 	}
-	return width < quotaSummaryWidth
+	details := h.resourceWindow(bars)
+	order := b.grouped()
+	width, start, n := h.columnWindow(1, len(order), slices.Index(order, b.pos), len(details))
+	if width >= quotaSummaryWidth {
+		for _, idx := range order[start:min(len(order), start+n)] {
+			a := b.entries[idx].account
+			if len(a.Limits) > 0 {
+				bars[quotaKey{a.Name, a.Agent, tightestLimit(a).Title}] = -1
+			}
+		}
+	}
+	return bars
 }
 
 func (h *ProjectHub) trimQuotaMotion() {
-	if h.quota.from == nil {
+	if h.quota.bars == nil {
 		return
 	}
-	h.filterQuotaKeys(h.quota.from)
-	if len(h.quota.from) == 0 {
-		h.quota.stop()
-	}
-}
-
-func (h *ProjectHub) filterQuotaKeys(values map[quotaKey]float64) {
-	if !h.quotaDetailsOnly() || len(values) == 0 {
-		return
-	}
-	a := h.resources.entries[h.resources.pos].account
-	for k := range values {
-		if k.name != a.Name || k.agent != a.Agent {
-			delete(values, k)
+	visible := h.visibleQuotaBars()
+	for k := range h.quota.bars {
+		if _, ok := visible[k]; !ok {
+			delete(h.quota.bars, k)
 		}
+	}
+	if len(h.quota.bars) == 0 {
+		h.quota.stop()
 	}
 }
 
@@ -97,43 +107,40 @@ func (h *ProjectHub) startQuotaMotion(old *resourceBook, now time.Time) tea.Cmd 
 	if delay == 0 || old == nil || len(old.entries) == 0 {
 		return nil
 	}
-	before := quotaValues(old)
-	inFlight := previous.interval == delay && now.Sub(previous.start) < quotaDuration
-	changed := false
-	after := quotaValues(h.resources)
-	h.filterQuotaKeys(after)
-	for k, used := range after {
+	before, after := quotaValues(old), quotaValues(h.resources)
+	retained := false
+	for k := range h.visibleQuotaBars() {
 		v, ok := before[k]
-		if !ok || v < 0 || used < 0 {
+		used, exists := after[k]
+		if !ok || !exists || v < 0 || used < 0 {
 			continue
 		}
-		_, moving := previous.from[k]
-		if v == used && !(inFlight && moving) {
-			continue
+		bar, moving := previous.bars[k]
+		moving = moving && previous.interval == delay && now.Sub(bar.start) < quotaDuration
+		if v == used {
+			if !moving {
+				continue
+			}
+			retained = true
+		} else {
+			if moving {
+				v = previous.display(k, v)
+			}
+			bar = quotaTransition{from: v, start: now}
 		}
-		if m.from == nil {
-			m.from = make(map[quotaKey]float64)
+		if m.bars == nil {
+			m.bars = make(map[quotaKey]quotaTransition)
 		}
-		changed = changed || v != used
-		m.from[k] = v
+		m.bars[k] = bar
 	}
-	if len(m.from) == 0 {
+	if len(m.bars) == 0 {
 		return nil
 	}
-	if !changed {
-		// Keep the outstanding tick and deadline, dropping removed keys.
-		for k := range m.from {
-			m.from[k] = previous.from[k]
-		}
-		m.start, m.interval, m.progress = previous.start, previous.interval, previous.progress
+	m.interval = delay
+	if retained {
+		// Keep the outstanding tick: another account must not postpone this frame.
 		return nil
 	}
-	if inFlight {
-		for k, v := range m.from {
-			m.from[k] = previous.display(k, v)
-		}
-	}
-	m.start, m.interval = now, delay
 	return m.next()
 }
 
@@ -145,21 +152,32 @@ func (m *quotaMotion) next() tea.Cmd {
 
 func (h *ProjectHub) advanceQuota(tick quotaTick, now time.Time) tea.Cmd {
 	m := &h.quota
-	if m.from == nil || tick != m.ticket {
+	if m.bars == nil || tick != m.ticket {
 		return nil
 	}
-	elapsed := now.Sub(m.start)
-	if elapsed >= quotaDuration || elapsed+m.interval > 600*time.Millisecond || h.quotaInterval() != m.interval {
+	if h.quotaInterval() != m.interval {
 		m.stop()
 		return nil
 	}
-	m.progress = float64(elapsed) / float64(quotaDuration)
+	for k, bar := range m.bars {
+		elapsed := now.Sub(bar.start)
+		if elapsed >= quotaDuration || elapsed+m.interval > 600*time.Millisecond {
+			delete(m.bars, k)
+			continue
+		}
+		bar.progress = float64(max(0, elapsed)) / float64(quotaDuration)
+		m.bars[k] = bar
+	}
+	if len(m.bars) == 0 {
+		m.stop()
+		return nil
+	}
 	return m.next()
 }
 
 func (m quotaMotion) display(k quotaKey, used float64) float64 {
-	if start, ok := m.from[k]; ok {
-		return start + (used-start)*m.progress
+	if bar, ok := m.bars[k]; ok {
+		return bar.from + (used-bar.from)*bar.progress
 	}
 	return used
 }

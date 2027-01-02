@@ -83,7 +83,7 @@ func (h *ProjectHub) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		h.width, h.height = max(1, v.Width), max(1, v.Height)
 		h.offset = 0
-		if h.quota.from != nil && h.quotaInterval() != h.quota.interval {
+		if h.quota.bars != nil && h.quotaInterval() != h.quota.interval {
 			h.quota.stop()
 		}
 		h.trimQuotaMotion()
@@ -301,16 +301,21 @@ func (h *ProjectHub) page(body []string, footer string) tea.View {
 	return hubFrame(append([]string{h.tabs()}, body...), footer, h.width, h.height)
 }
 
-// Keep the list cursor visible while reserving the last row for shortcuts.
-func (h *ProjectHub) columns(head []string, count, pos int, row func(int, int) string, details []string, footer string) tea.View {
-	available := h.height - 2 - len(head)
+func (h *ProjectHub) columnWindow(headers, count, pos, details int) (int, int, int) {
+	available := h.height - 2 - headers
 	w, n := h.width, available
 	if h.split() {
 		w = h.width / 2
 	} else {
-		n = min(count, max(0, available-len(details)))
+		n = min(count, max(0, available-details))
 	}
 	start := max(0, min(pos-n/2, count-n))
+	return w, start, n
+}
+
+// Keep the list cursor visible while reserving the last row for shortcuts.
+func (h *ProjectHub) columns(head []string, count, pos int, row func(int, int) string, details []string, footer string) tea.View {
+	w, start, n := h.columnWindow(len(head), count, pos, len(details))
 	for i := 0; i < n; i++ {
 		var line string
 		if start+i < count {
